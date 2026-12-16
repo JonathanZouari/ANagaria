@@ -41,6 +41,14 @@ body.designer { height: 100vh; overflow: hidden; display: grid; grid-template-ro
 
 .stage { flex: 1; position: relative; background: var(--stage); min-width: 0; }
 .stage canvas { display: block; }
+.stage .tools .seg button { min-width: 40px; background: var(--bg); }
+.alt-desc { position: relative; }
+.alt-desc summary { list-style: none; background: var(--bg); cursor: pointer; }
+.alt-desc summary::-webkit-details-marker { display: none; }
+.alt-desc > div { position: absolute; top: calc(100% + 6px); inset-inline-start: 0; z-index: 4; width: min(360px, 80vw); max-height: 50vh; overflow: auto;
+                  background: var(--bg); border: 1px solid var(--ln); border-radius: var(--r-tile); padding: 12px; font-size: 14px;
+                  box-shadow: 0 8px 24px rgba(0,0,0,.18); }
+.bad-tag { font-weight: 700; }
 .stage .tools { position: absolute; top: 14px; inset-inline-start: 14px; display: flex; gap: 10px; z-index: 2; flex-wrap: wrap; }
 .stage .issues { position: absolute; bottom: 44px; inset-inline: 14px; display: grid; gap: 8px; z-index: 2; max-height: 40%; overflow: auto;
                  justify-items: center; }
@@ -72,3 +80,21 @@ body.designer { height: 100vh; overflow: hidden; display: grid; grid-template-ro
 @keyframes wave { 50% { transform: scaleY(.35); } }
 .composer { display: flex; gap: 8px; padding: 10px 14px 14px; border-top: 1px solid var(--ln); align-items: center; }
 .composer input { flex: 1; min-height: 44px; border: 1.5px solid var(--ln); border-radius: 22px; padding: 0 14px; font: inherit; background: var(--bg); color: var(--ink); }
+
+/* Reflow (WCAG 1.4.10): below 900px the three columns stack and the page scrolls normally. */
+@media (max-width: 900px) {
+  body.designer { height: auto; overflow: visible; display: block; }
+  .d-head { flex-wrap: wrap; height: auto; padding: 8px 12px; gap: 8px; }
+  .stepper { order: 3; width: 100%; flex-wrap: wrap; justify-content: flex-start; }
+  .d-main { flex-direction: column; }
+  .panel, .chat { width: auto; border-inline: 0; border-bottom: 1px solid var(--ln); }
+  .panel-body { overflow: visible; }
+  .stage { flex: none; height: 70vh; min-height: 380px; }
+  .chat { min-height: 440px; }
+}
+@media (forced-colors: active) {
+  .chip[aria-pressed="true"], .seg button[aria-pressed="true"], .tile[aria-pressed="true"], .cells button[aria-pressed="true"],
+  .stepper button[aria-current="step"] { outline: 2px solid Highlight; }
+}
+.chat, .chat-head .who { min-width: 0; }
+@media (max-width: 400px) { .chat-head { padding-inline: 8px; gap: 8px; } .composer { padding-inline: 8px; } }

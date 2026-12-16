@@ -49,6 +49,7 @@ export class Viewer {
     container.append(this.renderer.domElement);
     this.labels = new CSS2DRenderer();
     Object.assign(this.labels.domElement.style, { position: "absolute", inset: "0", pointerEvents: "none" });
+    this.labels.domElement.setAttribute("aria-hidden", "true");  // the text description replaces the dimension labels
     container.append(this.labels.domElement);
 
     this.scene = new THREE.Scene();
@@ -106,6 +107,18 @@ export class Viewer {
     const key = `${data.category}:${data.walls.length}`;
     if (key !== this.structureKey) { this.structureKey = key; this.fit(); }
     this._animateDoors(false);  // place rebuilt doors at the current animation point
+  }
+
+  /** Keyboard camera: rotate around the wardrobe (radians) or move closer/farther (factor). */
+  orbit(dTheta, dPhi = 0, factor = 1) {
+    const off = this.camera.position.clone().sub(this.controls.target);
+    const s = new THREE.Spherical().setFromVector3(off);
+    s.theta += dTheta;
+    s.phi = Math.min(this.controls.maxPolarAngle, Math.max(this.controls.minPolarAngle + 0.15, s.phi + dPhi));
+    s.radius = Math.min(this.controls.maxDistance, Math.max(this.controls.minDistance, s.radius * factor));
+    off.setFromSpherical(s);
+    this.camera.position.copy(this.controls.target).add(off);
+    this.camera.lookAt(this.controls.target);
   }
 
   setDoors(open) { this.doorTarget = open ? 1 : 0; if (REDUCED) this.doorT = this.doorTarget; }

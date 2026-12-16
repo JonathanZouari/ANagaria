@@ -27,6 +27,15 @@ a { color: var(--grt); font-weight: 500; }
 :focus-visible { outline: 3px solid var(--oak); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 
+#main:focus { outline: none; }
+.skip-link { position: absolute; inset-inline-start: 8px; top: -60px; z-index: 100; background: var(--ink); color: var(--bg);
+             padding: 12px 18px; border-radius: var(--r-btn); text-decoration: none; font-weight: 700; }
+.skip-link:focus { top: 8px; }
+.prose { max-width: 760px; }
+.prose h2 { font-size: 22px; margin-top: 32px; }
+.prose ul { padding-inline-start: 22px; }
+.prose li { margin-bottom: 6px; }
+
 /* Buttons and controls */
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 18px;
        border-radius: var(--r-btn); font: 500 15px/1 inherit; font-family: inherit; cursor: pointer; text-decoration: none;
