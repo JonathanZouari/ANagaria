@@ -1,4 +1,5 @@
 // Shared UI: escaping, formatting, header/footer, modal, auth modal, front-elevation drawing and spec rows.
+import { announce } from "./a11y.js";
 import { api, auth } from "./api.js";
 
 export const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -25,8 +26,8 @@ export const LOGO = `<svg width="28" height="28" viewBox="0 0 28 28" fill="none"
 export function toast(message, ms = 3500) {
   const el = document.createElement("div");
   el.className = "toast";
-  el.setAttribute("role", "status");
   el.textContent = message;
+  announce(message);
   document.body.append(el);
   setTimeout(() => el.remove(), ms);
 }
@@ -51,7 +52,7 @@ export function header(active) {
 export function footer() {
   const el = document.createElement("footer");
   el.className = "site-foot";
-  el.innerHTML = `<div class="wrap">הנגריה · [שם העסק, טלפון וכתובת ייקבעו בהמשך] · המחירים באתר לדוגמה בלבד</div>`;
+  el.innerHTML = `<div class="wrap">הנגריה · [שם העסק, טלפון וכתובת ייקבעו בהמשך] · המחירים באתר לדוגמה בלבד · <a href="accessibility.html">הצהרת נגישות</a></div>`;
   document.body.append(el);
 }
 
@@ -62,12 +63,25 @@ export function modal(html, build) {
     back.className = "modal-back";
     back.innerHTML = `<div class="modal" role="dialog" aria-modal="true">${html}</div>`;
     const opener = document.activeElement;
-    const close = (value) => { back.remove(); opener?.focus?.(); resolve(value); };
+    // Everything behind the dialog is inert, so keyboard and screen reader stay inside it.
+    const behind = [...document.body.children].filter((n) => !n.inert && !n.matches("script, [data-a11y-live]"));
+    const onKey = (e) => { if (e.key === "Escape") close(null); };
+    const close = (value) => {
+      document.removeEventListener("keydown", onKey);
+      behind.forEach((n) => { n.inert = false; });
+      back.remove(); opener?.focus?.(); resolve(value);
+    };
     back.addEventListener("click", (e) => { if (e.target === back) close(null); });
-    back.addEventListener("keydown", (e) => { if (e.key === "Escape") close(null); });
+    document.addEventListener("keydown", onKey);
     document.body.append(back);
+    behind.forEach((n) => { n.inert = true; });
+    const title = back.querySelector("h2");
+    if (title) {
+      title.id ||= "modal-title";
+      back.querySelector(".modal").setAttribute("aria-labelledby", title.id);
+    }
     build?.(back.querySelector(".modal"), close);
-    back.querySelector("input, textarea, button")?.focus();
+    [...back.querySelectorAll("input, textarea, button")].find((n) => n.getClientRects().length)?.focus();
   });
 }
 

@@ -1,8 +1,9 @@
 // Designer controller. One configuration state (the server's latest view) drives panel, price, 3D and Noa (FR-09).
+import { announce } from "./a11y.js";
 import { api, auth, guest } from "./api.js";
 import { createChat } from "./chat.js";
 import { renderPrice, renderStep, STEPS } from "./panel.js";
-import { authModal, esc, LOGO, modal, toast } from "./ui.js";
+import { authModal, esc, LOGO, modal, money, toast } from "./ui.js";
 import { Viewer } from "./viewer3d.js";
 
 const params = new URLSearchParams(location.search);
@@ -72,8 +73,31 @@ function suggestions() {
   return list;
 }
 
+// Rendering replaces the controls, so remember which one had focus and give it back.
+const FOCUS_ATTRS = ["data-act", "data-v", "data-field", "data-delta", "data-wall", "data-cell", "data-step", "data-fix"];
+const REDRAWN = "#panel, #price, #stepper, #head-actions, #issues";
+let shownStep = null, shownTotal = null, shownIssues = "";
+
+function focusKey() {
+  const el = document.activeElement;
+  if (!el?.closest?.(REDRAWN)) return null;
+  const region = `#${el.closest(REDRAWN).id}`;
+  if (el.id) return { region, selector: `#${CSS.escape(el.id)}` };
+  const attrs = FOCUS_ATTRS.filter((a) => el.hasAttribute(a)).map((a) => `[${a}="${CSS.escape(el.getAttribute(a))}"]`).join("");
+  return { region, selector: attrs && el.tagName.toLowerCase() + attrs };
+}
+
+function restoreFocus(key) {
+  if (!key) return;
+  const el = key.selector && $(key.region).querySelector(key.selector);
+  if (el && !el.disabled) return el.focus({ preventScroll: true });
+  const heading = $("#panel h1");
+  if (heading) { heading.tabIndex = -1; heading.focus({ preventScroll: true }); }
+}
+
 function render() {
   if (!S.view) return;
+  const focused = focusKey();
   const { view, step } = S;
   const locked = view.locked && !orderMode;
   $("#logo").innerHTML = LOGO;
@@ -90,13 +114,23 @@ function render() {
   $("#panel").innerHTML = renderStep(step, { data: view.data, c: S.options.constraints, options: S.options, selected: S.selected,
     issues: view.issues, quote, materials: S.materials, locked, admin: auth.user?.role === "admin", orderMode, order: S.order });
   $("#price").innerHTML = renderPrice(quote, step);
-  $("#issues").innerHTML = view.issues.map((iss, i) => `<div class="issue-card"><p><strong>לא ניתן לייצר כך:</strong> ${esc(iss.message)}</p>
+  const issuesHtml = view.issues.map((iss, i) => `<div class="issue-card"><p><strong>לא ניתן לייצר כך:</strong> ${esc(iss.message)}</p>
       ${iss.fix && !locked ? `<button class="btn primary sm" data-fix="${i}">${esc(iss.fix.label)}</button>` : ""}</div>`).join("");
+  if (issuesHtml !== shownIssues) {
+    $("#issues").innerHTML = shownIssues = issuesHtml;
+    if (view.issues.length) announce(`לא ניתן לייצר כך: ${view.issues.map((i) => i.message).join(". ")}`);
+  }
   document.querySelectorAll("[data-mode]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.mode === S.mode)));
   $("#doors-btn").textContent = S.doorsOpen ? "סגירת דלתות" : "פתיחת דלתות";
   viewer.update(view.data, S.options.constraints, { selected: S.selected, mode: S.mode, doorsOpen: S.doorsOpen,
     badCells: view.issues.filter((i) => i.cell != null).map((i) => [i.wall, i.cell]) });
   chat.refresh();
+  restoreFocus(focused);
+  const news = [];
+  if (shownStep !== null && shownStep !== step) news.push(`שלב ${step} מתוך ${STEPS.length}: ${STEPS[step - 1]}`);
+  if (shownTotal !== null && shownTotal !== quote.total && quote.available) news.push(`המחיר עודכן: ${money(quote.total, quote.currency)}`);
+  if (news.length) announce(news.join(". "));
+  [shownStep, shownTotal] = [step, quote.total];
 }
 
 // ---------- actions ----------
@@ -203,6 +237,9 @@ document.addEventListener("change", (e) => {
 
 $("#doors-btn").addEventListener("click", () => { S = { ...S, doorsOpen: !S.doorsOpen }; viewer.setDoors(S.doorsOpen); render(); });
 $("#fit-btn").addEventListener("click", () => viewer.fit());
+const ORBIT = { right: [Math.PI / 12], left: [-Math.PI / 12], in: [0, 0.85], out: [0, 1.18] };
+document.querySelectorAll("[data-orbit]").forEach((b) => b.addEventListener("click", () => viewer?.orbit(...ORBIT[b.dataset.orbit])));
+window.addEventListener("a11y-change", () => { if (viewer && S.view) { viewer.refreshTheme(); render(); } });
 
 start().catch((err) => {
   $("#panel").innerHTML = `<div class="alert" role="alert">${esc(err.message)}</div><p><a href="index.html">חזרה לדף הבית</a></p>`;

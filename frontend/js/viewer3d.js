@@ -3,11 +3,11 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { CSS2DObject, CSS2DRenderer } from "three/addons/renderers/CSS2DRenderer.js";
+import { motionOff } from "./a11y.js";
 import { cellWidth, doorCount, hasRail } from "./geometry.js";
 
 const M = (mm) => mm / 1000;
 const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim() || "#888";
-const REDUCED = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const ease = (t) => 1 - Math.pow(1 - t, 3); // close to cubic-bezier(.2,.7,.2,1)
 
 function woodTexture(color, edge) {
@@ -108,7 +108,7 @@ export class Viewer {
     this._animateDoors(false);  // place rebuilt doors at the current animation point
   }
 
-  setDoors(open) { this.doorTarget = open ? 1 : 0; if (REDUCED) this.doorT = this.doorTarget; }
+  setDoors(open) { this.doorTarget = open ? 1 : 0; if (motionOff()) this.doorT = this.doorTarget; }
 
   setMode(mode) { this.mode = mode; this._applyMode(); }
 
@@ -124,6 +124,24 @@ export class Viewer {
     const dir = new THREE.Vector3(walkin ? 0.45 : 0.2, 0.15, 1).normalize();
     this.camera.position.copy(center).addScaledVector(dir, dist);
     this.controls.update();
+  }
+
+  /** Keyboard alternative to dragging and the mouse wheel. */
+  orbit(angle = 0, zoom = 1) {
+    const offset = this.camera.position.clone().sub(this.controls.target);
+    offset.applyAxisAngle(new THREE.Vector3(0, 1, 0), angle);
+    offset.setLength(THREE.MathUtils.clamp(offset.length() * zoom, 0.6, 30));
+    this.camera.position.copy(this.controls.target).add(offset);
+    this.controls.update();
+  }
+
+  /** Reread the colour tokens after the contrast setting changes. */
+  refreshTheme() {
+    this.lineMat.color.set(css("--ink"));
+    this.dashMat.color.set(css("--ink"));
+    this.dimMat.color.set(css("--grt"));
+    this.selMat.color.set(css("--gr"));
+    this.selFill.color.set(css("--gr"));
   }
 
   // ---------- building ----------
@@ -304,7 +322,7 @@ export class Viewer {
   }
 
   _animateDoors(instant) {
-    if (instant || REDUCED) this.doorT = this.doorTarget;
+    if (instant || motionOff()) this.doorT = this.doorTarget;
     (this.doors || []).forEach((f) => f(ease(this.doorT)));
   }
 
