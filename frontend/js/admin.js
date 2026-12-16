@@ -44,7 +44,7 @@ async function orderDetail(id) {
     actions = `<p class="ok-note"><strong>שולם.</strong> זה המפרט הסופי לייצור (אסמכתת תשלום נשמרה). <button class="btn sm" onclick="print()">הדפסה</button></p>`;
   }
   view.innerHTML = `<a class="small" href="admin.html">→ לכל ההזמנות</a>
-    <h2 style="font-size:28px;margin-top:8px">הזמנה ${o.id} · <span class="badge on">${LABELS.status[o.status] || esc(o.status)}</span></h2>
+    <h2 style="font-size: calc(28px * var(--fs, 1));margin-top:8px">הזמנה ${o.id} · <span class="badge on">${LABELS.status[o.status] || esc(o.status)}</span></h2>
     <p>${esc(o.customer?.name)} · <span dir="ltr">${esc(o.customer?.email)}</span> · <span dir="ltr">${esc(o.customer?.phone)}</span></p>
     ${o.carpenter_note ? `<p class="small">הערה אחרונה: ${esc(o.carpenter_note)}</p>` : ""}
     <div style="display:flex;gap:24px;flex-wrap:wrap;align-items:flex-start;margin:16px 0">

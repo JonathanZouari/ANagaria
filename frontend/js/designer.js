@@ -221,6 +221,7 @@ document.addEventListener("change", (e) => {
 
 $("#doors-btn").addEventListener("click", () => { S = { ...S, doorsOpen: !S.doorsOpen }; viewer.setDoors(S.doorsOpen); render(); });
 $("#fit-btn").addEventListener("click", () => viewer.fit());
+window.addEventListener("a11ychange", () => { if (viewer) { viewer.refreshColors(); render(); } });
 document.querySelectorAll("[data-orbit]").forEach((b) => b.addEventListener("click", () => viewer.orbit(Number(b.dataset.orbit), Number(b.dataset.zoom))));
 
 start().catch((err) => {

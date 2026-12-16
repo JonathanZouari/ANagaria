@@ -7,7 +7,7 @@ import { cellWidth, doorCount, hasRail } from "./geometry.js";
 
 const M = (mm) => mm / 1000;
 const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim() || "#888";
-const REDUCED = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches || document.documentElement.classList.contains("a11y-still");
 const ease = (t) => 1 - Math.pow(1 - t, 3); // close to cubic-bezier(.2,.7,.2,1)
 
 function woodTexture(color, edge) {
@@ -85,6 +85,16 @@ export class Viewer {
     this._loop();
   }
 
+  /** Re-reads the page's colors after the accessibility menu changed them. Call update() after it. */
+  refreshColors() {
+    const color = { lineMat: "--ink", dashMat: "--ink", dimMat: "--grt", badMat: "--bad", badLine: "--bad", selMat: "--gr", selFill: "--gr" };
+    Object.entries(color).forEach(([mat, name]) => this[mat].color.set(css(name)));
+    this.scene.remove(this.grid);
+    this.grid.dispose();
+    this.grid = new THREE.GridHelper(12, 60, css("--ln"), css("--ln"));
+    this.scene.add(this.grid);
+  }
+
   setMaterials(list) {
     this.materials = Object.fromEntries(list.map((m) => {
       const map = woodTexture(m.color, m.edge);
@@ -109,7 +119,7 @@ export class Viewer {
     this._animateDoors(false);  // place rebuilt doors at the current animation point
   }
 
-  setDoors(open) { this.doorTarget = open ? 1 : 0; if (REDUCED) this.doorT = this.doorTarget; }
+  setDoors(open) { this.doorTarget = open ? 1 : 0; if (reduced()) this.doorT = this.doorTarget; }
 
   setMode(mode) { this.mode = mode; this._applyMode(); }
 
@@ -239,7 +249,7 @@ export class Viewer {
   _label(text, pos) {
     const el = document.createElement("div");
     el.textContent = text;
-    Object.assign(el.style, { color: css("--grt"), font: "600 14px Heebo, sans-serif", background: css("--bg"), padding: "1px 6px", borderRadius: "10px",
+    Object.assign(el.style, { color: css("--grt"), font: "600 calc(14px * var(--fs, 1)) Heebo, sans-serif", background: css("--bg"), padding: "1px 6px", borderRadius: "10px",
       left: "0", top: "0", whiteSpace: "nowrap" });  // explicit left: in RTL the static position is the right edge
     const obj = new CSS2DObject(el);
     obj.position.copy(pos);
@@ -313,7 +323,7 @@ export class Viewer {
   }
 
   _animateDoors(instant) {
-    if (instant || REDUCED) this.doorT = this.doorTarget;
+    if (instant || reduced()) this.doorT = this.doorTarget;
     (this.doors || []).forEach((f) => f(ease(this.doorT)));
   }
 
