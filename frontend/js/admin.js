@@ -11,7 +11,7 @@ let tab = params.get("tab") || "orders", names = {};
 
 function tabs() {
   document.getElementById("tabs").innerHTML = Object.entries(TABS).map(([k, l]) =>
-    `<a class="chip soft" style="display:inline-flex;align-items:center;text-decoration:none" href="admin.html?tab=${k}" aria-pressed="${k === tab}" ${k === tab ? 'aria-current="page"' : ""}>${l}</a>`).join("");
+    `<a class="chip soft" style="display:inline-flex;align-items:center;text-decoration:none" href="admin.html?tab=${k}" ${k === tab ? 'aria-current="page"' : ""}>${l}</a>`).join("");
 }
 
 // ---------- orders ----------
@@ -20,9 +20,9 @@ async function orders() {
   const status = params.get("status") || "";
   const list = await api(`/admin/orders${status ? `?status=${encodeURIComponent(status)}` : ""}`);
   const filter = [["", "הכול"], ...Object.entries(LABELS.status)].map(([k, l]) =>
-    `<a class="chip soft" style="display:inline-flex;align-items:center;text-decoration:none" href="admin.html?tab=orders&status=${k}" aria-pressed="${k === status}">${l}</a>`).join("");
-  view.innerHTML = `<div class="chips" style="margin-bottom:16px">${filter}</div>${list.length ? `<table class="spec">
-    <tr><th>הזמנה</th><th>לקוח</th><th>מצב</th><th>סכום</th><th>תאריך</th></tr>
+    `<a class="chip soft" style="display:inline-flex;align-items:center;text-decoration:none" href="admin.html?tab=orders&status=${k}" ${k === status ? 'aria-current="true"' : ""}>${l}</a>`).join("");
+  view.innerHTML = `<div class="chips" role="group" aria-label="סינון לפי מצב" style="margin-bottom:16px">${filter}</div>${list.length ? `<table class="spec">
+    <tr><th scope="col">הזמנה</th><th scope="col">לקוח</th><th scope="col">מצב</th><th scope="col">סכום</th><th scope="col">תאריך</th></tr>
     ${list.map((o) => `<tr><td><a href="admin.html?order=${o.id}">הזמנה ${o.id}</a></td><td>${esc(o.customer?.name)}</td>
       <td><span class="badge ${o.status === "SUBMITTED" ? "on" : ""}">${LABELS.status[o.status] || esc(o.status)}</span></td>
       <td class="price">${money(o.current.quote?.total, o.current.quote?.currency)}</td><td>${new Date(o.created_at).toLocaleDateString("he-IL")}</td></tr>`).join("")}</table>`
@@ -44,7 +44,7 @@ async function orderDetail(id) {
     actions = `<p class="ok-note"><strong>שולם.</strong> זה המפרט הסופי לייצור (אסמכתת תשלום נשמרה). <button class="btn sm" onclick="print()">הדפסה</button></p>`;
   }
   view.innerHTML = `<a class="small" href="admin.html">→ לכל ההזמנות</a>
-    <h2 style="font-size:28px;margin-top:8px">הזמנה ${o.id} · <span class="badge on">${LABELS.status[o.status] || esc(o.status)}</span></h2>
+    <h2 style="font-size: calc(28px * var(--fs, 1));margin-top:8px">הזמנה ${o.id} · <span class="badge on">${LABELS.status[o.status] || esc(o.status)}</span></h2>
     <p>${esc(o.customer?.name)} · <span dir="ltr">${esc(o.customer?.email)}</span> · <span dir="ltr">${esc(o.customer?.phone)}</span></p>
     ${o.carpenter_note ? `<p class="small">הערה אחרונה: ${esc(o.carpenter_note)}</p>` : ""}
     <div style="display:flex;gap:24px;flex-wrap:wrap;align-items:flex-start;margin:16px 0">
@@ -67,7 +67,7 @@ async function orderDetail(id) {
 
 async function customers() {
   const list = await api("/admin/customers");
-  view.innerHTML = list.length ? `<table class="spec"><tr><th>שם</th><th>אימייל</th><th>טלפון</th><th>הזמנות</th><th>הצטרפות</th></tr>
+  view.innerHTML = list.length ? `<table class="spec"><tr><th scope="col">שם</th><th scope="col">אימייל</th><th scope="col">טלפון</th><th scope="col">הזמנות</th><th scope="col">הצטרפות</th></tr>
     ${list.map((c) => `<tr><td>${esc(c.name)}</td><td dir="ltr">${esc(c.email)}</td><td dir="ltr">${esc(c.phone)}</td><td>${c.orders}</td>
       <td>${new Date(c.created_at).toLocaleDateString("he-IL")}</td></tr>`).join("")}</table>` : `<p class="muted">אין לקוחות עדיין.</p>`;
 }
@@ -75,7 +75,7 @@ async function customers() {
 async function catalog() {
   const list = await api("/admin/catalog/models");
   view.innerHTML = `<p><a class="btn primary" href="designer.html?category=wardrobe&step=4">דגם חדש: לעצב ואז "שמירה כדגם בקטלוג"</a></p>
-    <table class="spec"><tr><th>תצוגה</th><th>שם</th><th>מחיר קבוע</th><th>פעיל</th><th></th></tr>
+    <table class="spec"><tr><th scope="col">תצוגה</th><th scope="col">שם</th><th scope="col">מחיר קבוע</th><th scope="col">פעיל</th><th scope="col"><span class="sr-only">פעולות</span></th></tr>
     ${list.map((m) => `<tr data-id="${m.id}"><td><div class="thumb" style="width:110px">${elevationSVG(m.template, { width: 90 })}</div></td>
       <td><div class="field" style="margin:0"><label class="sr-only" for="t${m.id}">שם</label><input id="t${m.id}" name="title" value="${esc(m.title)}"></div></td>
       <td><div class="field" style="margin:0"><label class="sr-only" for="p${m.id}">מחיר קבוע</label><input id="p${m.id}" name="price" type="number" min="0" dir="ltr"
@@ -100,7 +100,7 @@ async function materials() {
     <td><input aria-label="מיקום" type="number" name="sort" value="${m.sort}" style="width:70px"></td>
     <td><input aria-label="פעיל" type="checkbox" name="active" ${m.active ? "checked" : ""}></td><td><button class="btn sm" data-save>${isNew ? "הוספה" : "שמירה"}</button></td></tr>`;
   view.innerHTML = `<p class="small">חומר חדש צריך גם אחוז מחיר במחירון. בלי זה המחיר שלו לא יוצג.</p>
-    <table class="spec"><tr><th>קוד</th><th>שם</th><th>צבע</th><th>קנט</th><th>מיקום</th><th>פעיל</th><th></th></tr>
+    <table class="spec"><tr><th scope="col">קוד</th><th scope="col">שם</th><th scope="col">צבע</th><th scope="col">קנט</th><th scope="col">מיקום</th><th scope="col">פעיל</th><th scope="col"><span class="sr-only">פעולות</span></th></tr>
     ${list.map((m) => row(m)).join("")}${row({ code: "", name: "", color: "#cccccc", edge: "#999999", sort: 10, active: true }, true)}</table>`;
   view.querySelectorAll("[data-save]").forEach((b) => b.addEventListener("click", async () => {
     const tr = b.closest("tr"), v = (n) => tr.querySelector(`[name="${n}"]`);

@@ -1,6 +1,6 @@
 // Customer portal: saved designs, orders, carpenter revisions side by side, payment.
 import { api, auth } from "./api.js";
-import { authModal, elevationSVG, esc, footer, header, LABELS, materialNames, money, specRows, specTable, toast } from "./ui.js";
+import { authModal, elevationSVG, esc, focusHeading, footer, header, LABELS, materialNames, money, specRows, specTable, toast } from "./ui.js";
 
 header("account");
 footer();
@@ -29,7 +29,7 @@ function versionCard(title, part, { highlight = false, compareTo = null } = {}) 
   const rows = specRows(part.data, names);
   const before = compareTo ? new Map(specRows(compareTo, names)) : null;
   const changed = new Set(before ? rows.filter(([k, v]) => before.get(k) !== v).map(([k]) => k) : []);
-  return `<article class="card ${highlight ? "feature" : ""}" style="flex:1;min-width:300px">
+  return `<article class="card ${highlight ? "feature" : ""}" style="flex:1;min-width:min(300px,100%)">
     <h2>${title} <span class="small">(גרסה ${part.version})</span></h2>
     <div class="thumb" style="margin-bottom:12px">${elevationSVG(part.data, { width: 300, mark: compareTo ? changedCells(compareTo, part.data) : [] })}</div>
     ${specTable(rows, changed)}
@@ -55,9 +55,10 @@ function orderDetail(o) {
   }
   if (o.status === "PAID") action = `<p class="ok-note"><strong>התשלום התקבל.</strong> ההזמנה והמפרט הסופי עברו לנגר לייצור.</p>`;
 
+  document.title = `הזמנה ${o.id} · הנגריה`;
   main.innerHTML = `<a class="small" href="account.html">→ חזרה לאזור האישי</a>
     <h1>הזמנה ${o.id}</h1>
-    ${o.status === "REVISION_PENDING_CUSTOMER" ? `<p style="font-size:18px">הנגר שלח גרסה מתוקנת לאישורכם</p>` : ""}
+    ${o.status === "REVISION_PENDING_CUSTOMER" ? `<p style="font-size: calc(18px * var(--fs, 1))">הנגר שלח גרסה מתוקנת לאישורכם</p>` : ""}
     ${statusBar(o.status)}
     ${o.carpenter_note ? `<div class="card" style="margin:16px 0"><strong>הערה מהנגר</strong><p style="margin:4px 0 0">${esc(o.carpenter_note)}</p></div>` : ""}
     <div style="display:flex;gap:20px;flex-wrap:wrap;margin:20px 0">
@@ -71,6 +72,7 @@ function orderDetail(o) {
       const res = await api(`/orders/${o.id}/accept`, { method: "POST", body: { version: o.current.version, quote_id: o.current.quote.id } });
       toast("אישרתם את הגרסה. נשלח אליכם קישור לתשלום.");
       orderDetail(res);
+      focusHeading();
     } catch (err) { toast(err.message); load(); }
   });
   main.querySelector("[data-retry]")?.addEventListener("click", async () => {

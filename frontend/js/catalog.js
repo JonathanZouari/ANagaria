@@ -1,6 +1,6 @@
 // Catalog list with side filters (U07).
 import { api } from "./api.js";
-import { cm, ltr, elevationSVG, esc, footer, header, LABELS, money } from "./ui.js";
+import { cm, ltr, elevationSVG, esc, footer, header, LABELS, money, paint } from "./ui.js";
 
 header("catalog");
 footer();
@@ -12,7 +12,7 @@ const set = (patch) => { F = { ...F, ...patch }; render(); };
 const width = (m) => m.template.walls.reduce((s, w) => s + w.width, 0);
 
 function filters() {
-  const group = (title, key, opts) => `<div class="section" style="margin-bottom:20px"><h2 style="font-size:16px">${title}</h2><div class="chips">
+  const group = (title, key, opts) => `<div class="section" style="margin-bottom:20px"><h2 style="font-size: calc(16px * var(--fs, 1))">${title}</h2><div class="chips" role="group" aria-label="${title}">
     ${opts.map(([v, l, sw]) => `<button type="button" class="chip soft" data-k="${key}" data-v="${esc(v)}" aria-pressed="${String(F[key]) === String(v)}">
       ${sw ? `<span aria-hidden="true" style="display:inline-block;width:14px;height:14px;border-radius:50%;background:${esc(sw)};border:1px solid var(--ln);margin-inline-end:6px;vertical-align:-2px"></span>` : ""}${esc(l)}</button>`).join("")}</div></div>`;
   return group("סוג", "type", [["all", "הכול"], ["wardrobe", "ארונות"], ["walkin", "חדרי ארונות"]])
@@ -30,10 +30,10 @@ function row(m) {
       <p class="small" style="margin:0">${ltr(`${d.walls.map((w) => cm(w.width)).join(" + ")} × ${cm(d.height)} × ${cm(d.depth)}`)} ס״מ · ${esc(mat?.name || d.material)} · ${LABELS.doors[d.doors]}</p>
       ${m.description ? `<p class="small" style="margin:4px 0 0">${esc(m.description)}</p>` : ""}</div>
     <div style="text-align:end;min-width:180px"><span class="small">${m.price.mode === "fixed" ? "מחיר קבוע" : "מחיר מחושב"}</span>
-      <div class="price" style="font-size:24px;font-weight:700">${m.price.available ? money(m.price.total, m.price.currency) : "אין מחיר"}</div>
+      <div class="price" style="font-size: calc(24px * var(--fs, 1));font-weight:700">${m.price.available ? money(m.price.total, m.price.currency) : "אין מחיר"}</div>
       <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:8px;flex-wrap:wrap">
-        <a class="btn primary sm" href="designer.html?model=${m.id}">התאמה אישית</a>
-        ${customize ? "" : `<a class="btn sm" href="designer.html?model=${m.id}&step=4">פרטים ותלת-ממד</a>`}</div></div></article>`;
+        <a class="btn primary sm" href="designer.html?model=${m.id}" aria-label="התאמה אישית: ${esc(m.title)}">התאמה אישית</a>
+        ${customize ? "" : `<a class="btn sm" href="designer.html?model=${m.id}&step=4" aria-label="פרטים ותלת-ממד: ${esc(m.title)}">פרטים ותלת-ממד</a>`}</div></div></article>`;
 }
 
 function render() {
@@ -41,7 +41,7 @@ function render() {
     && (!F.maxWidth || width(m) <= F.maxWidth) && (F.material === "all" || m.template.material === F.material));
   const price = (m) => m.price.total ?? Infinity;
   if (F.sort !== "rec") list = [...list].sort((a, b) => (F.sort === "asc" ? price(a) - price(b) : price(b) - price(a)));
-  document.getElementById("filters").innerHTML = filters();
+  paint(document.getElementById("filters"), filters());
   document.getElementById("count").textContent = `${list.length} דגמים${customize ? " · בחרו דגם להתאמה אישית" : ""}`;
   document.getElementById("results").innerHTML = list.length ? list.map(row).join("")
     : `<div class="card"><p>אין דגמים שמתאימים לסינון.</p><a class="link-arrow" href="designer.html?category=wardrobe">עיצוב מאפס</a></div>`;
@@ -53,7 +53,6 @@ document.getElementById("filters").addEventListener("click", (e) => {
   if (b.hasAttribute("data-clear")) return set({ type: "all", doors: "all", maxWidth: 0, material: "all" });
   const { k, v } = b.dataset;
   set({ [k]: k === "maxWidth" ? Number(v) : v });
-  document.querySelector(`#filters [data-k="${k}"][data-v="${CSS.escape(v)}"]`)?.focus();  // keep keyboard focus
 });
 document.getElementById("sort").addEventListener("change", (e) => set({ sort: e.target.value }));
 

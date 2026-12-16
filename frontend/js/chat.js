@@ -1,6 +1,6 @@
 // Noa: text chat + voice (browser speech recognition feeds the same agent endpoint; realtime voice provider is TBD, T01).
 import { api } from "./api.js";
-import { esc, toast } from "./ui.js";
+import { announce, esc, paint, toast } from "./ui.js";
 
 const MIC = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>`;
 const SEND = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20 12H4M10 6l-6 6 6 6"/></svg>`;
@@ -14,30 +14,32 @@ export function createChat(root, hooks) {
   let collapsed = false, conversationId = null, busy = false, listening = false, recog = null, spokenTurn = false;
   const history = [{ who: "noa", text: "שלום, אני נועה, העוזרת הדיגיטלית. ספרו לי מה אתם צריכים בארון, או שנו אותו ישירות בפאנל. כל שינוי מופיע מיד על הארון." }];
 
+  const toInput = () => root.querySelector("#chat-in")?.focus();
+
   function render() {
     if (collapsed) {
       root.className = "chat collapsed";
-      root.innerHTML = `<button class="icon-btn" data-expand aria-label="פתיחת הצ'אט עם נועה"><span class="avatar" aria-hidden="true">נ</span></button>
-        <button class="icon-btn mic" data-mic aria-label="דיבור עם נועה">${MIC}</button>`;
-      root.querySelector("[data-expand]").onclick = () => { collapsed = false; render(); };
+      paint(root, `<button class="icon-btn" data-expand aria-label="פתיחת הצ'אט עם נועה"><span class="avatar" aria-hidden="true">נ</span></button>
+        <button class="icon-btn mic" data-mic aria-label="דיבור עם נועה">${MIC}</button>`);
+      root.querySelector("[data-expand]").onclick = () => { collapsed = false; render(); toInput(); };
       root.querySelector("[data-mic]").onclick = () => { collapsed = false; render(); startVoice(); };
       return;
     }
     root.className = "chat";
-    root.innerHTML = `<div class="chat-head"><span class="avatar" aria-hidden="true">נ</span>
+    paint(root, `<div class="chat-head"><span class="avatar" aria-hidden="true">נ</span>
         <div class="who"><strong>נועה</strong><small>העוזרת הדיגיטלית · AI</small></div>
         <button class="icon-btn" data-collapse aria-label="כיווץ הצ'אט">‹</button></div>
-      <div class="msgs" aria-live="polite">${history.map((m) => `<div class="msg ${m.who}">${esc(m.text)}</div>`).join("")}
+      <div class="msgs" role="log" aria-live="off" aria-label="השיחה עם נועה" tabindex="0">${history.map((m) => `<div class="msg ${m.who}"><span class="sr-only">${m.who === "me" ? "אני: " : "נועה: "}</span>${esc(m.text)}</div>`).join("")}
         ${busy ? `<div class="msg noa muted">נועה חושבת…</div>` : ""}</div>
       <div class="suggest"></div>
       ${listening ? `<div class="listening" role="status"><i></i><i></i><i></i> מקשיבה… לחצו שוב לסיום</div>` : ""}
       <form class="composer"><label class="sr-only" for="chat-in">הודעה לנועה</label>
-        <input id="chat-in" autocomplete="off" placeholder="כתבו לנועה…" maxlength="2000" ${busy ? "disabled" : ""}>
-        <button class="icon-btn mic ${listening ? "on" : ""}" type="button" data-mic aria-pressed="${listening}" aria-label="${listening ? "סיום דיבור" : "דיבור עם נועה"}">${MIC}</button>
-        <button class="icon-btn" type="submit" aria-label="שליחה" ${busy ? "disabled" : ""}>${SEND}</button></form>`;
+        <input id="chat-in" autocomplete="off" placeholder="כתבו לנועה…" maxlength="2000" ${busy ? "readonly" : ""}>
+        <button class="icon-btn mic ${listening ? "on" : ""}" type="button" data-mic aria-label="${listening ? "סיום דיבור" : "דיבור עם נועה"}">${MIC}</button>
+        <button class="icon-btn" type="submit" aria-label="שליחה" ${busy ? "disabled" : ""}>${SEND}</button></form>`, toInput);
     const msgs = root.querySelector(".msgs");
     msgs.scrollTop = msgs.scrollHeight;
-    root.querySelector("[data-collapse]").onclick = () => { collapsed = true; stopVoice(); render(); };
+    root.querySelector("[data-collapse]").onclick = () => { collapsed = true; stopVoice(); render(); root.querySelector("[data-expand]").focus(); };
     root.querySelector("[data-mic]").onclick = () => (listening ? stopVoice() : startVoice());
     renderSuggest();
     root.querySelector("form").onsubmit = (e) => {
@@ -50,7 +52,7 @@ export function createChat(root, hooks) {
   function renderSuggest() {
     const box = root.querySelector(".suggest");
     if (!box) return;
-    box.innerHTML = hooks.suggestions().map((t) => `<button class="chip" type="button" ${busy ? "disabled" : ""}>${esc(t)}</button>`).join("");
+    paint(box, hooks.suggestions().map((t) => `<button class="chip" type="button" data-say="${esc(t)}" ${busy ? "disabled" : ""}>${esc(t)}</button>`).join(""), toInput);
     box.querySelectorAll(".chip").forEach((b) => { b.onclick = () => send(b.textContent); });
   }
 
@@ -60,6 +62,7 @@ export function createChat(root, hooks) {
     history.push({ who: "me", text });
     busy = true;
     render();
+    announce("נועה חושבת");
     try {
       await hooks.beforeSend();
       const conf = hooks.getConfig();
@@ -67,15 +70,16 @@ export function createChat(root, hooks) {
         body: { config_id: conf.id, message: text, conversation_id: conversationId, selected: hooks.selected() } });
       conversationId = res.conversation_id;
       history.push({ who: "noa", text: res.reply });
+      if (!spokenTurn) announce(`נועה: ${res.reply}`);  // a spoken turn is read aloud by speak()
       hooks.onConfig(res.config);
       if (spokenTurn) speak(res.reply);
     } catch (err) {
       history.push({ who: "err", text: err.message || "נועה לא זמינה כרגע. אפשר להמשיך לעצב ידנית." });
+      announce(history.at(-1).text);
       hooks.reload();  // never assume a change happened (or didn't): show the server's state
     } finally {
       busy = false;
       render();
-      root.querySelector("#chat-in")?.focus();
     }
   }
 

@@ -2,7 +2,7 @@
 import { api, auth, guest } from "./api.js";
 import { createChat } from "./chat.js";
 import { renderPrice, renderStep, STEPS } from "./panel.js";
-import { authModal, esc, LOGO, modal, toast } from "./ui.js";
+import { announce, authModal, esc, focusHeading, LOGO, modal, money, paint, specRows, toast } from "./ui.js";
 import { Viewer } from "./viewer3d.js";
 
 const params = new URLSearchParams(location.search);
@@ -13,16 +13,17 @@ let S = { view: null, options: null, step: Number(params.get("step")) || 1, visi
           mode: "wood", doorsOpen: true, order: null, materials: {} };
 const set = (patch) => { S = { ...S, ...patch }; render(); };
 
-let viewer, chat, queue = Promise.resolve();
+let viewer, chat, queue = Promise.resolve(), saidPrice = null, issuesHtml = "";
 
 // ---------- server state ----------
 
 function change(op, args) {
   // Serialize edits so each one is applied on top of the version the previous one produced.
+  // args may be a function: it runs when the edit's turn comes, so quick repeated presses add up.
   queue = queue.then(async () => {
     try {
       const view = await api(`/configurations/${S.view.id}`, { method: "PATCH", configId: S.view.id,
-        body: { expected_version: S.view.version, op, args } });
+        body: { expected_version: S.view.version, op, args: typeof args === "function" ? args() : args } });
       set({ view });
     } catch (err) {
       toast(err.message);
@@ -77,21 +78,29 @@ function render() {
   const { view, step } = S;
   const locked = view.locked && !orderMode;
   $("#logo").innerHTML = LOGO;
-  $("#stepper").innerHTML = STEPS.map((name, i) => {
+  paint($("#stepper"), STEPS.map((name, i) => {
     const n = i + 1, done = S.visited.has(n) && n !== step;
     return `<button type="button" data-step="${n}" ${n === step ? 'aria-current="step"' : ""} ${S.visited.has(n) ? "" : "disabled"}>
       <span class="n">${done ? "✓" : n}</span>${name}</button>`;
-  }).join("");
+  }).join(""));
   $("#save-state").textContent = orderMode ? `מצב נגר · הזמנה ${orderMode}` : view.locked ? "נשלח לבדיקה" : view.saved ? "נשמר באזור האישי" : "טיוטה, לא שמורה";
-  $("#head-actions").innerHTML = orderMode ? `<a class="btn sm" href="admin.html?order=${orderMode}">חזרה להזמנה</a>`
-    : view.locked ? `<a class="btn sm" href="account.html">לאזור האישי</a>` : `<button class="btn sm" data-act="save">שמירה</button>`;
+  paint($("#head-actions"), orderMode ? `<a class="btn sm" href="admin.html?order=${orderMode}">חזרה להזמנה</a>`
+    : view.locked ? `<a class="btn sm" href="account.html">לאזור האישי</a>` : `<button class="btn sm" data-act="save">שמירה</button>`);
 
   const quote = view.quote;
-  $("#panel").innerHTML = renderStep(step, { data: view.data, c: S.options.constraints, options: S.options, selected: S.selected,
-    issues: view.issues, quote, materials: S.materials, locked, admin: auth.user?.role === "admin", orderMode, order: S.order });
-  $("#price").innerHTML = renderPrice(quote, step);
-  $("#issues").innerHTML = view.issues.map((iss, i) => `<div class="issue-card"><p><strong>לא ניתן לייצר כך:</strong> ${esc(iss.message)}</p>
+  // Leave the panel alone while a value is being typed: repainting would erase it.
+  const a = document.activeElement;
+  if (!(a.matches("#panel input[type=number], #panel textarea") && a.value !== a.defaultValue)) paint($("#panel"), renderStep(step, { data: view.data, c: S.options.constraints, options: S.options, selected: S.selected,
+    issues: view.issues, quote, materials: S.materials, locked, admin: auth.user?.role === "admin", orderMode, order: S.order }));
+  paint($("#price"), renderPrice(quote, step));
+  const price = quote.available ? `המחיר: ${money(quote.total, quote.currency)}` : "אין מחיר לעיצוב הזה";
+  if (saidPrice !== null && saidPrice !== price) announce(price);
+  saidPrice = price;
+  $("#stage-desc").textContent = specRows(view.data, S.materials).map(([k, v]) => `${k}: ${v}`).join(". ");
+  const issues = view.issues.map((iss, i) => `<div class="issue-card"><p><strong>לא ניתן לייצר כך:</strong> ${esc(iss.message)}</p>
       ${iss.fix && !locked ? `<button class="btn primary sm" data-fix="${i}">${esc(iss.fix.label)}</button>` : ""}</div>`).join("");
+  if (issuesHtml && !issues) announce("הבעיה תוקנה. אפשר לייצר את הארון.");
+  if (issues !== issuesHtml) paint($("#issues"), issuesHtml = issues);  // role="alert": repainting the same text would repeat it
   document.querySelectorAll("[data-mode]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.mode === S.mode)));
   $("#doors-btn").textContent = S.doorsOpen ? "סגירת דלתות" : "פתיחת דלתות";
   viewer.update(view.data, S.options.constraints, { selected: S.selected, mode: S.mode, doorsOpen: S.doorsOpen,
@@ -102,7 +111,7 @@ function render() {
 // ---------- actions ----------
 
 const cellOf = () => S.selected && S.view.data.walls[S.selected.wall]?.cells[S.selected.cell];
-const goStep = (n) => set({ step: n, visited: new Set([...S.visited, n]) });
+const goStep = (n) => { set({ step: n, visited: new Set([...S.visited, n]) }); focusHeading(); };
 
 async function ensureUser(reason) {
   return auth.user || (await authModal(reason));
@@ -126,6 +135,7 @@ async function submit() {
     guest.drop(S.view.id);
     S = { ...S, order };
     await reload();
+    announce(`נשלח לבדיקת הנגר. הזמנה מספר ${order.id}`);
   } catch (err) {
     toast(err.message);
     await reload();
@@ -166,7 +176,10 @@ function onDimension(input) {
   const ok = input.value !== "" && Number.isFinite(v) && v >= lo && v <= hi;
   field.classList.toggle("err", !ok);
   input.setAttribute("aria-invalid", String(!ok));
+  if (!ok) announce(`ערך לא תקין. טווח מותר: ${lo} עד ${hi} סנטימטר`);
   if (!ok) return;  // the 3D keeps the last valid value until the field is fixed
+  input.defaultValue = input.value;  // submitted: render() may repaint the panel again
+  $("#panel").painted = null;        // and must, to restore the old value if the server refuses this one
   change("set_dimensions", { [input.dataset.dim]: Math.round(v * 10), wall: Number(input.dataset.wall) });
 }
 
@@ -183,7 +196,12 @@ document.addEventListener("click", (e) => {
     case "template": return change("apply_template", { name: v });
     case "cell": return set({ selected: { wall: Number(t.dataset.wall), cell: Number(t.dataset.cell) } });
     case "kind": return cell && change("update_cell", { ...S.selected, kind: v });
-    case "count": return cell && change("update_cell", { ...S.selected, [t.dataset.field]: cell[t.dataset.field] + Number(t.dataset.delta) });
+    case "count": {
+      const { field, delta } = t.dataset;
+      const at = S.selected, count = () => S.view.data.walls[at.wall].cells[at.cell][field];
+      return cell && change("update_cell", () => ({ ...at, [field]: Math.min(S.options.constraints.max_count, Math.max(0, count() + Number(delta))) }))
+        .then(() => announce(`${field === "shelves" ? "מדפים" : "מגירות"}: ${count()}`));
+    }
     case "material": return change("set_appearance", { material: v });
     case "doors": return change("set_appearance", { doors: v });
     case "handle": return change("set_appearance", { handle: v });
@@ -203,6 +221,8 @@ document.addEventListener("change", (e) => {
 
 $("#doors-btn").addEventListener("click", () => { S = { ...S, doorsOpen: !S.doorsOpen }; viewer.setDoors(S.doorsOpen); render(); });
 $("#fit-btn").addEventListener("click", () => viewer.fit());
+window.addEventListener("a11ychange", () => { if (viewer) { viewer.refreshColors(); render(); } });
+document.querySelectorAll("[data-orbit]").forEach((b) => b.addEventListener("click", () => viewer.orbit(Number(b.dataset.orbit), Number(b.dataset.zoom))));
 
 start().catch((err) => {
   $("#panel").innerHTML = `<div class="alert" role="alert">${esc(err.message)}</div><p><a href="index.html">חזרה לדף הבית</a></p>`;

@@ -19,9 +19,9 @@ function stepDimensions({ data, c, locked }) {
   const walkin = data.category === "walkin";
   const shapes = { 1: "קיר אחד", 2: "צורת L", 3: "צורת U" };
   return `<h1>מידות</h1>
-    <div class="section"><h2>מה מעצבים?</h2><div class="chips">
+    <div class="section"><h2>מה מעצבים?</h2><div class="chips" role="group" aria-label="מה מעצבים">
       ${chip("category", "wardrobe", "ארון", !walkin)}${chip("category", "walkin", "חדר ארונות", walkin)}</div>
-      ${walkin ? `<div class="chips" style="margin-top:10px">${[1, 2, 3].map((n) => chip("walls", n, shapes[n], data.walls.length === n)).join("")}</div>` : ""}</div>
+      ${walkin ? `<div class="chips" role="group" aria-label="צורת החדר" style="margin-top:10px">${[1, 2, 3].map((n) => chip("walls", n, shapes[n], data.walls.length === n)).join("")}</div>` : ""}</div>
     <div class="section"><h2>רוחב, גובה ועומק</h2>
       ${data.walls.map((w, i) => dimField(`w${i}`, walkin ? `רוחב קיר ${i + 1}` : "רוחב", w.width, c.width, "width", i, locked)).join("")}
       ${dimField("h", "גובה", data.height, c.height, "height", 0, locked)}
@@ -44,26 +44,26 @@ function stepInterior({ data, c, selected, issues, locked }) {
   const cell = selected && data.walls[selected.wall]?.cells[selected.cell];
   if (cell) {
     const where = data.walls.length > 1 ? `קיר ${selected.wall + 1}, תא ${selected.cell + 1}` : `תא ${selected.cell + 1}`;
-    const counter = (field, label) => `<div class="row"><span>${label}</span><div class="counter">
+    const counter = (field, label) => `<div class="row"><span>${label}</span><div class="counter" role="group" aria-label="${label}">
         <button type="button" data-act="count" data-field="${field}" data-delta="-1" aria-label="פחות ${label}" ${cell[field] <= 0 || locked ? "disabled" : ""}>−</button>
-        <output aria-live="polite">${cell[field]}</output>
+        <output>${cell[field]}</output>
         <button type="button" data-act="count" data-field="${field}" data-delta="1" aria-label="עוד ${label}" ${cell[field] >= c.max_count || locked ? "disabled" : ""}>+</button></div></div>`;
-    editor = `<div class="editor" aria-label="עריכת ${where}"><strong>${where}</strong>
-      <div class="chips">${Object.entries(LABELS.kind).map(([k, l]) => chip("kind", k, l, cell.kind === k)).join("")}</div>
+    editor = `<div class="editor" role="group" aria-label="עריכת ${where}"><strong>${where}</strong>
+      <div class="chips" role="group" aria-label="סוג התא">${Object.entries(LABELS.kind).map(([k, l]) => chip("kind", k, l, cell.kind === k)).join("")}</div>
       ${counter("shelves", "מדפים")}${counter("drawers", "מגירות")}</div>`;
   }
   return `<h1>פנים</h1>
-    <div class="section"><h2>תבנית חלוקה</h2><div class="tiles">
-      ${Object.entries(LABELS.template).map(([k, l]) => `<button type="button" class="tile" data-act="template" data-v="${k}" ${pressed(false)}>
-        <div class="mini">${elevationSVG(sample(SAMPLE[k]), { width: 110 })}</div><div class="cap"><span>${l}</span></div></button>`).join("")}</div>
+    <div class="section"><h2>תבנית חלוקה</h2><div class="tiles" role="group" aria-label="תבנית חלוקה">
+      ${Object.entries(LABELS.template).map(([k, l]) => `<button type="button" class="tile" data-act="template" data-v="${k}">
+        <div class="mini">${elevationSVG(sample(SAMPLE[k]), { width: 110, decorative: true })}</div><div class="cap"><span>${l}</span></div></button>`).join("")}</div>
       <p class="small">בחירת תבנית מחליפה את החלוקה בכל התאים.</p></div>
-    <div class="section"><h2>התאים</h2><div class="cells">
+    <div class="section"><h2>התאים</h2><div class="cells" role="group" aria-label="בחירת תא">
       ${data.walls.map((w, wi) => w.cells.map((cl, ci) => {
         const on = selected && selected.wall === wi && selected.cell === ci;
         const name = `${data.walls.length > 1 ? `קיר ${wi + 1} · ` : ""}תא ${ci + 1}`;
         return `<button type="button" data-act="cell" data-wall="${wi}" data-cell="${ci}" ${pressed(!!on)} class="${bad.has(`${wi}:${ci}`) ? "bad" : ""}"
-          aria-label="${name}: ${LABELS.kind[cl.kind]}, ${cl.shelves} מדפים, ${cl.drawers} מגירות">
-          <strong>${name}</strong><br>${LABELS.kind[cl.kind]}${cl.drawers ? ` + ${cl.drawers} מג׳` : ""}</button>`;
+          aria-label="${name}: ${LABELS.kind[cl.kind]}, ${cl.shelves} מדפים, ${cl.drawers} מגירות${bad.has(`${wi}:${ci}`) ? ". יש בעיה לתיקון" : ""}">
+          <strong>${bad.has(`${wi}:${ci}`) ? "⚠ " : ""}${name}</strong><br>${LABELS.kind[cl.kind]}${cl.drawers ? ` + ${cl.drawers} מג׳` : ""}</button>`;
       }).join("")).join("")}</div>${editor}</div>`;
 }
 
@@ -72,13 +72,13 @@ function stepExterior({ data, options }) {
   const pct = (m) => (m.price_pct == null ? "אין מחיר" : m.price_pct === 100 ? "בסיס" : `${m.price_pct > 100 ? "+" : ""}${m.price_pct - 100}%`);
   const hasDoors = data.doors !== "none";
   return `<h1>חוץ</h1>
-    <div class="section"><h2>חומר</h2><div class="tiles">
+    <div class="section"><h2>חומר</h2><div class="tiles" role="group" aria-label="חומר">
       ${options.materials.map((m) => `<button type="button" class="tile" data-act="material" data-v="${esc(m.code)}" ${pressed(data.material === m.code)}>
         <div class="tex" style="${tex(m)}"></div><div class="cap"><span>${esc(m.name)}</span><span class="small">${pct(m)}</span></div></button>`).join("")}</div></div>
-    <div class="section"><h2>דלתות</h2><div class="chips">
+    <div class="section"><h2>דלתות</h2><div class="chips" role="group" aria-label="דלתות">
       ${Object.entries(LABELS.doors).map(([k, l]) => chip("doors", k, l, data.doors === k)).join("")}</div>
       <label class="switch"><input type="checkbox" data-act="mirror" ${data.mirror ? "checked" : ""} ${hasDoors ? "" : "disabled"}> דלת מראה באמצע</label></div>
-    ${hasDoors ? `<div class="section"><h2>ידיות</h2><div class="chips">
+    ${hasDoors ? `<div class="section"><h2>ידיות</h2><div class="chips" role="group" aria-label="ידיות">
       ${Object.entries(LABELS.handle).map(([k, l]) => chip("handle", k, l, data.handle === k)).join("")}</div></div>` : ""}`;
 }
 
@@ -115,7 +115,7 @@ export function renderPrice(quote, step) {
   const total = quote.available
     ? `<strong class="price">${money(quote.total, quote.currency)}</strong>`
     : `<span class="small" style="color:var(--bad)">אין מחיר: חסר חוק תמחור</span>`;
-  return `<div class="lines">${quote.lines.map((l) => `<div class="row"><span>${esc(l.label)}</span><span class="price">${money(l.amount, quote.currency)}</span></div>`).join("")}
+  return `<div class="lines" id="price-lines" tabindex="0" role="group" aria-label="פירוט המחיר">${quote.lines.map((l) => `<div class="row"><span>${esc(l.label)}</span><span class="price">${money(l.amount, quote.currency)}</span></div>`).join("")}
       ${quote.notes.map((n) => `<div class="row"><span>${esc(n.label)}</span><span>${esc(n.text)}</span></div>`).join("")}</div>
     <div class="total"><span>סה״כ ${quote.example ? `<span class="badge example">מחירים לדוגמה</span>` : ""}</span>${total}</div>
     <div class="nav"><button class="btn" data-act="prev" ${step === 1 ? "disabled" : ""}>הקודם</button>
