@@ -24,7 +24,7 @@
   <main class="d-main">
     <section class="panel" aria-label="שליטה">
       <div class="panel-body" id="panel"><p class="muted">טוען…</p></div>
-      <div class="panel-foot" id="price" aria-live="polite"></div>
+      <div class="panel-foot" id="price"></div>
     </section>
     <section class="stage" aria-label="תצוגת תלת-ממד">
       <div class="tools">
@@ -34,9 +34,15 @@
         </div>
         <button class="btn sm" type="button" id="doors-btn" style="background:var(--bg)">סגירת דלתות</button>
         <button class="btn sm" type="button" id="fit-btn" style="background:var(--bg)">מרכוז</button>
+        <div class="seg" role="group" aria-label="סיבוב וזום">
+          <button type="button" data-orbit="right" aria-label="סיבוב ימינה" title="סיבוב ימינה">↻</button>
+          <button type="button" data-orbit="left" aria-label="סיבוב שמאלה" title="סיבוב שמאלה">↺</button>
+          <button type="button" data-orbit="in" aria-label="התקרבות" title="התקרבות">+</button>
+          <button type="button" data-orbit="out" aria-label="התרחקות" title="התרחקות">−</button>
+        </div>
       </div>
-      <div class="issues" id="issues" role="alert"></div>
-      <p class="hint">גררו לסיבוב · גלגלת לזום · לחצו על תא לעריכה · התצוגה להמחשה בלבד, לא שרטוט ייצור</p>
+      <div class="issues" id="issues"></div>
+      <p class="hint">גררו או השתמשו בכפתורים לסיבוב ולזום · לחצו על תא לעריכה · התצוגה להמחשה בלבד, לא שרטוט ייצור</p>
     </section>
     <aside class="chat" id="chat" aria-label="נועה, העוזרת הדיגיטלית"></aside>
   </main>

@@ -50,7 +50,10 @@ function render() {
 document.getElementById("filters").addEventListener("click", (e) => {
   const b = e.target.closest("button");
   if (!b) return;
-  if (b.hasAttribute("data-clear")) return set({ type: "all", doors: "all", maxWidth: 0, material: "all" });
+  if (b.hasAttribute("data-clear")) {
+    set({ type: "all", doors: "all", maxWidth: 0, material: "all" });
+    return document.querySelector("#filters [data-clear]").focus();
+  }
   const { k, v } = b.dataset;
   set({ [k]: k === "maxWidth" ? Number(v) : v });
   document.querySelector(`#filters [data-k="${k}"][data-v="${CSS.escape(v)}"]`)?.focus();  // keep keyboard focus
