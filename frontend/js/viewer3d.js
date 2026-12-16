@@ -4,10 +4,12 @@ import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { CSS2DObject, CSS2DRenderer } from "three/addons/renderers/CSS2DRenderer.js";
 import { cellWidth, doorCount, hasRail } from "./geometry.js";
+import { motionOff } from "./a11y-widget.js";
 
 const M = (mm) => mm / 1000;
 const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim() || "#888";
-const REDUCED = matchMedia("(prefers-reduced-motion: reduce)").matches;
+// Evaluated on use, so the widget's "stop animations" switch and the OS setting both apply without a reload.
+const reduced = () => motionOff();
 const ease = (t) => 1 - Math.pow(1 - t, 3); // close to cubic-bezier(.2,.7,.2,1)
 
 function woodTexture(color, edge) {
@@ -45,7 +47,12 @@ export class Viewer {
     this.renderer = new THREE.WebGLRenderer({ antialias: true });
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-    this.renderer.domElement.setAttribute("aria-hidden", "true");
+    // The canvas is a focusable image with keyboard controls; its content is described in #design-desc and in the panel.
+    const cv = this.renderer.domElement;
+    cv.tabIndex = 0;
+    cv.setAttribute("role", "img");
+    cv.setAttribute("aria-label", "הדמיה תלת-ממדית של הארון. חצים לסיבוב, פלוס ומינוס לזום, אפס למרכוז");
+    cv.setAttribute("aria-describedby", "design-desc");
     container.append(this.renderer.domElement);
     this.labels = new CSS2DRenderer();
     Object.assign(this.labels.domElement.style, { position: "absolute", inset: "0", pointerEvents: "none" });
@@ -54,7 +61,7 @@ export class Viewer {
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(35, 1, 0.05, 100);
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
-    this.controls.enableDamping = true;
+    this.controls.enableDamping = !reduced();
     this.controls.maxPolarAngle = Math.PI * 0.55;
     this.scene.add(new THREE.HemisphereLight(0xffffff, 0x8a7a66, 1.6));
     const sun = new THREE.DirectionalLight(0xffffff, 1.6);
@@ -79,6 +86,7 @@ export class Viewer {
     this.badLine = new THREE.LineBasicMaterial({ color: css("--bad") });
 
     this._bindPointer();
+    this._bindKeys();
     new ResizeObserver(() => this._resize()).observe(container);
     this._resize();
     this._loop();
@@ -108,7 +116,7 @@ export class Viewer {
     this._animateDoors(false);  // place rebuilt doors at the current animation point
   }
 
-  setDoors(open) { this.doorTarget = open ? 1 : 0; if (REDUCED) this.doorT = this.doorTarget; }
+  setDoors(open) { this.doorTarget = open ? 1 : 0; if (reduced()) this.doorT = this.doorTarget; }
 
   setMode(mode) { this.mode = mode; this._applyMode(); }
 
@@ -303,8 +311,31 @@ export class Viewer {
     });
   }
 
+  /** Keyboard operation of the view (WCAG 2.1.1): arrows orbit, +/- zoom, 0 or Home refits. */
+  _bindKeys() {
+    const el = this.renderer.domElement, STEP = Math.PI / 18;
+    el.addEventListener("keydown", (e) => {
+      const off = this.camera.position.clone().sub(this.controls.target);
+      const sph = new THREE.Spherical().setFromVector3(off);
+      switch (e.key) {
+        case "ArrowLeft": sph.theta -= STEP; break;
+        case "ArrowRight": sph.theta += STEP; break;
+        case "ArrowUp": sph.phi = Math.max(0.1, sph.phi - STEP); break;
+        case "ArrowDown": sph.phi = Math.min(Math.PI * 0.55, sph.phi + STEP); break;
+        case "+": case "=": sph.radius = Math.max(this.controls.minDistance || 0.3, sph.radius * 0.88); break;
+        case "-": case "_": sph.radius = Math.min(this.controls.maxDistance || 40, sph.radius / 0.88); break;
+        case "0": case "Home": this.fit(); e.preventDefault(); return;
+        default: return;
+      }
+      e.preventDefault();
+      this.camera.position.copy(this.controls.target).add(new THREE.Vector3().setFromSpherical(sph));
+      this.camera.lookAt(this.controls.target);
+      this.controls.update();
+    });
+  }
+
   _animateDoors(instant) {
-    if (instant || REDUCED) this.doorT = this.doorTarget;
+    if (instant || reduced()) this.doorT = this.doorTarget;
     (this.doors || []).forEach((f) => f(ease(this.doorT)));
   }
 

@@ -2,7 +2,8 @@
 import { api, auth, guest } from "./api.js";
 import { createChat } from "./chat.js";
 import { renderPrice, renderStep, STEPS } from "./panel.js";
-import { authModal, esc, LOGO, modal, toast } from "./ui.js";
+import { mountA11yWidget } from "./a11y-widget.js";
+import { authModal, esc, LOGO, modal, specRows, toast } from "./ui.js";
 import { Viewer } from "./viewer3d.js";
 
 const params = new URLSearchParams(location.search);
@@ -55,6 +56,7 @@ async function start() {
   viewer = new Viewer($(".stage"), { onCellClick: (cell) => set({ selected: cell, step: 2, visited: new Set([...S.visited, 2]) }) });
   viewer.setMaterials(options.materials);
   S = { ...S, options, view, visited, materials: Object.fromEntries(options.materials.map((m) => [m.code, m.name])) };
+  mountA11yWidget($("#a11y-slot"));
   chat = createChat($("#chat"), {
     getConfig: () => S.view, beforeSend: () => queue, onConfig: (view) => set({ view }), reload,
     selected: () => S.selected, suggestions,
@@ -72,31 +74,64 @@ function suggestions() {
   return list;
 }
 
+// Every render rebuilds large parts of the page. Keep the keyboard user where they were (WCAG 2.4.3), and
+// only touch regions whose markup really changed so live regions do not announce the same content again.
+const lastHtml = new WeakMap();
+const setHtml = (el, html) => { if (lastHtml.get(el) === html) return false; lastHtml.set(el, html); el.innerHTML = html; return true; };
+
+function focusKey() {
+  const a = document.activeElement;
+  const host = a && a !== document.body ? a.closest("#panel, #stepper, #head-actions, #issues, #price") : null;
+  if (!host) return null;
+  const attrs = [...a.attributes].filter((n) => /^(data-|id$|name$)/.test(n.name)).map((n) => `[${n.name}="${CSS.escape(n.value)}"]`).join("");
+  return { host: `#${host.id}`, sel: a.tagName.toLowerCase() + attrs, start: a.selectionStart, end: a.selectionEnd };
+}
+
+function restoreFocus(k) {
+  const n = k && document.querySelector(`${k.host} ${k.sel}`);
+  if (!n || n === document.activeElement) return;
+  n.focus({ preventScroll: true });
+  if (k.start != null && n.setSelectionRange) { try { n.setSelectionRange(k.start, k.end); } catch { /* input type without selection */ } }
+}
+
+let shownStep = null;
+
 function render() {
   if (!S.view) return;
   const { view, step } = S;
   const locked = view.locked && !orderMode;
+  const focus = focusKey();
   $("#logo").innerHTML = LOGO;
-  $("#stepper").innerHTML = STEPS.map((name, i) => {
+  setHtml($("#stepper"), STEPS.map((name, i) => {
     const n = i + 1, done = S.visited.has(n) && n !== step;
     return `<button type="button" data-step="${n}" ${n === step ? 'aria-current="step"' : ""} ${S.visited.has(n) ? "" : "disabled"}>
       <span class="n">${done ? "✓" : n}</span>${name}</button>`;
-  }).join("");
+  }).join(""));
   $("#save-state").textContent = orderMode ? `מצב נגר · הזמנה ${orderMode}` : view.locked ? "נשלח לבדיקה" : view.saved ? "נשמר באזור האישי" : "טיוטה, לא שמורה";
-  $("#head-actions").innerHTML = orderMode ? `<a class="btn sm" href="admin.html?order=${orderMode}">חזרה להזמנה</a>`
-    : view.locked ? `<a class="btn sm" href="account.html">לאזור האישי</a>` : `<button class="btn sm" data-act="save">שמירה</button>`;
+  setHtml($("#head-actions"), orderMode ? `<a class="btn sm" href="admin.html?order=${orderMode}">חזרה להזמנה</a>`
+    : view.locked ? `<a class="btn sm" href="account.html">לאזור האישי</a>` : `<button class="btn sm" data-act="save">שמירה</button>`);
 
   const quote = view.quote;
-  $("#panel").innerHTML = renderStep(step, { data: view.data, c: S.options.constraints, options: S.options, selected: S.selected,
-    issues: view.issues, quote, materials: S.materials, locked, admin: auth.user?.role === "admin", orderMode, order: S.order });
-  $("#price").innerHTML = renderPrice(quote, step);
-  $("#issues").innerHTML = view.issues.map((iss, i) => `<div class="issue-card"><p><strong>לא ניתן לייצר כך:</strong> ${esc(iss.message)}</p>
-      ${iss.fix && !locked ? `<button class="btn primary sm" data-fix="${i}">${esc(iss.fix.label)}</button>` : ""}</div>`).join("");
+  setHtml($("#panel"), renderStep(step, { data: view.data, c: S.options.constraints, options: S.options, selected: S.selected,
+    issues: view.issues, quote, materials: S.materials, locked, admin: auth.user?.role === "admin", orderMode, order: S.order }));
+  setHtml($("#price"), renderPrice(quote, step));
+  setHtml($("#issues"), view.issues.map((iss, i) => `<div class="issue-card"><p><strong>לא ניתן לייצר כך:</strong> ${esc(iss.message)}</p>
+      ${iss.fix && !locked ? `<button class="btn primary sm" data-fix="${i}">${esc(iss.fix.label)}</button>` : ""}</div>`).join(""));
   document.querySelectorAll("[data-mode]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.mode === S.mode)));
   $("#doors-btn").textContent = S.doorsOpen ? "סגירת דלתות" : "פתיחת דלתות";
   viewer.update(view.data, S.options.constraints, { selected: S.selected, mode: S.mode, doorsOpen: S.doorsOpen,
     badCells: view.issues.filter((i) => i.cell != null).map((i) => [i.wall, i.cell]) });
   chat.refresh();
+
+  // Text alternative for the 3D view: the same specification the summary step shows, plus open problems.
+  const desc = specRows(view.data, S.materials).map(([k, v]) => `${k}: ${v}`).join(". ")
+    + (view.issues.length ? `. בעיות פתוחות: ${view.issues.map((i) => i.message).join("; ")}` : "");
+  $("#design-desc").textContent = desc;
+
+  document.title = `${STEPS[step - 1]} · עיצוב ארון · הנגריה`;
+  if (shownStep !== null && shownStep !== step) $("#panel h1")?.setAttribute("tabindex", "-1"), $("#panel h1")?.focus();  // new step: move to its heading
+  else restoreFocus(focus);
+  shownStep = step;
 }
 
 // ---------- actions ----------

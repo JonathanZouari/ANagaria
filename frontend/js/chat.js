@@ -1,6 +1,6 @@
 // Noa: text chat + voice (browser speech recognition feeds the same agent endpoint; realtime voice provider is TBD, T01).
 import { api } from "./api.js";
-import { esc, toast } from "./ui.js";
+import { announce, esc, toast } from "./ui.js";
 
 const MIC = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>`;
 const SEND = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20 12H4M10 6l-6 6 6 6"/></svg>`;
@@ -27,7 +27,7 @@ export function createChat(root, hooks) {
     root.innerHTML = `<div class="chat-head"><span class="avatar" aria-hidden="true">נ</span>
         <div class="who"><strong>נועה</strong><small>העוזרת הדיגיטלית · AI</small></div>
         <button class="icon-btn" data-collapse aria-label="כיווץ הצ'אט">‹</button></div>
-      <div class="msgs" aria-live="polite">${history.map((m) => `<div class="msg ${m.who}">${esc(m.text)}</div>`).join("")}
+      <div class="msgs" role="region" aria-label="השיחה עם נועה" tabindex="0">${history.map((m) => `<div class="msg ${m.who}">${esc(m.text)}</div>`).join("")}
         ${busy ? `<div class="msg noa muted">נועה חושבת…</div>` : ""}</div>
       <div class="suggest"></div>
       ${listening ? `<div class="listening" role="status"><i></i><i></i><i></i> מקשיבה… לחצו שוב לסיום</div>` : ""}
@@ -60,6 +60,7 @@ export function createChat(root, hooks) {
     history.push({ who: "me", text });
     busy = true;
     render();
+    announce("נועה חושבת");
     try {
       await hooks.beforeSend();
       const conf = hooks.getConfig();
@@ -67,10 +68,13 @@ export function createChat(root, hooks) {
         body: { config_id: conf.id, message: text, conversation_id: conversationId, selected: hooks.selected() } });
       conversationId = res.conversation_id;
       history.push({ who: "noa", text: res.reply });
+      announce(`נועה: ${res.reply}`);
       hooks.onConfig(res.config);
       if (spokenTurn) speak(res.reply);
     } catch (err) {
-      history.push({ who: "err", text: err.message || "נועה לא זמינה כרגע. אפשר להמשיך לעצב ידנית." });
+      const failure = err.message || "נועה לא זמינה כרגע. אפשר להמשיך לעצב ידנית.";
+      history.push({ who: "err", text: failure });
+      announce(failure);
       hooks.reload();  // never assume a change happened (or didn't): show the server's state
     } finally {
       busy = false;

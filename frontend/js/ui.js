@@ -1,5 +1,6 @@
 // Shared UI: escaping, formatting, header/footer, modal, auth modal, front-elevation drawing and spec rows.
 import { api, auth } from "./api.js";
+import { mountA11yWidget } from "./a11y-widget.js";
 
 export const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 // Keeps "W × H × D" in reading order inside RTL text.
@@ -22,13 +23,51 @@ export const LOGO = `<svg width="28" height="28" viewBox="0 0 28 28" fill="none"
   <rect x="4" y="3" width="20" height="22" rx="1.5"/><line x1="14" y1="3" x2="14" y2="25"/>
   <line x1="11" y1="12" x2="11" y2="16" stroke="var(--oak)"/><line x1="17" y1="12" x2="17" y2="16" stroke="var(--oak)"/></svg>`;
 
+/** A live region that exists before the message is written, so screen readers announce it reliably. */
+function liveRegion(id, politeness = "polite") {
+  let r = document.getElementById(id);
+  if (!r) {
+    r = document.createElement("div");
+    r.id = id;
+    r.className = "sr-only";
+    r.setAttribute("aria-live", politeness);
+    r.setAttribute("aria-atomic", "true");
+    document.body.append(r);
+  }
+  return r;
+}
+
+/** Announces text to screen readers without showing it. */
+export function announce(message) {
+  const r = liveRegion("a11y-live");
+  r.textContent = "";
+  setTimeout(() => { r.textContent = message; }, 60);
+}
+
 export function toast(message, ms = 3500) {
   const el = document.createElement("div");
   el.className = "toast";
-  el.setAttribute("role", "status");
+  el.setAttribute("aria-hidden", "true");  // announced through the live region instead
   el.textContent = message;
   document.body.append(el);
-  setTimeout(() => el.remove(), ms);
+  announce(message);
+  setTimeout(() => el.remove(), Math.max(ms, 3500));
+}
+
+/** Skip link (WCAG 2.4.1). Targets the page's <main>, which gets an id and becomes focusable. */
+export function skipLink() {
+  if (document.querySelector(".skip-link")) return;
+  const main = document.querySelector("main");
+  if (!main) return;
+  if (!main.id) main.id = "main";
+  main.setAttribute("tabindex", "-1");
+  main.setAttribute("data-skip-target", "");
+  const a = document.createElement("a");
+  a.className = "skip-link";
+  a.href = `#${main.id}`;
+  a.textContent = "דלגו לתוכן הראשי";
+  a.addEventListener("click", (e) => { e.preventDefault(); main.focus(); main.scrollIntoView(); });
+  document.body.prepend(a);
 }
 
 export function header(active) {
@@ -45,13 +84,15 @@ export function header(active) {
            : `<button class="btn sm" data-login>כניסה</button>`}</div>`;
   el.querySelector("[data-logout]")?.addEventListener("click", () => { auth.clear(); location.reload(); });
   el.querySelector("[data-login]")?.addEventListener("click", async () => { if (await authModal("login")) location.reload(); });
+  mountA11yWidget(el.querySelector(".wrap"));
   document.body.prepend(el);
+  skipLink();
 }
 
 export function footer() {
   const el = document.createElement("footer");
   el.className = "site-foot";
-  el.innerHTML = `<div class="wrap">הנגריה · [שם העסק, טלפון וכתובת ייקבעו בהמשך] · המחירים באתר לדוגמה בלבד</div>`;
+  el.innerHTML = `<div class="wrap">הנגריה · [שם העסק, טלפון וכתובת ייקבעו בהמשך] · המחירים באתר לדוגמה בלבד · <a href="accessibility.html">הצהרת נגישות</a></div>`;
   document.body.append(el);
 }
 
@@ -61,13 +102,26 @@ export function modal(html, build) {
     const back = document.createElement("div");
     back.className = "modal-back";
     back.innerHTML = `<div class="modal" role="dialog" aria-modal="true">${html}</div>`;
+    const dialog = back.querySelector(".modal");
+    const heading = dialog.querySelector("h1, h2, h3");
+    if (heading) { heading.id ||= "modal-title"; dialog.setAttribute("aria-labelledby", heading.id); }
     const opener = document.activeElement;
     const close = (value) => { back.remove(); opener?.focus?.(); resolve(value); };
+    const focusable = () => [...dialog.querySelectorAll('a[href], button, input, select, textarea, [tabindex]:not([tabindex="-1"])')]
+      .filter((n) => !n.disabled && !n.hidden && n.offsetParent !== null);
     back.addEventListener("click", (e) => { if (e.target === back) close(null); });
-    back.addEventListener("keydown", (e) => { if (e.key === "Escape") close(null); });
+    back.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") { close(null); return; }
+      if (e.key !== "Tab") return;  // keep keyboard focus inside the dialog (WCAG 2.4.3)
+      const list = focusable();
+      if (!list.length) return;
+      const first = list[0], last = list[list.length - 1];
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    });
     document.body.append(back);
-    build?.(back.querySelector(".modal"), close);
-    back.querySelector("input, textarea, button")?.focus();
+    build?.(dialog, close);
+    (focusable().find((n) => n.matches("input, textarea")) || focusable()[0])?.focus();
   });
 }
 

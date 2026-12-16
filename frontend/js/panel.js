@@ -61,9 +61,9 @@ function stepInterior({ data, c, selected, issues, locked }) {
       ${data.walls.map((w, wi) => w.cells.map((cl, ci) => {
         const on = selected && selected.wall === wi && selected.cell === ci;
         const name = `${data.walls.length > 1 ? `קיר ${wi + 1} · ` : ""}תא ${ci + 1}`;
-        return `<button type="button" data-act="cell" data-wall="${wi}" data-cell="${ci}" ${pressed(!!on)} class="${bad.has(`${wi}:${ci}`) ? "bad" : ""}"
-          aria-label="${name}: ${LABELS.kind[cl.kind]}, ${cl.shelves} מדפים, ${cl.drawers} מגירות">
-          <strong>${name}</strong><br>${LABELS.kind[cl.kind]}${cl.drawers ? ` + ${cl.drawers} מג׳` : ""}</button>`;
+        return `<button type="button" data-act="cell" data-wall="${wi}" data-cell="${ci}" ${pressed(!!on)} class="${bad.has(`${wi}:${ci}`) ? "bad" : ""}">
+          <strong>${name}</strong><br><span aria-hidden="true">${LABELS.kind[cl.kind]}${cl.drawers ? ` + ${cl.drawers} מג׳` : ""}</span>
+          <span class="sr-only">: ${LABELS.kind[cl.kind]}, ${cl.shelves} מדפים, ${cl.drawers} מגירות${bad.has(`${wi}:${ci}`) ? ", יש בעיה לתקן" : ""}</span></button>`;
       }).join("")).join("")}</div>${editor}</div>`;
 }
 
