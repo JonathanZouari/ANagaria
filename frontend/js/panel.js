@@ -12,7 +12,7 @@ function dimField(id, label, valueMm, [lo, hi], dim, wall = 0, disabled = false)
     <label for="${id}">${esc(label)}</label>
     <div class="box"><input id="${id}" type="number" inputmode="decimal" step="0.5" min="${lo / 10}" max="${hi / 10}" value="${valueMm / 10}"
       data-dim="${dim}" data-wall="${wall}" aria-describedby="${id}-help" ${disabled ? "disabled" : ""}><span class="unit">ס״מ</span></div>
-    <span class="help" id="${id}-help">טווח מותר: ${cm(lo)}–${cm(hi)} ס״מ</span></div>`;
+    <span class="help" id="${id}-help"><strong class="err-text" hidden>המידה לא תקינה. </strong>טווח מותר: ${cm(lo)}–${cm(hi)} ס״מ</span></div>`;
 }
 
 function stepDimensions({ data, c, locked }) {
@@ -46,9 +46,9 @@ function stepInterior({ data, c, selected, issues, locked }) {
     const where = data.walls.length > 1 ? `קיר ${selected.wall + 1}, תא ${selected.cell + 1}` : `תא ${selected.cell + 1}`;
     const counter = (field, label) => `<div class="row"><span>${label}</span><div class="counter">
         <button type="button" data-act="count" data-field="${field}" data-delta="-1" aria-label="פחות ${label}" ${cell[field] <= 0 || locked ? "disabled" : ""}>−</button>
-        <output aria-live="polite">${cell[field]}</output>
+        <output>${cell[field]}</output>
         <button type="button" data-act="count" data-field="${field}" data-delta="1" aria-label="עוד ${label}" ${cell[field] >= c.max_count || locked ? "disabled" : ""}>+</button></div></div>`;
-    editor = `<div class="editor" aria-label="עריכת ${where}"><strong>${where}</strong>
+    editor = `<div class="editor" role="group" aria-label="עריכת ${where}"><strong>${where}</strong>
       <div class="chips">${Object.entries(LABELS.kind).map(([k, l]) => chip("kind", k, l, cell.kind === k)).join("")}</div>
       ${counter("shelves", "מדפים")}${counter("drawers", "מגירות")}</div>`;
   }
@@ -94,7 +94,7 @@ function stepSummary({ data, issues, quote, materials, locked, admin, orderMode,
   } else if (locked) {
     status = `<div class="ok-note">העיצוב נשלח לבדיקת הנגר ונעול לשינויים. <a href="account.html">לאזור האישי</a></div>`;
   } else if (issues.length) {
-    status = `<div class="alert" role="alert"><strong>יש ${issues.length} בעיות לתקן לפני השליחה.</strong><p class="small">הן מסומנות באדום על הארון, עם כפתור תיקון.</p></div>`;
+    status = `<div class="alert"><strong>יש ${issues.length} בעיות לתקן לפני השליחה.</strong><p class="small">הן מסומנות באדום על הארון, עם כפתור תיקון.</p></div>`;
   } else if (!quote.available) {
     status = `<div class="alert">אין כרגע מחיר לעיצוב הזה, ולכן אי אפשר לשלוח אותו. נסו חומר אחר או פנו לנגריה.</div>`;
   } else {

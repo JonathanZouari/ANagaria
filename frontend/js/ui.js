@@ -22,12 +22,29 @@ export const LOGO = `<svg width="28" height="28" viewBox="0 0 28 28" fill="none"
   <rect x="4" y="3" width="20" height="22" rx="1.5"/><line x1="14" y1="3" x2="14" y2="25"/>
   <line x1="11" y1="12" x2="11" y2="16" stroke="var(--oak)"/><line x1="17" y1="12" x2="17" y2="16" stroke="var(--oak)"/></svg>`;
 
-export function toast(message, ms = 3500) {
+let live;
+/** Reads a message to screen readers. One persistent region: regions added together with their text are often skipped. */
+export function announce(message) {
+  if (!live) {
+    live = document.createElement("div");
+    live.className = "sr-only";
+    live.setAttribute("role", "status");
+    live.setAttribute("aria-atomic", "false");
+    document.body.append(live);
+  }
+  const line = document.createElement("p");
+  line.textContent = message;
+  setTimeout(() => live.append(line), 100);  // a region must exist before its content changes
+  setTimeout(() => line.remove(), 8000);
+}
+
+export function toast(message, ms = 6000) {
   const el = document.createElement("div");
   el.className = "toast";
-  el.setAttribute("role", "status");
   el.textContent = message;
+  el.setAttribute("aria-hidden", "true");  // announce() reads it
   document.body.append(el);
+  announce(message);
   setTimeout(() => el.remove(), ms);
 }
 
@@ -45,13 +62,13 @@ export function header(active) {
            : `<button class="btn sm" data-login>כניסה</button>`}</div>`;
   el.querySelector("[data-logout]")?.addEventListener("click", () => { auth.clear(); location.reload(); });
   el.querySelector("[data-login]")?.addEventListener("click", async () => { if (await authModal("login")) location.reload(); });
-  document.body.prepend(el);
+  document.querySelector(".skip-link").after(el);
 }
 
 export function footer() {
   const el = document.createElement("footer");
   el.className = "site-foot";
-  el.innerHTML = `<div class="wrap">הנגריה · [שם העסק, טלפון וכתובת ייקבעו בהמשך] · המחירים באתר לדוגמה בלבד</div>`;
+  el.innerHTML = `<div class="wrap">הנגריה · [שם העסק, טלפון וכתובת ייקבעו בהמשך] · המחירים באתר לדוגמה בלבד · <a href="accessibility.html">הצהרת נגישות</a></div>`;
   document.body.append(el);
 }
 
@@ -61,10 +78,18 @@ export function modal(html, build) {
     const back = document.createElement("div");
     back.className = "modal-back";
     back.innerHTML = `<div class="modal" role="dialog" aria-modal="true">${html}</div>`;
+    const dialog = back.querySelector(".modal"), title = dialog.querySelector("h2");
+    if (title) { title.id ||= "modal-title"; dialog.setAttribute("aria-labelledby", title.id); }
     const opener = document.activeElement;
     const close = (value) => { back.remove(); opener?.focus?.(); resolve(value); };
     back.addEventListener("click", (e) => { if (e.target === back) close(null); });
-    back.addEventListener("keydown", (e) => { if (e.key === "Escape") close(null); });
+    back.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") return close(null);
+      if (e.key !== "Tab") return;
+      const items = [...dialog.querySelectorAll("a[href], button, input, select, textarea")].filter((n) => !n.disabled && n.offsetParent);
+      const edge = e.shiftKey ? items[0] : items.at(-1);
+      if (document.activeElement === edge) { e.preventDefault(); (e.shiftKey ? items.at(-1) : items[0]).focus(); }
+    });
     document.body.append(back);
     build?.(back.querySelector(".modal"), close);
     back.querySelector("input, textarea, button")?.focus();
@@ -76,7 +101,7 @@ export function authModal(reason) {
   const title = { save: "הרשמה ושמירה", submit: "הרשמה ושליחה", login: "כניסה" }[reason];
   return modal(`<h2 id="auth-title">${title}</h2>
     <p class="small">${reason === "login" ? "התחברו כדי לראות עיצובים והזמנות." : "כדי לשמור או לשלוח צריך חשבון. העיצוב שלכם נשמר."}</p>
-    <div class="seg" style="margin-bottom:16px"><button type="button" data-mode="register" aria-pressed="${reason !== "login"}">הרשמה</button>
+    <div class="seg" role="group" aria-label="הרשמה או כניסה" style="margin-bottom:16px"><button type="button" data-mode="register" aria-pressed="${reason !== "login"}">הרשמה</button>
       <button type="button" data-mode="login" aria-pressed="${reason === "login"}">יש לי חשבון</button></div>
     <form novalidate>
       <div class="field" data-reg><label for="a-name">שם</label><input id="a-name" name="name" autocomplete="name" required minlength="2"></div>
@@ -84,7 +109,7 @@ export function authModal(reason) {
       <div class="field" data-reg><label for="a-phone">טלפון</label><input id="a-phone" name="phone" type="tel" dir="ltr" autocomplete="tel" required></div>
       <div class="field"><label for="a-pass">סיסמה</label><input id="a-pass" name="password" type="password" dir="ltr" autocomplete="current-password" required minlength="8">
         <span class="help" data-reg>לפחות 8 תווים</span></div>
-      <p class="alert" role="alert" hidden></p>
+      <p class="alert" role="alert" id="auth-err" hidden></p>
       <div style="display:flex;gap:10px"><button class="btn primary" type="submit">${title}</button><button class="btn" type="button" data-cancel>ביטול</button></div>
     </form>`, (el, close) => {
     let mode = reason === "login" ? "login" : "register";
@@ -105,6 +130,13 @@ export function authModal(reason) {
         close(res.user);
       } catch (err) {
         errBox.hidden = false;
+        const bad = new Set((err.body?.fields || []).map((x) => x.field));
+        e.target.querySelectorAll("input").forEach((i) => {
+          i.setAttribute("aria-invalid", String(bad.has(i.name)));
+          i.setAttribute("aria-describedby", "auth-err");
+          i.closest(".field").classList.toggle("err", bad.has(i.name));
+        });
+        e.target.querySelector('[aria-invalid="true"]')?.focus();
         errBox.textContent = err.body?.fields?.length ? "בדקו את השדות: שם, אימייל תקין, טלפון וסיסמה של 8 תווים לפחות." : err.message;
       }
     });
@@ -163,7 +195,7 @@ export function specRows(data, materials = {}) {
 }
 
 export function specTable(rows, changed = new Set()) {
-  return `<table class="spec">${rows.map(([k, v]) => `<tr class="${changed.has(k) ? "changed" : ""}"><th scope="row">${esc(k)}</th><td>${esc(v)}</td></tr>`).join("")}</table>`;
+  return `<table class="spec">${rows.map(([k, v]) => `<tr class="${changed.has(k) ? "changed" : ""}"><th scope="row">${esc(k)}</th><td>${esc(v)}${changed.has(k) ? ' <span class="badge">שונה</span>' : ""}</td></tr>`).join("")}</table>`;
 }
 
 export function priceLines(quote) {
