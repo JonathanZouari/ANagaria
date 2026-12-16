@@ -95,3 +95,29 @@ table.spec tr.changed td, table.spec tr.changed th { background: var(--grs); }
 [dir="rtl"] .toast { transform: translateX(50%); }
 .thumb { background: var(--stage); border-radius: var(--r-tile); display: grid; place-items: center; padding: 8px; }
 .thumb svg { max-width: 100%; height: auto; }
+
+/* Home page */
+.hero { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1.15fr); align-items: center; gap: clamp(24px,4vw,56px);
+        max-width: 1240px; margin: 0 auto; padding: clamp(28px,5vw,64px) 5vw; }
+.hero h1 { font-size: clamp(34px,4.6vw,56px); letter-spacing: -.02em; line-height: 1.05; }
+.hero-text p { font-size: 18px; color: var(--mut); max-width: 520px; }
+.hero-cta, .row { display: flex; gap: 10px; flex-wrap: wrap; }
+.hero-cta { margin-top: 24px; }
+.hero-img { width: 100%; height: auto; aspect-ratio: 3/2; object-fit: cover; border-radius: var(--r-modal); display: block; }
+@media (max-width: 820px) {
+  .hero { grid-template-columns: minmax(0,1fr); }
+}
+.paths { padding-top: 56px; }
+.paths > h2 { font-size: 32px; margin-bottom: 20px; }
+.card.pic { padding: 0; overflow: hidden; display: flex; flex-direction: column; }
+.card.pic img { width: 100%; height: auto; aspect-ratio: 3/2; object-fit: cover; display: block; }
+.card.pic > div { padding: 20px 22px 22px; display: flex; flex-direction: column; flex: 1; }
+.card.pic > div > :last-child { margin-top: auto; align-self: flex-start; }
+.steps-band { background: var(--sf); margin-top: 72px; padding: 56px 0; }
+.steps-band h2 { font-size: 32px; }
+.steps { list-style: none; padding: 0; margin: 24px 0 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(200px,1fr)); gap: 22px; counter-reset: s; }
+.steps li { counter-increment: s; display: grid; gap: 4px; border-top: 3px solid var(--oak); padding-top: 14px; }
+.steps li::before { content: counter(s); font-size: 36px; font-weight: 700; color: var(--oak); line-height: 1; }
+.steps b { font-size: 18px; }
+.steps span { color: var(--mut); }
+main:has(.steps-band) ~ .site-foot { margin-top: 0; }
