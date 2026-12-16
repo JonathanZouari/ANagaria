@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>קטלוג · הנגריה</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;700&display=swap">
+  <link rel="stylesheet" href="css/style.css">
+  <script src="js/env.js"></script>
+</head>
+<body>
+<main class="wrap" style="padding-top:40px">
+  <div style="display:flex;justify-content:space-between;align-items:end;gap:16px;flex-wrap:wrap">
+    <div><h1>קטלוג</h1><p class="muted" id="count" role="status"></p></div>
+    <div class="field" style="margin:0"><label for="sort">מיון</label>
+      <select id="sort"><option value="rec">מומלצים</option><option value="asc">מחיר מהנמוך</option><option value="desc">מחיר מהגבוה</option></select></div>
+  </div>
+  <div style="display:flex;gap:32px;align-items:flex-start;flex-wrap:wrap;margin-top:20px">
+    <aside id="filters" aria-label="סינון" style="width:260px;flex:none"></aside>
+    <section id="results" style="flex:1;min-width:300px;display:grid;gap:14px" aria-live="polite"></section>
+  </div>
+</main>
+<script type="module" src="js/catalog.js"></script>
+</body>
+</html>

@@ -1,0 +1,184 @@
+"""Order lifecycle and payment integrity (PRD §9).
+
+SUBMITTED -> (approve) -> PAYMENT_PENDING -> PAID
+SUBMITTED -> (revise)  -> REVISION_PENDING_CUSTOMER -> (accept) -> PAYMENT_PENDING -> PAID
+
+A payment link exists only when a professional approval AND a customer acceptance reference the
+same design version and quote. Rejection / cancellation / refund policies are TBD (T15).
+"""
+import hashlib
+import hmac
+import json
+import secrets
+
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from . import settings
+from .db import (Configuration, CustomerAcceptance, Order, Payment, PaymentEvent, ProfessionalReview, Quote, User,
+                 audit, now)
+from .security import error
+from .services import quote_view, store_quote, version_data
+
+SUBMITTED, REVISION, PAYMENT_PENDING, PAID = "SUBMITTED", "REVISION_PENDING_CUSTOMER", "PAYMENT_PENDING", "PAID"
+
+
+def submit(db: Session, user: User, conf: Configuration) -> Order:
+    if conf.owner_id != user.id:
+        raise error(403, "forbidden", "אפשר לשלוח רק עיצוב ששמור אצלכם")
+    if conf.locked:
+        raise error(409, "already_submitted", "העיצוב כבר נשלח לבדיקה")
+    quote = store_quote(db, conf.id, conf.version)
+    order = Order(customer_id=user.id, config_id=conf.id, submitted_version=conf.version,
+                  current_version=conf.version, current_quote_id=quote.id, status=SUBMITTED)
+    conf.locked = conf.saved = True
+    db.add(order)
+    db.flush()
+    # Submitting is the customer's acceptance of exactly this version and quote.
+    db.add(CustomerAcceptance(order_id=order.id, config_version=conf.version, quote_id=quote.id, user_id=user.id))
+    audit(db, user.id, "order.submit", f"order:{order.id}", version=conf.version, quote=quote.id)
+    db.commit()
+    return order
+
+
+def approve(db: Session, admin: User, order: Order, notes: str) -> Order:
+    if order.status != SUBMITTED:
+        raise error(409, "bad_state", "אפשר לאשר רק הזמנה שממתינה לבדיקה")
+    db.add(ProfessionalReview(order_id=order.id, config_version=order.current_version, quote_id=order.current_quote_id,
+                              reviewer_id=admin.id, outcome="approved", notes=notes))
+    order.carpenter_note = notes
+    audit(db, admin.id, "order.approve", f"order:{order.id}", version=order.current_version)
+    db.flush()
+    issue_payment_if_eligible(db, order)
+    db.commit()
+    return order
+
+
+def revise(db: Session, admin: User, order: Order, note: str) -> Order:
+    if order.status not in (SUBMITTED, REVISION, PAYMENT_PENDING):
+        raise error(409, "bad_state", "אי אפשר לתקן הזמנה במצב הזה")
+    conf = db.get(Configuration, order.config_id)
+    assert conf is not None
+    if conf.version == order.current_version:
+        raise error(422, "no_changes", "לא בוצעו שינויים בעיצוב מאז הגרסה הקודמת")
+    quote = store_quote(db, conf.id, conf.version)
+    for p in db.scalars(select(Payment).where(Payment.order_id == order.id, Payment.status == "pending")):
+        p.status = "superseded"  # an older link must never pay for a different version
+    order.current_version, order.current_quote_id = conf.version, quote.id
+    order.status, order.carpenter_note, order.updated_at = REVISION, note, now()
+    db.add(ProfessionalReview(order_id=order.id, config_version=conf.version, quote_id=quote.id,
+                              reviewer_id=admin.id, outcome="revised", notes=note))
+    audit(db, admin.id, "order.revise", f"order:{order.id}", version=conf.version, quote=quote.id)
+    db.commit()
+    return order
+
+
+def accept(db: Session, user: User, order: Order, version: int, quote_id: int) -> Order:
+    if order.customer_id != user.id:
+        raise error(404, "not_found", "ההזמנה לא נמצאה")
+    if order.status != REVISION:
+        raise error(409, "bad_state", "אין גרסה שממתינה לאישורכם")
+    if version != order.current_version or quote_id != order.current_quote_id:
+        raise error(409, "stale_offer", "ההצעה התעדכנה. רעננו את הדף לפני האישור.")
+    db.add(CustomerAcceptance(order_id=order.id, config_version=version, quote_id=quote_id, user_id=user.id))
+    audit(db, user.id, "order.accept", f"order:{order.id}", version=version, quote=quote_id)
+    db.flush()
+    issue_payment_if_eligible(db, order)
+    db.commit()
+    return order
+
+
+def _exists(db: Session, model, order: Order) -> bool:
+    return db.scalars(select(model).where(model.order_id == order.id, model.config_version == order.current_version,
+                                          model.quote_id == order.current_quote_id)).first() is not None
+
+
+def issue_payment_if_eligible(db: Session, order: Order) -> Payment | None:
+    """Idempotent: returns the pending link for the current version/quote, creating it only when eligible."""
+    if order.status == PAID:
+        return None
+    if not (_exists(db, ProfessionalReview, order) and _exists(db, CustomerAcceptance, order)):
+        return None
+    pending = db.scalars(select(Payment).where(Payment.order_id == order.id, Payment.quote_id == order.current_quote_id,
+                                               Payment.status == "pending")).first()
+    if pending:
+        return pending
+    quote = db.get(Quote, order.current_quote_id)
+    assert quote is not None
+    ref = "sbx_" + secrets.token_urlsafe(16)
+    payment = Payment(order_id=order.id, quote_id=quote.id, config_version=order.current_version, amount=quote.total,
+                      currency=quote.currency, provider_ref=ref, status="pending",
+                      url=f"{settings.PUBLIC_API_URL}/api/v1/payments/sandbox/{ref}")
+    db.add(payment)
+    order.status, order.updated_at = PAYMENT_PENDING, now()
+    audit(db, None, "payment.link", f"order:{order.id}", ref=ref, amount=quote.total)
+    return payment
+
+
+def sign(body: bytes) -> str:
+    return hmac.new(settings.PAYMENT_WEBHOOK_SECRET.encode(), body, hashlib.sha256).hexdigest()
+
+
+def verify_signature(body: bytes, signature: str | None) -> bool:
+    return bool(signature) and hmac.compare_digest(sign(body), signature or "")
+
+
+def process_event(db: Session, body: bytes) -> str:
+    """Apply one verified provider event. Duplicates are no-ops; anomalies are recorded, never marked paid."""
+    try:
+        event = json.loads(body)
+        event_id, kind, ref = str(event["id"]), str(event["type"]), str(event["ref"])
+        amount, currency = int(event["amount"]), str(event["currency"])
+    except (ValueError, KeyError, TypeError) as exc:
+        raise error(400, "bad_event", "אירוע תשלום לא תקין") from exc
+    if db.scalars(select(PaymentEvent).where(PaymentEvent.event_id == event_id)).first():
+        return "duplicate"
+
+    payment = db.scalars(select(Payment).where(Payment.provider_ref == ref)).first()
+    order = db.get(Order, payment.order_id) if payment else None
+    if payment is None or order is None:
+        result = "unknown_payment"
+    elif payment.status != "pending":
+        result = f"ignored_{payment.status}"
+    elif kind == "payment.failed":
+        payment.status, result = "failed", "failed"
+    elif kind != "payment.succeeded":
+        result = "ignored_type"
+    elif (order.status != PAYMENT_PENDING or payment.quote_id != order.current_quote_id
+          or amount != payment.amount or currency != payment.currency):
+        result = "mismatch"  # route to manual reconciliation
+    else:
+        payment.status, order.status, order.updated_at, result = "paid", PAID, now(), "paid"
+
+    db.add(PaymentEvent(event_id=event_id, provider_ref=ref, status=kind, result=result))
+    audit(db, None, f"payment.event.{result}", f"payment:{ref}", event=event_id)
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        return "duplicate"
+    return result
+
+
+def order_view(db: Session, order: Order, admin: bool = False) -> dict:
+    sub_quote = db.scalars(select(Quote).where(Quote.config_id == order.config_id,
+                                               Quote.config_version == order.submitted_version).order_by(Quote.id)).first()
+    cur_quote = db.get(Quote, order.current_quote_id)
+    payment = db.scalars(select(Payment).where(Payment.order_id == order.id).order_by(Payment.id.desc())).first()
+    out = {
+        "id": order.id, "status": order.status, "config_id": order.config_id,
+        "created_at": order.created_at.isoformat(), "carpenter_note": order.carpenter_note,
+        "submitted": {"version": order.submitted_version, "data": version_data(db, order.config_id, order.submitted_version),
+                      "quote": quote_view(sub_quote) if sub_quote else None},
+        "current": {"version": order.current_version, "data": version_data(db, order.config_id, order.current_version),
+                    "quote": quote_view(cur_quote) if cur_quote else None},
+        "payment": {"status": payment.status, "amount": payment.amount, "currency": payment.currency,
+                    "url": payment.url if payment.status == "pending" else None,
+                    "version": payment.config_version} if payment else None,
+    }
+    if admin:
+        customer = db.get(User, order.customer_id)
+        out["customer"] = {"id": customer.id, "name": customer.name, "email": customer.email,
+                           "phone": customer.phone} if customer else None
+    return out

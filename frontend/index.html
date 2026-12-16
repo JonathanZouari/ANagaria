@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>הנגריה · ארונות בהתאמה אישית</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;700&display=swap">
+  <link rel="stylesheet" href="css/style.css">
+  <script src="js/env.js"></script>
+</head>
+<body>
+<main>
+  <section class="wrap" style="padding-top:72px;padding-bottom:48px">
+    <h1 style="font-size:52px;letter-spacing:-.02em;line-height:1.05;max-width:720px">ארון בדיוק במידות שלכם, מעוצב אצלכם בבית</h1>
+    <p class="muted" style="font-size:18px;max-width:620px">מעצבים ארון או חדר ארונות בתלת-ממד, לבד או עם נועה, העוזרת הדיגיטלית. מקבלים מחיר מיד, והנגר בודק כל עיצוב לפני הייצור.</p>
+  </section>
+  <section class="wrap" aria-label="איך מתחילים">
+    <div class="grid3">
+      <article class="card"><h2>בחירה מהקטלוג</h2><p class="muted">דגמים מוכנים במחיר קבוע.</p><a class="btn" href="catalog.html">לקטלוג</a></article>
+      <article class="card"><h2>התאמת דגם קיים</h2><p class="muted">בוחרים דגם ומשנים מידות, חלוקה וחומרים.</p><a class="btn" href="catalog.html?customize=1">בחירת דגם להתאמה</a></article>
+      <article class="card feature"><h2>עיצוב מאפס</h2><p class="muted">מתחילים מארון ריק, עם נועה שעוזרת לאורך הדרך.</p>
+        <div style="display:flex;gap:10px;flex-wrap:wrap"><a class="btn primary" href="designer.html?category=wardrobe">עיצוב ארון</a>
+        <a class="btn" href="designer.html?category=walkin">חדר ארונות</a></div></article>
+    </div>
+  </section>
+  <section class="wrap" id="how" style="padding-top:56px">
+    <h2 style="font-size:32px">משלמים רק אחרי שהנגר אישר</h2>
+    <ol class="grid3" style="list-style:none;padding:0;grid-template-columns:repeat(auto-fit,minmax(200px,1fr))">
+      <li class="card"><strong>1. מעצבים</strong><p class="small">ידנית, בצ'אט או בקול.</p></li>
+      <li class="card"><strong>2. מקבלים מחיר</strong><p class="small">המחיר מתעדכן בכל שינוי.</p></li>
+      <li class="card"><strong>3. הנגר בודק</strong><p class="small">מאשר, או שולח גרסה מתוקנת לאישורכם.</p></li>
+      <li class="card"><strong>4. משלמים</strong><p class="small">קישור לתשלום נשלח רק אחרי האישור.</p></li>
+    </ol>
+  </section>
+</main>
+<script type="module">
+  import { header, footer } from "./js/ui.js";
+  header("home"); footer();
+</script>
+</body>
+</html>
