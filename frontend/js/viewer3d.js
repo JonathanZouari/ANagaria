@@ -49,6 +49,7 @@ export class Viewer {
     container.append(this.renderer.domElement);
     this.labels = new CSS2DRenderer();
     Object.assign(this.labels.domElement.style, { position: "absolute", inset: "0", pointerEvents: "none" });
+    this.labels.domElement.setAttribute("aria-hidden", "true");  // the same sizes are in #stage-desc
     container.append(this.labels.domElement);
 
     this.scene = new THREE.Scene();
@@ -123,6 +124,14 @@ export class Viewer {
     const dist = (r / 2 / Math.tan(fov / 2)) * 1.9;
     const dir = new THREE.Vector3(walkin ? 0.45 : 0.2, 0.15, 1).normalize();
     this.camera.position.copy(center).addScaledVector(dir, dist);
+    this.controls.update();
+  }
+
+  /** Keyboard alternative to dragging and the wheel: turn by angle (radians), scale the distance by zoom. */
+  orbit(angle, zoom) {
+    const offset = this.camera.position.clone().sub(this.controls.target);
+    offset.applyAxisAngle(new THREE.Vector3(0, 1, 0), angle).multiplyScalar(zoom);
+    this.camera.position.copy(this.controls.target).add(offset);
     this.controls.update();
   }
 
