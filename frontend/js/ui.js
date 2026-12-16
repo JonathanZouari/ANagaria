@@ -22,13 +22,82 @@ export const LOGO = `<svg width="28" height="28" viewBox="0 0 28 28" fill="none"
   <rect x="4" y="3" width="20" height="22" rx="1.5"/><line x1="14" y1="3" x2="14" y2="25"/>
   <line x1="11" y1="12" x2="11" y2="16" stroke="var(--oak)"/><line x1="17" y1="12" x2="17" y2="16" stroke="var(--oak)"/></svg>`;
 
+/** Says a message to screen readers through one live region that exists from page load (new regions are often not read). */
+export function announce(message) {
+  let el = document.getElementById("sr-live");
+  if (!el) {
+    el = document.createElement("div");
+    el.id = "sr-live";
+    el.className = "sr-only";
+    el.setAttribute("aria-live", "polite");
+    document.body.append(el);
+  }
+  el.textContent = "";
+  setTimeout(() => { el.textContent = message; }, 50);  // a change, not the same text, is what gets read
+}
+
 export function toast(message, ms = 3500) {
   const el = document.createElement("div");
   el.className = "toast";
-  el.setAttribute("role", "status");
   el.textContent = message;
   document.body.append(el);
+  announce(message);
   setTimeout(() => el.remove(), ms);
+}
+
+const A11Y_ICON = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+  <circle cx="12" cy="4" r="2"/><path d="M4 8h16M12 8v6M8 21l4-7 4 7"/></svg>`;
+
+/** Skip link to <main>, and wiring for every [data-a11y] button. Pages without header() (the designer) call this. */
+export function mountA11y() {
+  const main = document.querySelector("main");
+  if (main && !main.id) main.id = "main";
+  if (main) main.tabIndex = -1;
+  if (!document.querySelector(".skip")) {
+    const skip = document.createElement("a");
+    skip.className = "skip";
+    skip.href = "#main";
+    skip.textContent = "דילוג לתוכן הראשי";
+    skip.addEventListener("click", (e) => { e.preventDefault(); main?.focus(); });
+    document.body.prepend(skip);
+  }
+  document.querySelectorAll("[data-a11y]").forEach((b) => { b.onclick = () => a11yMenu(); });
+}
+
+export const a11yButton = (cls = "btn sm") => `<button class="${cls} a11y-btn" type="button" data-a11y>${A11Y_ICON}<span>נגישות</span></button>`;
+
+function readPrefs() { try { return JSON.parse(localStorage.getItem("a11y") || "{}"); } catch { return {}; } }
+
+/** Text size, high contrast and calm motion. Applied at once, saved per browser, read on load by js/prefs.js. */
+export function a11yMenu() {
+  const p = readPrefs();
+  const size = p.size || "1";
+  const sizes = [["1", "רגיל"], ["1.15", "גדול"], ["1.3", "גדול מאוד"]];
+  return modal(`<div class="a11y-menu"><h2>הגדרות נגישות</h2>
+    <fieldset><legend>גודל טקסט</legend><div class="seg" role="group">
+      ${sizes.map(([v, l]) => `<button type="button" data-size="${v}" aria-pressed="${v === size}">${l}</button>`).join("")}</div></fieldset>
+    <fieldset><legend>תצוגה</legend>
+      <label class="switch"><input type="checkbox" data-pref="contrast" ${p.contrast ? "checked" : ""}> ניגודיות גבוהה</label>
+      <label class="switch"><input type="checkbox" data-pref="calm" ${p.calm ? "checked" : ""}> עצירת אנימציות</label></fieldset>
+    <p class="small">ההגדרות נשמרות בדפדפן הזה. <a href="accessibility.html">הצהרת הנגישות ופנייה בנושא נגישות</a></p>
+    <button class="btn primary" type="button" data-close>סגירה</button></div>`, (el, close) => {
+    const save = (patch) => {
+      const next = { ...readPrefs(), ...patch };
+      try { localStorage.setItem("a11y", JSON.stringify(next)); } catch { /* still applied for this page */ }
+      const h = document.documentElement;
+      if (next.size === "1") delete h.dataset.size; else h.dataset.size = next.size;
+      h.classList.toggle("a11y-contrast", !!next.contrast);
+      h.classList.toggle("a11y-calm", !!next.calm);
+      window.dispatchEvent(new CustomEvent("a11y-change", { detail: next }));
+    };
+    el.querySelectorAll("[data-size]").forEach((b) => b.addEventListener("click", () => {
+      el.querySelectorAll("[data-size]").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+      save({ size: b.dataset.size });
+      announce(`גודל טקסט: ${b.textContent}`);
+    }));
+    el.querySelectorAll("[data-pref]").forEach((c) => c.addEventListener("change", () => save({ [c.dataset.pref]: c.checked })));
+    el.querySelector("[data-close]").addEventListener("click", () => close(null));
+  });
 }
 
 export function header(active) {
@@ -41,17 +110,19 @@ export function header(active) {
     <nav aria-label="ראשי">${link("catalog.html", "catalog", "קטלוג")}${link("designer.html?category=wardrobe", "design", "עיצוב ארון")}
       ${link("index.html#how", "how", "איך זה עובד")}${link("account.html", "account", "האזור האישי")}
       ${user?.role === "admin" ? link("admin.html", "admin", "ניהול") : ""}</nav>
+    ${a11yButton()}
     ${user ? `<span class="small">${esc(user.name)}</span><button class="btn sm" data-logout>יציאה</button>`
            : `<button class="btn sm" data-login>כניסה</button>`}</div>`;
   el.querySelector("[data-logout]")?.addEventListener("click", () => { auth.clear(); location.reload(); });
   el.querySelector("[data-login]")?.addEventListener("click", async () => { if (await authModal("login")) location.reload(); });
   document.body.prepend(el);
+  mountA11y();
 }
 
 export function footer() {
   const el = document.createElement("footer");
   el.className = "site-foot";
-  el.innerHTML = `<div class="wrap">הנגריה · [שם העסק, טלפון וכתובת ייקבעו בהמשך] · המחירים באתר לדוגמה בלבד</div>`;
+  el.innerHTML = `<div class="wrap">הנגריה · [שם העסק, טלפון וכתובת ייקבעו בהמשך] · המחירים באתר לדוגמה בלבד · <a href="accessibility.html">הצהרת נגישות</a></div>`;
   document.body.append(el);
 }
 
@@ -61,10 +132,22 @@ export function modal(html, build) {
     const back = document.createElement("div");
     back.className = "modal-back";
     back.innerHTML = `<div class="modal" role="dialog" aria-modal="true">${html}</div>`;
+    const box = back.querySelector(".modal"), title = box.querySelector("h1, h2");
+    if (title) { title.id ||= `dlg-${Date.now()}`; box.setAttribute("aria-labelledby", title.id); }
     const opener = document.activeElement;
     const close = (value) => { back.remove(); opener?.focus?.(); resolve(value); };
     back.addEventListener("click", (e) => { if (e.target === back) close(null); });
-    back.addEventListener("keydown", (e) => { if (e.key === "Escape") close(null); });
+    back.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") return close(null);
+      if (e.key !== "Tab") return;
+      // Keep Tab inside the dialog.
+      const items = [...box.querySelectorAll("a[href], button, input, select, textarea, [tabindex]")]
+        .filter((n) => !n.disabled && n.tabIndex >= 0 && n.offsetParent !== null);
+      if (!items.length) return;
+      const [first, last] = [items[0], items.at(-1)];
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    });
     document.body.append(back);
     build?.(back.querySelector(".modal"), close);
     back.querySelector("input, textarea, button")?.focus();
