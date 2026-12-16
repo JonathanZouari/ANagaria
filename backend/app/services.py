@@ -1,12 +1,14 @@
 """Configuration service: access checks, version-checked mutations, validation + quote evaluation."""
+import hashlib
 import hmac
 import secrets
+from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
-from . import domain, pricing
-from .db import CatalogModel, Configuration, ConfigurationVersion, Material, Quote, User, now
+from . import domain, pricing, settings
+from .db import CatalogModel, Configuration, ConfigurationVersion, Material, Quote, ShareLink, User, now
 from .rules import active_rules
 from .security import error
 
@@ -130,3 +132,35 @@ def store_quote(db: Session, config_id: str, version: int) -> Quote:
 def quote_view(quote: Quote) -> dict:
     return {"id": quote.id, "config_version": quote.config_version, "pricing_version": quote.pricing_version,
             "lines": quote.lines, "total": quote.total, "currency": quote.currency}
+
+
+# ---------- read-only share links (task #10) ----------
+# A share token is NOT accepted by can_read/load_config, so it can never be used to change a design:
+# the only thing it unlocks is shared_view() below.
+
+def _token_hash(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+def create_share_link(db: Session, conf: Configuration) -> tuple[str, datetime]:
+    token = secrets.token_urlsafe(24)
+    expires = now() + timedelta(seconds=settings.SHARE_TTL_SECONDS)
+    db.add(ShareLink(config_id=conf.id, token_hash=_token_hash(token), expires_at=expires))
+    db.commit()
+    return token, expires
+
+
+def shared_view(db: Session, token: str) -> dict:
+    """Display-only projection of a design: no ids, no guest token, no owner, no internal pricing details."""
+    link = db.scalars(select(ShareLink).where(ShareLink.token_hash == _token_hash(token))).first()
+    conf = db.get(Configuration, link.config_id) if link else None
+    if link is None or conf is None:
+        raise error(404, "not_found", "הקישור לא נמצא")
+    expires = link.expires_at if link.expires_at.tzinfo else link.expires_at.replace(tzinfo=timezone.utc)  # SQLite drops tzinfo
+    if expires <= now():
+        raise error(410, "link_expired", "תוקף הקישור פג. אפשר לבקש קישור חדש.")
+    quote = evaluate(db, conf.data)["quote"]
+    ok = bool(quote.get("available"))  # never show a partial total or 0 when a price rule is missing
+    return {"data": conf.data, "expires_at": expires.isoformat(), "updated_at": conf.updated_at.isoformat(),
+            "quote": {"available": ok, "currency": quote.get("currency"), "total": quote["total"] if ok else None,
+                      "lines": quote["lines"] if ok else []}}

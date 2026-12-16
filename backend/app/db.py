@@ -81,6 +81,17 @@ class Configuration(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
 
 
+class ShareLink(Base):
+    """Read-only link to a design (task #10). Only the SHA-256 of the token is stored, so a leaked database cannot be replayed.
+    A new table on purpose: create_all adds tables to an existing database but never adds columns (no migrations yet)."""
+    __tablename__ = "share_links"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    config_id: Mapped[str] = mapped_column(ForeignKey("configurations.id"), index=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
 class ConfigurationVersion(Base):
     __tablename__ = "configuration_versions"
     __table_args__ = (UniqueConstraint("config_id", "version"),)

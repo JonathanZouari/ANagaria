@@ -84,7 +84,7 @@ function render() {
   }).join("");
   $("#save-state").textContent = orderMode ? `מצב נגר · הזמנה ${orderMode}` : view.locked ? "נשלח לבדיקה" : view.saved ? "נשמר באזור האישי" : "טיוטה, לא שמורה";
   $("#head-actions").innerHTML = orderMode ? `<a class="btn sm" href="admin.html?order=${orderMode}">חזרה להזמנה</a>`
-    : view.locked ? `<a class="btn sm" href="account.html">לאזור האישי</a>` : `<button class="btn sm" data-act="save">שמירה</button>`;
+    : view.locked ? `<a class="btn sm" href="account.html">לאזור האישי</a>` : `<button class="btn sm" data-act="share">שיתוף</button> <button class="btn sm" data-act="save">שמירה</button>`;
 
   const quote = view.quote;
   $("#panel").innerHTML = renderStep(step, { data: view.data, c: S.options.constraints, options: S.options, selected: S.selected,
@@ -116,6 +116,31 @@ async function save() {
     guest.drop(S.view.id);
     toast("העיצוב נשמר באזור האישי");
   } catch (err) { toast(err.message); }
+}
+
+async function share() {
+  await queue;
+  let link;
+  try {
+    link = await api(`/configurations/${S.view.id}/share`, { method: "POST", configId: S.view.id });
+  } catch (err) { return toast(err.message); }
+  const until = new Date(link.expires_at).toLocaleDateString("he-IL", { day: "numeric", month: "long", year: "numeric" });
+  await modal(`<h2>שיתוף לצפייה בלבד</h2>
+      <p>מי שיקבל את הקישור יראה את העיצוב ואת הצעת המחיר, בלי אפשרות לערוך. הקישור מציג תמיד את הגרסה העדכנית, ותקף עד ${esc(until)}.</p>
+      <div class="field"><label for="share-url">הקישור</label><input id="share-url" readonly dir="ltr" value="${esc(link.url)}"></div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn primary" data-copy>העתקת קישור</button>
+        ${navigator.share ? `<button class="btn" data-native>שליחה…</button>` : ""}<button class="btn" data-cancel>סגירה</button></div>`,
+  (el, close) => {
+    const input = el.querySelector("#share-url");
+    el.querySelector("[data-cancel]").onclick = () => close(null);
+    el.querySelector("[data-copy]").onclick = async () => {
+      try { await navigator.clipboard.writeText(link.url); toast("הקישור הועתק"); }
+      catch { input.select(); toast("סמנו והעתיקו את הקישור"); }
+    };
+    el.querySelector("[data-native]")?.addEventListener("click", () =>
+      navigator.share({ title: "עיצוב ארון בהנגריה", url: link.url }).catch(() => {}));
+    input.addEventListener("focus", () => input.select());
+  });
 }
 
 async function submit() {
@@ -190,6 +215,7 @@ document.addEventListener("click", (e) => {
     case "prev": return goStep(Math.max(1, S.step - 1));
     case "next": return goStep(Math.min(4, S.step + 1));
     case "save": return save();
+    case "share": return share();
     case "submit": return submit();
     case "revise": return revise();
     case "catalog-save": return saveToCatalog();

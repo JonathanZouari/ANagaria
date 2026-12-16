@@ -46,3 +46,7 @@ if not PAYMENT_WEBHOOK_SECRET:
     PAYMENT_WEBHOOK_SECRET = secrets.token_hex(32)
 if PAYMENT_MODE != "sandbox":
     raise RuntimeError("Only PAYMENT_MODE=sandbox is implemented; live provider is TBD (T06)")
+
+# Read-only share links (task #10). Example values until the instructor confirms them.
+SHARE_TTL_SECONDS = int(_env("SHARE_TTL_SECONDS", str(7 * 24 * 3600)))
+SHARE_RATE_PER_MINUTE = int(_env("SHARE_RATE_PER_MINUTE", "30"))
