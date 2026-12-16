@@ -22,12 +22,53 @@ export const LOGO = `<svg width="28" height="28" viewBox="0 0 28 28" fill="none"
   <rect x="4" y="3" width="20" height="22" rx="1.5"/><line x1="14" y1="3" x2="14" y2="25"/>
   <line x1="11" y1="12" x2="11" y2="16" stroke="var(--oak)"/><line x1="17" y1="12" x2="17" y2="16" stroke="var(--oak)"/></svg>`;
 
-export function toast(message, ms = 3500) {
+/** Reads a message to screen readers through one persistent live region. */
+export function announce(message) {
+  let region = document.getElementById("announcer");
+  if (!region) {
+    region = document.createElement("div");
+    region.id = "announcer";
+    region.className = "sr-only";
+    region.setAttribute("role", "status");
+    document.body.append(region);
+  }
+  region.textContent = "";
+  setTimeout(() => { region.textContent = message; }, 100);
+}
+
+/** Re-renders while keeping keyboard focus on the matching control (innerHTML drops it). */
+export function keepFocus(render) {
+  const el = document.activeElement;
+  let selector = "";
+  if (el && el !== document.body) {
+    if (el.id) selector = `#${CSS.escape(el.id)}`;
+    else {
+      const data = [...el.attributes].filter((a) => a.name.startsWith("data-"));
+      selector = data.map((a) => `[${a.name}="${CSS.escape(a.value)}"]`).join("");
+    }
+  }
+  render();
+  if (selector && !el.isConnected) document.querySelector(selector)?.focus();
+}
+
+/** Adds "skip to content" as the first focusable element on the page. */
+export function skipLink(target = document.querySelector("main")) {
+  if (!target || document.querySelector(".skip-link")) return;
+  target.id ||= "content";
+  target.tabIndex = -1;
+  const a = document.createElement("a");
+  a.className = "skip-link";
+  a.href = `#${target.id}`;
+  a.textContent = "דילוג לתוכן הראשי";
+  document.body.prepend(a);
+}
+
+export function toast(message, ms = 6000) {
   const el = document.createElement("div");
   el.className = "toast";
-  el.setAttribute("role", "status");
   el.textContent = message;
   document.body.append(el);
+  announce(message);
   setTimeout(() => el.remove(), ms);
 }
 
@@ -46,12 +87,13 @@ export function header(active) {
   el.querySelector("[data-logout]")?.addEventListener("click", () => { auth.clear(); location.reload(); });
   el.querySelector("[data-login]")?.addEventListener("click", async () => { if (await authModal("login")) location.reload(); });
   document.body.prepend(el);
+  skipLink();
 }
 
 export function footer() {
   const el = document.createElement("footer");
   el.className = "site-foot";
-  el.innerHTML = `<div class="wrap">הנגריה · [שם העסק, טלפון וכתובת ייקבעו בהמשך] · המחירים באתר לדוגמה בלבד</div>`;
+  el.innerHTML = `<div class="wrap">הנגריה · [שם העסק, טלפון וכתובת ייקבעו בהמשך] · המחירים באתר לדוגמה בלבד · <a href="accessibility.html">הצהרת נגישות</a></div>`;
   document.body.append(el);
 }
 
@@ -62,6 +104,18 @@ export function modal(html, build) {
     back.className = "modal-back";
     back.innerHTML = `<div class="modal" role="dialog" aria-modal="true">${html}</div>`;
     const opener = document.activeElement;
+    const title = back.querySelector("h2");
+    if (title) {
+      title.id ||= "modal-title";
+      back.querySelector(".modal").setAttribute("aria-labelledby", title.id);
+    }
+    back.addEventListener("keydown", (e) => {
+      if (e.key !== "Tab") return;
+      const items = [...back.querySelectorAll("a[href], button, input, select, textarea")].filter((n) => !n.disabled && n.offsetParent);
+      const first = items[0], last = items.at(-1);
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last?.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first?.focus(); }
+    });
     const close = (value) => { back.remove(); opener?.focus?.(); resolve(value); };
     back.addEventListener("click", (e) => { if (e.target === back) close(null); });
     back.addEventListener("keydown", (e) => { if (e.key === "Escape") close(null); });

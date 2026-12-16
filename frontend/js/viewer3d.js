@@ -47,6 +47,8 @@ export class Viewer {
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.domElement.setAttribute("aria-hidden", "true");
     container.append(this.renderer.domElement);
+    this.renderer.domElement.setAttribute("role", "img");
+    this.renderer.domElement.setAttribute("aria-label", "הדמיית תלת-ממד של הארון. אותו מידע מופיע כטקסט בשלבים ובמפרט שבסיכום.");
     this.labels = new CSS2DRenderer();
     Object.assign(this.labels.domElement.style, { position: "absolute", inset: "0", pointerEvents: "none" });
     container.append(this.labels.domElement);

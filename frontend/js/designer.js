@@ -2,7 +2,7 @@
 import { api, auth, guest } from "./api.js";
 import { createChat } from "./chat.js";
 import { renderPrice, renderStep, STEPS } from "./panel.js";
-import { authModal, esc, LOGO, modal, toast } from "./ui.js";
+import { announce, authModal, esc, keepFocus, LOGO, modal, money, skipLink, toast } from "./ui.js";
 import { Viewer } from "./viewer3d.js";
 
 const params = new URLSearchParams(location.search);
@@ -72,7 +72,10 @@ function suggestions() {
   return list;
 }
 
-function render() {
+const render = () => keepFocus(draw);
+let lastTotal = null;
+
+function draw() {
   if (!S.view) return;
   const { view, step } = S;
   const locked = view.locked && !orderMode;
@@ -97,6 +100,9 @@ function render() {
   viewer.update(view.data, S.options.constraints, { selected: S.selected, mode: S.mode, doorsOpen: S.doorsOpen,
     badCells: view.issues.filter((i) => i.cell != null).map((i) => [i.wall, i.cell]) });
   chat.refresh();
+  // Announce only the total, not the whole price table on every edit.
+  if (quote.available && lastTotal !== null && quote.total !== lastTotal) announce(`המחיר עודכן: ${money(quote.total, quote.currency)}`);
+  lastTotal = quote.available ? quote.total : lastTotal;
 }
 
 // ---------- actions ----------
@@ -204,6 +210,7 @@ document.addEventListener("change", (e) => {
 $("#doors-btn").addEventListener("click", () => { S = { ...S, doorsOpen: !S.doorsOpen }; viewer.setDoors(S.doorsOpen); render(); });
 $("#fit-btn").addEventListener("click", () => viewer.fit());
 
+skipLink($(".panel"));
 start().catch((err) => {
   $("#panel").innerHTML = `<div class="alert" role="alert">${esc(err.message)}</div><p><a href="index.html">חזרה לדף הבית</a></p>`;
 });
