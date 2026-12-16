@@ -7,10 +7,13 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;700&display=swap">
   <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/a11y.css">
   <script src="js/env.js"></script>
+  <script src="js/a11y.js"></script>
 </head>
 <body>
-<main class="wrap" style="padding-top:40px">
+<a class="skip-link" href="#main">דילוג לתוכן המרכזי</a>
+<main tabindex="-1" id="main" class="wrap" style="padding-top:40px">
   <div style="display:flex;justify-content:space-between;align-items:end;gap:16px;flex-wrap:wrap">
     <div><h1>קטלוג</h1><p class="muted" id="count" role="status"></p></div>
     <div class="field" style="margin:0"><label for="sort">מיון</label>
@@ -18,7 +21,7 @@
   </div>
   <div style="display:flex;gap:32px;align-items:flex-start;flex-wrap:wrap;margin-top:20px">
     <aside id="filters" aria-label="סינון" style="width:260px;flex:none"></aside>
-    <section id="results" style="flex:1;min-width:300px;display:grid;gap:14px" aria-live="polite"></section>
+    <section id="results" style="flex:1;min-width:300px;display:grid;gap:14px"></section>
   </div>
 </main>
 <script type="module" src="js/catalog.js"></script>

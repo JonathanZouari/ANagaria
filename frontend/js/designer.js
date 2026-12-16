@@ -2,7 +2,7 @@
 import { api, auth, guest } from "./api.js";
 import { createChat } from "./chat.js";
 import { renderPrice, renderStep, STEPS } from "./panel.js";
-import { authModal, esc, LOGO, modal, toast } from "./ui.js";
+import { announce, authModal, cm, esc, LABELS, LOGO, modal, money, toast } from "./ui.js";
 import { Viewer } from "./viewer3d.js";
 
 const params = new URLSearchParams(location.search);
@@ -13,7 +13,7 @@ let S = { view: null, options: null, step: Number(params.get("step")) || 1, visi
           mode: "wood", doorsOpen: true, order: null, materials: {} };
 const set = (patch) => { S = { ...S, ...patch }; render(); };
 
-let viewer, chat, queue = Promise.resolve();
+let viewer, chat, shownIssues = "", queue = Promise.resolve();
 
 // ---------- server state ----------
 
@@ -24,6 +24,7 @@ function change(op, args) {
       const view = await api(`/configurations/${S.view.id}`, { method: "PATCH", configId: S.view.id,
         body: { expected_version: S.view.version, op, args } });
       set({ view });
+      announce(summary(view));
     } catch (err) {
       toast(err.message);
       if (err.status === 409) await reload();
@@ -72,8 +73,33 @@ function suggestions() {
   return list;
 }
 
+/** Spoken after each change: the selected compartment (if any) and the new total. */
+function summary(view) {
+  const c = cellOf();
+  const cell = c ? `תא ${S.selected.cell + 1}: ${LABELS.kind[c.kind]}, ${c.shelves} מדפים, ${c.drawers} מגירות. ` : "";
+  return cell + (view.quote.available ? `סה״כ ${money(view.quote.total, view.quote.currency)}` : "אין מחיר לעיצוב הזה");
+}
+
+// render() replaces the HTML, which would drop keyboard focus to the top of the page after every click.
+const FOCUS_ATTRS = ["data-act", "data-v", "data-field", "data-delta", "data-wall", "data-cell", "data-step", "data-fix"];
+function focusKey(el) {
+  if (!el?.closest("#panel, #price, #stepper, #head-actions, #issues")) return null;
+  if (el.id) return `#${CSS.escape(el.id)}`;
+  return FOCUS_ATTRS.filter((a) => el.hasAttribute(a)).map((a) => `[${a}="${CSS.escape(el.getAttribute(a))}"]`).join("") || null;
+}
+function restoreFocus(key) {
+  if (!key) return;
+  let el = document.querySelector(key);
+  if (!el || el.disabled) {  // the control is gone (issue fixed, last step): continue from the panel heading
+    el = $("#panel h1");
+    el?.setAttribute("tabindex", "-1");
+  }
+  el?.focus({ preventScroll: true });
+}
+
 function render() {
   if (!S.view) return;
+  const focused = focusKey(document.activeElement);
   const { view, step } = S;
   const locked = view.locked && !orderMode;
   $("#logo").innerHTML = LOGO;
@@ -90,19 +116,26 @@ function render() {
   $("#panel").innerHTML = renderStep(step, { data: view.data, c: S.options.constraints, options: S.options, selected: S.selected,
     issues: view.issues, quote, materials: S.materials, locked, admin: auth.user?.role === "admin", orderMode, order: S.order });
   $("#price").innerHTML = renderPrice(quote, step);
-  $("#issues").innerHTML = view.issues.map((iss, i) => `<div class="issue-card"><p><strong>לא ניתן לייצר כך:</strong> ${esc(iss.message)}</p>
+  const issuesHtml = view.issues.map((iss, i) => `<div class="issue-card"><p><strong>לא ניתן לייצר כך:</strong> ${esc(iss.message)}</p>
       ${iss.fix && !locked ? `<button class="btn primary sm" data-fix="${i}">${esc(iss.fix.label)}</button>` : ""}</div>`).join("");
+  if (issuesHtml !== shownIssues) $("#issues").innerHTML = shownIssues = issuesHtml;  // role="alert": only re-read when it changed
+  const d = view.data;
+  $("#stage-text").textContent = `${LABELS.category[d.category]}, רוחב ${d.walls.map((w) => cm(w.width)).join(" ועוד ")}, גובה ${cm(d.height)}, עומק ${cm(d.depth)} ס״מ, ${S.materials[d.material] || d.material}, ${LABELS.doors[d.doors]}. המפרט המלא מופיע בשלב סיכום.`;
   document.querySelectorAll("[data-mode]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.mode === S.mode)));
   $("#doors-btn").textContent = S.doorsOpen ? "סגירת דלתות" : "פתיחת דלתות";
   viewer.update(view.data, S.options.constraints, { selected: S.selected, mode: S.mode, doorsOpen: S.doorsOpen,
     badCells: view.issues.filter((i) => i.cell != null).map((i) => [i.wall, i.cell]) });
   chat.refresh();
+  restoreFocus(focused);
 }
 
 // ---------- actions ----------
 
 const cellOf = () => S.selected && S.view.data.walls[S.selected.wall]?.cells[S.selected.cell];
-const goStep = (n) => set({ step: n, visited: new Set([...S.visited, n]) });
+const goStep = (n) => {
+  set({ step: n, visited: new Set([...S.visited, n]) });
+  announce(`שלב ${n} מתוך ${STEPS.length}: ${STEPS[n - 1]}`);
+};
 
 async function ensureUser(reason) {
   return auth.user || (await authModal(reason));
@@ -166,7 +199,8 @@ function onDimension(input) {
   const ok = input.value !== "" && Number.isFinite(v) && v >= lo && v <= hi;
   field.classList.toggle("err", !ok);
   input.setAttribute("aria-invalid", String(!ok));
-  if (!ok) return;  // the 3D keeps the last valid value until the field is fixed
+  field.querySelector(".err-text").hidden = ok;
+  if (!ok) return announce(field.querySelector(".help").textContent);  // the 3D keeps the last valid value until the field is fixed
   change("set_dimensions", { [input.dataset.dim]: Math.round(v * 10), wall: Number(input.dataset.wall) });
 }
 
@@ -203,6 +237,9 @@ document.addEventListener("change", (e) => {
 
 $("#doors-btn").addEventListener("click", () => { S = { ...S, doorsOpen: !S.doorsOpen }; viewer.setDoors(S.doorsOpen); render(); });
 $("#fit-btn").addEventListener("click", () => viewer.fit());
+const VIEW = { right: { turn: 0.35 }, left: { turn: -0.35 }, in: { zoom: 0.85 }, out: { zoom: 1.18 } };
+document.querySelectorAll("[data-view]").forEach((b) => b.addEventListener("click", () => viewer?.nudge(VIEW[b.dataset.view])));
+window.addEventListener("a11ychange", () => { if (viewer) { viewer.refreshColors(); render(); } });
 
 start().catch((err) => {
   $("#panel").innerHTML = `<div class="alert" role="alert">${esc(err.message)}</div><p><a href="index.html">חזרה לדף הבית</a></p>`;

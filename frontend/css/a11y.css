@@ -1,0 +1,59 @@
+/* Accessibility layer (IS 5568 part 1 / WCAG AA): skip link, preferences menu and the modes it switches on.
+   js/a11y.js sets the data-a11y-* attributes on <html>. Loaded last, so it overrides the base tokens. */
+
+/* Skip link: hidden until it receives keyboard focus */
+.skip-link { position: fixed; top: 8px; inset-inline-start: 8px; z-index: 100; padding: 12px 18px; border-radius: var(--r-btn);
+             background: var(--ink); color: var(--bg); font-weight: 700; transform: translateY(-200%); }
+.skip-link:focus { transform: none; }
+[tabindex="-1"]:focus { outline: none; }  /* script-focused landmarks and headings are not controls */
+
+/* Menu button: floating on regular pages, inside the header in the designer */
+.a11y { position: fixed; bottom: 20px; inset-inline-end: 20px; z-index: 40; }
+.designer .a11y { position: relative; bottom: auto; inset-inline-end: auto; }
+.a11y-btn { width: 48px; height: 48px; border-radius: 50%; border: 2px solid var(--on); background: var(--gr); color: var(--on);
+            display: grid; place-items: center; cursor: pointer; padding: 0; box-shadow: 0 2px 10px rgba(0,0,0,.3); }
+.designer .a11y-btn { width: 44px; height: 44px; box-shadow: none; }
+.a11y-panel { position: absolute; bottom: 60px; inset-inline-end: 0; width: min(320px, 88vw); max-height: calc(100vh - 110px); overflow: auto;
+              padding: 18px; background: var(--bg); color: var(--ink); border: 1px solid var(--fld); border-radius: var(--r-modal);
+              box-shadow: 0 12px 40px rgba(0,0,0,.25); }
+.designer .a11y-panel { bottom: auto; top: 54px; }
+.a11y-panel h2 { font-size: 20px; }
+.a11y-panel fieldset { border: 0; padding: 0; margin: 0 0 10px; }
+.a11y-panel legend { font-weight: 500; padding: 0; margin-bottom: 6px; }
+.a11y-panel .btn { width: 100%; margin: 8px 0 12px; }
+
+/* Text size. zoom reflows the text inside the existing columns instead of widening them. */
+html[data-a11y-text="125"] { --a11y-zoom: 1.25; }
+html[data-a11y-text="150"] { --a11y-zoom: 1.5; }
+html[data-a11y-text] :is(.site-head, .site-foot, body:not(.designer) > main, .modal, .toast, .panel-body, .panel-foot,
+  .msgs, .suggest, .composer, .issue-card) { zoom: var(--a11y-zoom, 1); }
+
+/* High contrast: white and yellow on black */
+html[data-a11y-contrast="on"] {
+  --bg: #000000; --sf: #000000; --stage: #000000; --ink: #ffffff; --mut: #ffffff; --ln: #ffffff; --fld: #ffffff;
+  --oak: #ffd400; --oakt: #ffd400; --gr: #ffd400; --grt: #ffd400; --grs: #332b00; --on: #000000; --bad: #ff9c94; --bads: #3a0f0c;
+  color-scheme: dark;
+}
+html[data-a11y-contrast="on"] .icon-btn.mic.on { color: #000; }
+
+html[data-a11y-links="on"] a:not(.skip-link) { text-decoration: underline !important; text-decoration-thickness: 2px !important; text-underline-offset: 3px; }
+html[data-a11y-links="on"] a:not(.skip-link):not(.card) { outline: 2px solid var(--focus); outline-offset: 2px; }
+html[data-a11y-links="on"] .site-head :is(.wrap, nav) { padding-block: 8px; row-gap: 14px; }
+html[data-a11y-links="on"] a:focus-visible { outline-width: 4px; }
+
+html[data-a11y-font="on"] :is(body, button, input, select, textarea) { font-family: Arial, "Arial Hebrew", sans-serif !important; }
+html[data-a11y-font="on"] :is(p, li, td, th, label, .msg) { line-height: 1.8; letter-spacing: .03em; word-spacing: .1em; }
+
+html[data-a11y-motion="on"] * { transition: none !important; animation: none !important; }
+
+/* Narrow or browser-zoomed windows: the designer stacks and scrolls, so nothing is cut off at 200% zoom */
+@media (max-width: 1000px) {
+  body.designer { height: auto; min-height: 100vh; overflow: auto; grid-template: auto auto / minmax(0, 1fr); align-content: start; }
+  .d-head { flex-wrap: wrap; padding: 8px 14px; gap: 10px; }
+  .stepper { flex-wrap: wrap; justify-content: flex-start; }
+  .d-main { flex-direction: column; }
+  .panel, .chat, .chat.collapsed { width: 100%; border-inline: 0; }
+  .stage { order: -1; flex: none; height: 60vh; min-height: 320px; overflow: hidden; }
+  .chat .msgs { max-height: 50vh; }
+}
+@media print { .a11y, .skip-link { display: none; } }

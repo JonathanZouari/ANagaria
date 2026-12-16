@@ -7,13 +7,16 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;700&display=swap">
   <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/a11y.css">
   <script src="js/env.js"></script>
+  <script src="js/a11y.js"></script>
 </head>
 <body>
-<main class="wrap" style="padding-top:32px">
+<a class="skip-link" href="#main">דילוג לתוכן המרכזי</a>
+<main tabindex="-1" id="main" class="wrap" style="padding-top:32px">
   <h1>ניהול</h1>
   <nav class="chips" id="tabs" aria-label="אזורי ניהול" style="margin-bottom:24px"></nav>
-  <section id="view" aria-live="polite"><p class="muted">טוען…</p></section>
+  <section id="view"><p class="muted">טוען…</p></section>
 </main>
 <script type="module" src="js/admin.js"></script>
 </body>

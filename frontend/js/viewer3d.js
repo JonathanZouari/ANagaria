@@ -8,6 +8,7 @@ import { cellWidth, doorCount, hasRail } from "./geometry.js";
 const M = (mm) => mm / 1000;
 const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim() || "#888";
 const REDUCED = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const still = () => REDUCED || document.documentElement.dataset.a11yMotion === "on";
 const ease = (t) => 1 - Math.pow(1 - t, 3); // close to cubic-bezier(.2,.7,.2,1)
 
 function woodTexture(color, edge) {
@@ -108,7 +109,25 @@ export class Viewer {
     this._animateDoors(false);  // place rebuilt doors at the current animation point
   }
 
-  setDoors(open) { this.doorTarget = open ? 1 : 0; if (REDUCED) this.doorT = this.doorTarget; }
+  /** Re-reads the CSS tokens after the accessibility menu changed them; the caller then calls update(). */
+  refreshColors() {
+    this.lineMat.color.set(css("--ink"));
+    this.dashMat.color.set(css("--ink"));
+    this.dimMat.color.set(css("--grt"));
+    [this.selMat, this.selFill].forEach((m) => m.color.set(css("--gr")));
+    [this.badMat, this.badLine].forEach((m) => m.color.set(css("--bad")));
+  }
+
+  /** Button alternative to dragging and the mouse wheel. turn: radians around the wardrobe, zoom: distance factor. */
+  nudge({ turn = 0, zoom = 1 }) {
+    const offset = this.camera.position.clone().sub(this.controls.target);
+    offset.applyAxisAngle(this.camera.up, turn).multiplyScalar(zoom);
+    if (offset.length() < 0.8 || offset.length() > 40) return;
+    this.camera.position.copy(this.controls.target).add(offset);
+    this.controls.update();
+  }
+
+  setDoors(open) { this.doorTarget = open ? 1 : 0; if (still()) this.doorT = this.doorTarget; }
 
   setMode(mode) { this.mode = mode; this._applyMode(); }
 
@@ -304,7 +323,7 @@ export class Viewer {
   }
 
   _animateDoors(instant) {
-    if (instant || REDUCED) this.doorT = this.doorTarget;
+    if (instant || still()) this.doorT = this.doorTarget;
     (this.doors || []).forEach((f) => f(ease(this.doorT)));
   }
 

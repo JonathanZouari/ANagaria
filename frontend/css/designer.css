@@ -58,7 +58,7 @@ body.designer { height: 100vh; overflow: hidden; display: grid; grid-template-ro
 .chat-head .who small { display: block; color: var(--mut); font-size: 13px; }
 .icon-btn { width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--ln); background: var(--bg); color: var(--ink); cursor: pointer;
             display: grid; place-items: center; flex: none; }
-.icon-btn.mic.on { background: var(--bad); border-color: var(--bad); color: #fff; }
+.icon-btn.mic.on { background: var(--bad); border-color: var(--bad); color: var(--bg); }
 .msgs { flex: 1; overflow: auto; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
 .msg { max-width: 86%; padding: 10px 12px; border-radius: 12px; font-size: 15px; white-space: pre-wrap; }
 .msg.noa { background: var(--sf); border: 1px solid var(--ln); align-self: flex-start; }
@@ -71,4 +71,4 @@ body.designer { height: 100vh; overflow: hidden; display: grid; grid-template-ro
 .listening i:nth-child(2) { animation-delay: .15s } .listening i:nth-child(3) { animation-delay: .3s }
 @keyframes wave { 50% { transform: scaleY(.35); } }
 .composer { display: flex; gap: 8px; padding: 10px 14px 14px; border-top: 1px solid var(--ln); align-items: center; }
-.composer input { flex: 1; min-height: 44px; border: 1.5px solid var(--ln); border-radius: 22px; padding: 0 14px; font: inherit; background: var(--bg); color: var(--ink); }
+.composer input { flex: 1; min-height: 44px; border: 1.5px solid var(--fld); border-radius: 22px; padding: 0 14px; font: inherit; background: var(--bg); color: var(--ink); }

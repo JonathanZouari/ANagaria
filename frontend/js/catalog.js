@@ -12,7 +12,7 @@ const set = (patch) => { F = { ...F, ...patch }; render(); };
 const width = (m) => m.template.walls.reduce((s, w) => s + w.width, 0);
 
 function filters() {
-  const group = (title, key, opts) => `<div class="section" style="margin-bottom:20px"><h2 style="font-size:16px">${title}</h2><div class="chips">
+  const group = (title, key, opts) => `<div class="section" style="margin-bottom:20px"><h2 style="font-size:16px">${title}</h2><div class="chips" role="group" aria-label="${title}">
     ${opts.map(([v, l, sw]) => `<button type="button" class="chip soft" data-k="${key}" data-v="${esc(v)}" aria-pressed="${String(F[key]) === String(v)}">
       ${sw ? `<span aria-hidden="true" style="display:inline-block;width:14px;height:14px;border-radius:50%;background:${esc(sw)};border:1px solid var(--ln);margin-inline-end:6px;vertical-align:-2px"></span>` : ""}${esc(l)}</button>`).join("")}</div></div>`;
   return group("סוג", "type", [["all", "הכול"], ["wardrobe", "ארונות"], ["walkin", "חדרי ארונות"]])
@@ -32,8 +32,8 @@ function row(m) {
     <div style="text-align:end;min-width:180px"><span class="small">${m.price.mode === "fixed" ? "מחיר קבוע" : "מחיר מחושב"}</span>
       <div class="price" style="font-size:24px;font-weight:700">${m.price.available ? money(m.price.total, m.price.currency) : "אין מחיר"}</div>
       <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:8px;flex-wrap:wrap">
-        <a class="btn primary sm" href="designer.html?model=${m.id}">התאמה אישית</a>
-        ${customize ? "" : `<a class="btn sm" href="designer.html?model=${m.id}&step=4">פרטים ותלת-ממד</a>`}</div></div></article>`;
+        <a class="btn primary sm" href="designer.html?model=${m.id}" aria-label="התאמה אישית: ${esc(m.title)}">התאמה אישית</a>
+        ${customize ? "" : `<a class="btn sm" href="designer.html?model=${m.id}&step=4" aria-label="פרטים ותלת-ממד: ${esc(m.title)}">פרטים ותלת-ממד</a>`}</div></div></article>`;
 }
 
 function render() {
