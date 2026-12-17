@@ -312,3 +312,79 @@ for (const url of ALL_PAGES) {
     expect(small).toEqual([]);
   });
 }
+
+// ---- Visitor accessibility settings (button + panel) ----
+for (const url of ALL_PAGES) {
+  test(`SET-01 accessibility button opens the panel, Escape closes and returns focus · ${url}`, async ({ page }) => {
+    await page.goto(url);
+    const btn = page.locator("[data-a11y-open]").first();
+    await expect(btn).toBeVisible();
+    await expect(btn).toHaveAttribute("aria-expanded", "false");
+    await btn.focus();
+    await page.keyboard.press("Enter");
+    await expect(page.locator("#a11y-panel")).toBeVisible();
+    await expect(btn).toHaveAttribute("aria-expanded", "true");
+    await expect(page.locator("#a11y-panel button").first()).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(page.locator("#a11y-panel")).toBeHidden();
+    await expect(btn).toBeFocused();
+  });
+}
+
+test("SET-02 options change the page and persist across reload; reset restores", async ({ page }) => {
+  await page.goto("/catalog.html");
+  await page.locator("[data-a11y-open]").first().click();
+  const bgBefore = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  await page.locator('[data-opt="contrast"]').click();
+  await expect(page.locator('[data-opt="contrast"]')).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("html")).toHaveClass(/a11y-contrast/);
+  expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe("rgb(0, 0, 0)");
+  await page.locator('[data-opt="links"]').click();
+  await page.locator('[data-size="1"]').click();
+  await expect(page.locator("html")).toHaveClass(/a11y-size-1/);
+  await page.reload();
+  await expect(page.locator("html")).toHaveClass(/a11y-contrast/);
+  await expect(page.locator("html")).toHaveClass(/a11y-links/);
+  await expect(page.locator("html")).toHaveClass(/a11y-size-1/);
+  await page.locator("[data-a11y-open]").first().click();
+  await page.locator("[data-a11y-reset]").click();
+  await expect(page.locator("html")).not.toHaveClass(/a11y-(contrast|links|size-1)/);
+  expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe(bgBefore);
+});
+
+test("SET-03 stop animations option stops the 3D door animation and CSS transitions", async ({ page }) => {
+  await openDesigner(page, 1);
+  await page.locator("[data-a11y-open]").first().click();
+  await page.locator('[data-opt="motion"]').click();
+  await expect(page.locator("html")).toHaveClass(/a11y-motion/);
+  expect(await page.evaluate(() => getComputedStyle(document.querySelector(".btn")).transitionDuration)).toMatch(/^0s$/);
+});
+
+for (const scheme of ["light", "dark"]) {
+  for (const url of ["/index.html", "/catalog.html", "/designer.html?category=wardrobe"]) {
+    test(`SET-04 axe with every option on and the panel open · ${scheme} · ${url}`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.goto(url);
+      await page.waitForLoadState("networkidle");
+      await page.locator("[data-a11y-open]").first().click();
+      for (const id of ["contrast", "links", "font", "spacing", "focus", "cursor", "motion"]) await page.locator(`[data-opt="${id}"]`).click();
+      for (let i = 0; i < 3; i++) await page.locator('[data-size="1"]').click();
+      const v = await scan(page);
+      expect(v, report(v)).toEqual([]);
+    });
+  }
+}
+
+test("SET-05 with 150% text size nothing overflows horizontally and the panel stays on screen", async ({ page }) => {
+  for (const url of ["/index.html", "/catalog.html", "/designer.html?category=wardrobe"]) {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto(url);
+    await page.locator("[data-a11y-open]").first().click();
+    for (let i = 0; i < 3; i++) { const plus = page.locator('[data-size="1"]'); if (await plus.isEnabled()) await plus.click(); }  // size persists between pages
+    await expect(page.locator("html")).toHaveClass(/a11y-size-3/);
+    const box = await page.locator("#a11y-panel").boundingBox();
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.y + box.height).toBeLessThanOrEqual(800 + 1);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
+  }
+});

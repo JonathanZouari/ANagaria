@@ -130,3 +130,30 @@ table.spec tr.changed td, table.spec tr.changed th { background: var(--grs); }
 .steps b { font-size: 18px; }
 .steps span { color: var(--mut); }
 main:has(.steps-band) ~ .site-foot { margin-top: 0; }
+
+/* Accessibility settings button and panel (js/a11y.js) */
+.a11y-open { gap: 6px; }
+.a11y-panel { position: fixed; top: calc(68px / var(--zm, 1)); inset-inline-end: calc(16px / var(--zm, 1)); z-index: 90; width: min(360px, calc((100vw - 32px) / var(--zm, 1))); max-height: calc((100vh - 84px) / var(--zm, 1)); overflow: auto;
+              background: var(--bg); color: var(--ink); border: 2px solid var(--ink); border-radius: var(--r-modal); padding: 16px; box-shadow: 0 16px 48px rgba(0,0,0,.3); }
+.a11y-panel[hidden] { display: none; }
+.a11y-head, .a11y-row, .a11y-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.a11y-head h2 { margin: 0; font-size: 20px; }
+.a11y-row { margin: 14px 0; }
+.a11y-opts { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+.a11y-opts .chip { min-height: 44px; }
+.a11y-foot { border-top: 1px solid var(--ln); padding-top: 12px; }
+html.a11y-size-1 body { zoom: 1.15; } html.a11y-size-2 body { zoom: 1.3; } html.a11y-size-3 body { zoom: 1.5; }
+html.a11y-size-1 body.designer, html.a11y-size-2 body.designer, html.a11y-size-3 body.designer { zoom: 1; }
+html.a11y-size-1 .d-head, html.a11y-size-1 .panel, html.a11y-size-1 .chat, html.a11y-size-1 body.designer .a11y-panel { zoom: 1.15; }
+html.a11y-size-2 .d-head, html.a11y-size-2 .panel, html.a11y-size-2 .chat, html.a11y-size-2 body.designer .a11y-panel { zoom: 1.3; }
+html.a11y-size-3 .d-head, html.a11y-size-3 .panel, html.a11y-size-3 .chat, html.a11y-size-3 body.designer .a11y-panel { zoom: 1.5; }
+html.a11y-contrast { --bg: #000; --sf: #0d0d0d; --stage: #111; --ink: #fff; --mut: #e6e6e6; --ln: #fff; --oak: #ffd400; --gr: #ffd400; --grt: #ffd400;
+                     --grs: #1a1a00; --on: #000; --bad: #ff8f8f; --bads: #2a0000; color-scheme: dark; }
+html.a11y-contrast .btn, html.a11y-contrast .chip, html.a11y-contrast .card, html.a11y-contrast input, html.a11y-contrast select, html.a11y-contrast textarea { border-color: #fff; }
+html.a11y-links a { text-decoration: underline !important; text-decoration-thickness: 2px; text-underline-offset: 3px; }
+html.a11y-font body, html.a11y-font button, html.a11y-font input, html.a11y-font select, html.a11y-font textarea { font-family: Arial, "Segoe UI", sans-serif !important; }
+html.a11y-spacing body, html.a11y-spacing p, html.a11y-spacing li, html.a11y-spacing span, html.a11y-spacing label { line-height: 1.8 !important; letter-spacing: .04em; word-spacing: .1em; }
+html.a11y-focus :focus-visible { outline: 4px solid #ffd400 !important; outline-offset: 3px; box-shadow: 0 0 0 7px #000; }
+html.a11y-cursor, html.a11y-cursor * { cursor: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='40' height='40'><path d='M4 2 L4 32 L12 25 L18 38 L23 36 L17 23 L28 23 Z' fill='black' stroke='white' stroke-width='2'/></svg>") 4 2, auto !important; }
+html.a11y-motion *, html.a11y-motion *::before, html.a11y-motion *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+html.a11y-size-1 { --zm: 1.15; } html.a11y-size-2 { --zm: 1.3; } html.a11y-size-3 { --zm: 1.5; }

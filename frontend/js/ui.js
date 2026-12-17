@@ -1,5 +1,6 @@
 // Shared UI: escaping, formatting, header/footer, modal, auth modal, front-elevation drawing and spec rows.
 import { api, auth } from "./api.js";
+import "./a11y.js";
 
 export const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 // Keeps "W × H × D" in reading order inside RTL text.
@@ -32,6 +33,7 @@ export function focusKey(el) {
 }
 
 let modalCount = 0;
+const A11Y_ICON = `<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="4.5" r="2.2"/><path d="M4 8.5h16v2.2h-6.2V22h-2.4v-6h-0.8v6h-2.4V10.7H4z"/></svg>`;
 export function toast(message, ms = 3500) {
   const el = document.createElement("div");
   el.className = "toast";
@@ -52,6 +54,7 @@ export function header(active) {
     <nav aria-label="ראשי">${link("catalog.html", "catalog", "קטלוג")}${link("designer.html?category=wardrobe", "design", "עיצוב ארון")}
       ${link("index.html#how", "how", "איך זה עובד")}${link("account.html", "account", "האזור האישי")}
       ${user?.role === "admin" ? link("admin.html", "admin", "ניהול") : ""}</nav>
+    <button class="btn sm a11y-open" type="button" data-a11y-open aria-expanded="false" aria-controls="a11y-panel">${A11Y_ICON}<span>נגישות</span></button>
     ${user ? `<span class="small">${esc(user.name)}</span><button class="btn sm" data-logout>יציאה</button>`
            : `<button class="btn sm" data-login>כניסה</button>`}</div>`;
   el.querySelector("[data-logout]")?.addEventListener("click", () => { auth.clear(); location.reload(); });
