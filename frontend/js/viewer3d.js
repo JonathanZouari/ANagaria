@@ -4,10 +4,10 @@ import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { CSS2DObject, CSS2DRenderer } from "three/addons/renderers/CSS2DRenderer.js";
 import { cellWidth, doorCount, hasRail } from "./geometry.js";
+import { reducedMotion } from "./a11y.js";
 
 const M = (mm) => mm / 1000;
 const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim() || "#888";
-const REDUCED = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const ease = (t) => 1 - Math.pow(1 - t, 3); // close to cubic-bezier(.2,.7,.2,1)
 
 function woodTexture(color, edge) {
@@ -108,7 +108,7 @@ export class Viewer {
     this._animateDoors(false);  // place rebuilt doors at the current animation point
   }
 
-  setDoors(open) { this.doorTarget = open ? 1 : 0; if (REDUCED) this.doorT = this.doorTarget; }
+  setDoors(open) { this.doorTarget = open ? 1 : 0; if (reducedMotion()) this.doorT = this.doorTarget; }
 
   setMode(mode) { this.mode = mode; this._applyMode(); }
 
@@ -304,7 +304,7 @@ export class Viewer {
   }
 
   _animateDoors(instant) {
-    if (instant || REDUCED) this.doorT = this.doorTarget;
+    if (instant || reducedMotion()) this.doorT = this.doorTarget;
     (this.doors || []).forEach((f) => f(ease(this.doorT)));
   }
 
