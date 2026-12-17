@@ -80,7 +80,10 @@ export class Viewer {
     this.badLine = new THREE.LineBasicMaterial({ color: css("--bad") });
 
     this._bindPointer();
-    new ResizeObserver(() => this._resize()).observe(container);
+    const ro = new ResizeObserver(() => this._resize());
+    ro.observe(container);
+    const tools = container.querySelector(".tools");
+    if (tools) ro.observe(tools);  // narrow screens: the 3D view starts below the tool rows
     this._resize();
     this._loop();
   }
@@ -322,8 +325,11 @@ export class Viewer {
   }
 
   _resize() {
-    const { clientWidth: w, clientHeight: h } = this.container;
-    if (!w || !h) return;
+    const tools = this.container.querySelector(".tools");
+    const top = tools && matchMedia("(max-width: 900px)").matches ? tools.offsetTop + tools.offsetHeight + 8 : 0;
+    const w = this.container.clientWidth, h = this.container.clientHeight - top;
+    if (!w || h <= 0) return;
+    for (const el of [this.renderer.domElement, this.labels.domElement]) Object.assign(el.style, { position: "absolute", insetInline: "0", top: `${top}px` });
     this.renderer.setSize(w, h);
     this.labels.setSize(w, h);
     this.camera.aspect = w / h;

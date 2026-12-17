@@ -238,3 +238,31 @@ test("A11Y-11 customer journey: register, submit, order page, accessible by keyb
   v = await scan(page);
   expect(v, report(v)).toEqual([]);
 });
+
+for (const width of [320, 390, 600]) {
+  test(`REF-02 the 3D view starts below the tool buttons at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await openDesigner(page, 1);
+    await expect.poll(async () => page.evaluate(() => {
+      const tools = document.querySelector(".stage .tools").getBoundingClientRect();
+      const canvas = document.querySelector("#stage canvas").getBoundingClientRect();
+      return Math.round(canvas.top - tools.bottom);
+    })).toBeGreaterThanOrEqual(0);
+  });
+}
+
+for (const scheme of ["light", "dark"]) {
+  test(`CON-01 hint text on the 3D stage has contrast of at least 4.5:1 · ${scheme}`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: scheme });
+    await openDesigner(page, 1);
+    const ratio = await page.evaluate(() => {
+      const parse = (c) => c.match(/[\d.]+/g).slice(0, 3).map(Number);
+      const lum = ([r, g, b]) => [r, g, b].map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; })
+        .reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0);
+      const hint = getComputedStyle(document.querySelector(".stage .hint")), stage = getComputedStyle(document.querySelector(".stage"));
+      const [a, b] = [lum(parse(hint.color)), lum(parse(stage.backgroundColor))].sort((x, y) => y - x);
+      return (a + 0.05) / (b + 0.05);
+    });
+    expect(ratio).toBeGreaterThanOrEqual(4.5);
+  });
+}
