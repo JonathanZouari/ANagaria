@@ -266,3 +266,49 @@ for (const scheme of ["light", "dark"]) {
     expect(ratio).toBeGreaterThanOrEqual(4.5);
   });
 }
+
+// Automated approximations of manual checks (they do not replace MAN-01..MAN-07 on real devices).
+const ALL_PAGES = ["/index.html", "/catalog.html", "/account.html", "/accessibility.html", "/designer.html?category=wardrobe"];
+
+for (const url of ALL_PAGES) {
+  test(`APX-02 200% zoom (640px wide): no horizontal scroll · ${url}`, async ({ page }) => {
+    await page.setViewportSize({ width: 640, height: 512 });
+    await page.goto(url);
+    await page.waitForLoadState("networkidle");
+    await page.evaluate(() => document.fonts.ready);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
+  });
+
+  test(`APX-03 text spacing (WCAG 1.4.12): no clipped controls · ${url}`, async ({ page }) => {
+    await page.goto(url);
+    await page.waitForLoadState("networkidle");
+    await page.addStyleTag({ content: "* { line-height: 1.5 !important; letter-spacing: .12em !important; word-spacing: .16em !important; } p { margin-bottom: 2em !important; }" });
+    const clipped = await page.evaluate(() => [...document.querySelectorAll("button, .btn, .chip, a.btn, summary, label")].filter((e) => {
+      const r = e.getBoundingClientRect();
+      if (!r.width || !r.height || e.matches(".sr-only") || getComputedStyle(e).overflow === "visible") return false;
+      return e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 1;
+    }).map((e) => (e.textContent || e.className).trim().slice(0, 30)));
+    expect(clipped).toEqual([]);
+  });
+
+  test(`APX-05 forced colors: focus indicator stays visible · ${url}`, async ({ page }) => {
+    await page.emulateMedia({ forcedColors: "active" });
+    await page.goto(url);
+    await page.waitForLoadState("networkidle");
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Tab");
+    const outline = await page.evaluate(() => { const s = getComputedStyle(document.activeElement); return [s.outlineStyle, parseFloat(s.outlineWidth)]; });
+    expect(outline[0]).not.toBe("none");
+    expect(outline[1]).toBeGreaterThan(0);
+  });
+
+  test(`APX-06 touch target size of at least 24x24 CSS px (WCAG 2.5.8) · ${url}`, async ({ page }) => {
+    await page.goto(url);
+    await page.waitForLoadState("networkidle");
+    const small = await page.evaluate(() => [...document.querySelectorAll("button, a.btn, .chip, input:not([type=hidden]), select, summary, .counter button")].filter((e) => {
+      const r = e.getBoundingClientRect();
+      return r.width > 0 && r.height > 0 && (r.width < 24 || r.height < 24) && !e.closest(".sr-only") && getComputedStyle(e).visibility !== "hidden";
+    }).map((e) => `${e.tagName}.${e.className} ${Math.round(e.getBoundingClientRect().width)}x${Math.round(e.getBoundingClientRect().height)}`));
+    expect(small).toEqual([]);
+  });
+}
