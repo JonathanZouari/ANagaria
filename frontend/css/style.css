@@ -1,14 +1,14 @@
 /* Design tokens: design-specs.md §3. Light/dark follow the device (U05). */
 :root {
   --bg: #ffffff; --sf: #f6f3ee; --stage: #f1ece4; --ink: #1f1d1a; --mut: #665f55; --ln: #e6e0d6;
-  --oak: #c8955a; --gr: #2f5d50; --grt: #2f5d50; --grs: #e6efe9; --on: #ffffff; --bad: #b8322a; --bads: #fdecea;
+  --oak: #c8955a; --oakt: #8a5a24; --gr: #2f5d50; --grt: #2f5d50; --grs: #e6efe9; --on: #ffffff; --bad: #b8322a; --bads: #fdecea;
   --r-btn: 6px; --r-tile: 8px; --r-card: 10px; --r-modal: 12px;
   --ease: cubic-bezier(.2,.7,.2,1);
   color-scheme: light dark;
 }
 @media (prefers-color-scheme: dark) {
   :root { --bg: #141311; --sf: #1e1c19; --stage: #24211d; --ink: #efebe4; --mut: #aaa397; --ln: #35312b;
-          --gr: #3f7a69; --grt: #8cc4b2; --grs: #1f2e29; --bad: #ff8a80; --bads: #3a1d1a; }
+          --gr: #3f7a69; --grt: #8cc4b2; --oakt: #d9a86c; --grs: #1f2e29; --bad: #ff8a80; --bads: #3a1d1a; }
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; }
@@ -41,7 +41,7 @@ a { color: var(--grt); font-weight: 500; }
 .chip { min-height: 40px; padding: 0 16px; border-radius: 20px; border: 1px solid var(--ln); background: var(--bg); color: var(--ink);
         font: inherit; font-size: 15px; cursor: pointer; }
 .chip[aria-pressed="true"] { background: var(--gr); border-color: var(--gr); color: var(--on); }
-.chip.soft[aria-pressed="true"] { background: var(--grs); border-color: var(--grs); color: var(--grt); }
+.chip.soft[aria-pressed="true"], a.chip.soft[aria-current] { background: var(--grs); border-color: var(--grs); color: var(--grt); }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .seg { display: inline-flex; border: 1px solid var(--ln); border-radius: var(--r-btn); overflow: hidden; background: var(--bg); }
 .seg button { min-height: 40px; padding: 0 14px; border: 0; background: none; color: var(--ink); font: inherit; font-size: 14px; cursor: pointer; }
@@ -117,7 +117,7 @@ table.spec tr.changed td, table.spec tr.changed th { background: var(--grs); }
 .steps-band h2 { font-size: 32px; }
 .steps { list-style: none; padding: 0; margin: 24px 0 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(200px,1fr)); gap: 22px; counter-reset: s; }
 .steps li { counter-increment: s; display: grid; gap: 4px; border-top: 3px solid var(--oak); padding-top: 14px; }
-.steps li::before { content: counter(s); font-size: 36px; font-weight: 700; color: var(--oak); line-height: 1; }
+.steps li::before { content: counter(s); font-size: 36px; font-weight: 700; color: var(--oakt); line-height: 1; }
 .steps b { font-size: 18px; }
 .steps span { color: var(--mut); }
 main:has(.steps-band) ~ .site-foot { margin-top: 0; }

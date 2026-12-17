@@ -45,13 +45,14 @@ export function header(active) {
            : `<button class="btn sm" data-login>כניסה</button>`}</div>`;
   el.querySelector("[data-logout]")?.addEventListener("click", () => { auth.clear(); location.reload(); });
   el.querySelector("[data-login]")?.addEventListener("click", async () => { if (await authModal("login")) location.reload(); });
-  document.body.prepend(el);
+  const skip = document.querySelector(".skip-link");  // the skip link stays the first thing on the page
+  if (skip) skip.after(el); else document.body.prepend(el);
 }
 
 export function footer() {
   const el = document.createElement("footer");
   el.className = "site-foot";
-  el.innerHTML = `<div class="wrap">הנגריה · [שם העסק, טלפון וכתובת ייקבעו בהמשך] · המחירים באתר לדוגמה בלבד</div>`;
+  el.innerHTML = `<div class="wrap">הנגריה · [שם העסק, טלפון וכתובת ייקבעו בהמשך] · המחירים באתר לדוגמה בלבד · <a href="accessibility.html">הצהרת נגישות</a></div>`;
   document.body.append(el);
 }
 
@@ -64,9 +65,25 @@ export function modal(html, build) {
     const opener = document.activeElement;
     const close = (value) => { back.remove(); opener?.focus?.(); resolve(value); };
     back.addEventListener("click", (e) => { if (e.target === back) close(null); });
-    back.addEventListener("keydown", (e) => { if (e.key === "Escape") close(null); });
+    const box = back.querySelector(".modal");
+    const heading = box.querySelector("h1, h2, h3");
+    if (heading) {  // screen readers announce the dialog by its heading
+      heading.id ||= `modal-title-${Date.now()}`;
+      box.setAttribute("aria-labelledby", heading.id);
+    }
+    back.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") return close(null);
+      if (e.key !== "Tab") return;
+      // Keeps keyboard focus inside the dialog while it is open.
+      const items = [...box.querySelectorAll("a[href], button, input, select, textarea, [tabindex]:not([tabindex='-1'])")]
+        .filter((n) => !n.disabled && n.offsetParent !== null);
+      if (!items.length) return;
+      const first = items[0], last = items[items.length - 1];
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    });
     document.body.append(back);
-    build?.(back.querySelector(".modal"), close);
+    build?.(box, close);
     back.querySelector("input, textarea, button")?.focus();
   });
 }
