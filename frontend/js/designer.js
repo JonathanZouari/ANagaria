@@ -10,7 +10,7 @@ const $ = (sel) => document.querySelector(sel);
 const orderMode = auth.user?.role === "admin" && params.get("order") ? Number(params.get("order")) : null;
 
 let S = { view: null, options: null, step: Number(params.get("step")) || 1, visited: new Set([1]), selected: null,
-          mode: "wood", doorsOpen: true, order: null, materials: {} };
+          mode: "wood", doorsOpen: true, lighting: false, order: null, materials: {} };
 const set = (patch) => { S = { ...S, ...patch }; render(); };
 
 let viewer, chat, queue = Promise.resolve();
@@ -94,6 +94,9 @@ function render() {
       ${iss.fix && !locked ? `<button class="btn primary sm" data-fix="${i}">${esc(iss.fix.label)}</button>` : ""}</div>`).join("");
   document.querySelectorAll("[data-mode]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.mode === S.mode)));
   $("#doors-btn").textContent = S.doorsOpen ? "סגירת דלתות" : "פתיחת דלתות";
+  $("#lighting-btn").setAttribute("aria-pressed", String(S.lighting));
+  $("#lighting-panel").hidden = !S.lighting;
+  renderLampTargets(view.data);
   viewer.update(view.data, S.options.constraints, { selected: S.selected, mode: S.mode, doorsOpen: S.doorsOpen,
     badCells: view.issues.filter((i) => i.cell != null).map((i) => [i.wall, i.cell]) });
   chat.refresh();
@@ -202,6 +205,44 @@ document.addEventListener("change", (e) => {
 });
 
 $("#doors-btn").addEventListener("click", () => { S = { ...S, doorsOpen: !S.doorsOpen }; viewer.setDoors(S.doorsOpen); render(); });
+$("#lighting-btn").addEventListener("click", () => {
+  S = { ...S, lighting: !S.lighting };
+  $("#lighting-btn").setAttribute("aria-pressed", String(S.lighting));
+  $("#lighting-panel").hidden = !S.lighting;
+  viewer.setLighting(S.lighting);
+});
+function updateLampStyle() {
+  const size = Number($("#light-size").value), intensity = Number($("#light-intensity").value);
+  const position = Number($("#light-position").value), shadow = Number($("#light-shadow").value);
+  $("#light-size-value").textContent = `${size}%`;
+  $("#light-intensity-value").textContent = `${intensity}%`;
+  $("#light-position-value").textContent = position === 0 ? "מרכז" : `${Math.abs(position)}% ${position < 0 ? "שמאלה" : "ימינה"}`;
+  $("#light-shadow-value").textContent = `${shadow}%`;
+  viewer.setLampStyle({ color: $("#light-color").value, shape: $("#light-shape").value, size, intensity, shadow });
+  viewer.setLampPosition($("#light-target").value, position);
+}
+function renderLampTargets(data) {
+  const select = $("#light-target"), previous = select.value;
+  const options = [];
+  data.walls.forEach((wall, wi) => wall.cells.forEach((cell, ci) => {
+    for (let s = 1; s <= cell.shelves; s++) options.push({ id: `${wi}:${ci}:${s}`, name: `קיר ${wi + 1} · תא ${ci + 1} · מדף ${s} מלמטה` });
+  }));
+  select.replaceChildren(...options.map(({ id, name }) => new Option(name, id)));
+  if (options.some(({ id }) => id === previous)) select.value = previous;
+  select.disabled = options.length === 0;
+  $("#light-position").disabled = options.length === 0;
+  syncLampPosition();
+}
+function syncLampPosition() {
+  viewer.setSelectedLamp($("#light-target").value);
+  const position = viewer.lampPositions.get($("#light-target").value) || 0;
+  $("#light-position").value = position;
+  $("#light-position-value").textContent = position === 0 ? "מרכז" : `${Math.abs(position)}% ${position < 0 ? "שמאלה" : "ימינה"}`;
+}
+$("#light-target").addEventListener("change", syncLampPosition);
+for (const id of ["light-color", "light-shape", "light-size", "light-intensity", "light-position", "light-shadow"]) {
+  $(`#${id}`).addEventListener(id === "light-color" || id === "light-shape" ? "change" : "input", updateLampStyle);
+}
 $("#fit-btn").addEventListener("click", () => viewer.fit());
 
 start().catch((err) => {

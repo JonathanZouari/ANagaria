@@ -7,7 +7,7 @@ import { cellWidth, doorCount, hasRail } from "./geometry.js";
 
 const M = (mm) => mm / 1000;
 const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim() || "#888";
-const REDUCED = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 const ease = (t) => 1 - Math.pow(1 - t, 3); // close to cubic-bezier(.2,.7,.2,1)
 
 function woodTexture(color, edge) {
@@ -32,6 +32,18 @@ function woodTexture(color, edge) {
   return tex;
 }
 
+function glowTexture() {
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 128;
+  const ctx = canvas.getContext("2d");
+  const gradient = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
+  gradient.addColorStop(0, "rgba(255,255,255,0.85)");
+  gradient.addColorStop(1, "rgba(255,255,255,0)");
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, 0, 128, 128);
+  return new THREE.CanvasTexture(canvas);
+}
+
 export class Viewer {
   constructor(container, { onCellClick }) {
     this.container = container;
@@ -40,6 +52,10 @@ export class Viewer {
     this.mode = "wood";
     this.doorT = 1;
     this.doorTarget = 1;
+    this.lighting = false;
+    this.lampStyle = { color: "amber", shape: "strip", size: 100, intensity: 80, position: 0, shadow: 40 };
+    this.lampPositions = new Map();
+    this.selectedLamp = null;
     this.structureKey = null;
 
     this.renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -48,7 +64,7 @@ export class Viewer {
     this.renderer.domElement.setAttribute("aria-hidden", "true");
     container.append(this.renderer.domElement);
     this.labels = new CSS2DRenderer();
-    Object.assign(this.labels.domElement.style, { position: "absolute", inset: "0", pointerEvents: "none" });
+    Object.assign(this.labels.domElement.style, { position: "absolute", inset: "0", zIndex: "1", pointerEvents: "none" });
     container.append(this.labels.domElement);
 
     this.scene = new THREE.Scene();
@@ -56,10 +72,12 @@ export class Viewer {
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.enableDamping = true;
     this.controls.maxPolarAngle = Math.PI * 0.55;
-    this.scene.add(new THREE.HemisphereLight(0xffffff, 0x8a7a66, 1.6));
+    this.ambient = new THREE.HemisphereLight(0xffffff, 0x8a7a66, 1.6);
+    this.scene.add(this.ambient);
     const sun = new THREE.DirectionalLight(0xffffff, 1.6);
     sun.position.set(2, 4, 5);
     this.scene.add(sun);
+    this.sun = sun;
     this.grid = new THREE.GridHelper(12, 60, css("--ln"), css("--ln"));
     this.scene.add(this.grid);
     this.root = new THREE.Group();
@@ -72,6 +90,10 @@ export class Viewer {
     this.black = new THREE.MeshStandardMaterial({ color: 0x1b1b1b, roughness: 0.5 });
     this.brass = new THREE.MeshStandardMaterial({ color: 0xb08d57, metalness: 0.8, roughness: 0.35 });
     this.mirror = new THREE.MeshStandardMaterial({ color: 0xdfe7ea, metalness: 1, roughness: 0.06 });
+    this.led = new THREE.MeshBasicMaterial({ color: 0xffd085 });
+    this.glow = new THREE.MeshBasicMaterial({ color: 0xffbd60, map: glowTexture(), transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide });
+    this.lampShadow = new THREE.MeshBasicMaterial({ color: 0x000000, map: this.glow.map, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide });
+    this.lampSelection = new THREE.MeshBasicMaterial({ color: 0xffe18a, side: THREE.DoubleSide, depthTest: false });
     this.hitMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false });
     this.badMat = new THREE.MeshBasicMaterial({ color: css("--bad"), transparent: true, opacity: 0.22, depthWrite: false });
     this.selMat = new THREE.LineBasicMaterial({ color: css("--gr") });
@@ -79,6 +101,12 @@ export class Viewer {
     this.badLine = new THREE.LineBasicMaterial({ color: css("--bad") });
 
     this._bindPointer();
+    reducedMotion.addEventListener("change", (event) => {
+      if (event.matches) {
+        this._animateDoors(true);
+        this._updateLighting();
+      }
+    });
     new ResizeObserver(() => this._resize()).observe(container);
     this._resize();
     this._loop();
@@ -99,6 +127,7 @@ export class Viewer {
     this._dispose();
     this.doors = [];
     this.hits = [];
+    this.ledMeshes = [];
     const mat = this.materials[data.material] || Object.values(this.materials)[0];
     data.walls.forEach((wall, wi) => this.root.add(this._wall(data, wall, wi, c, mat, selected, badCells)));
     this._dims(data);
@@ -106,9 +135,53 @@ export class Viewer {
     const key = `${data.category}:${data.walls.length}`;
     if (key !== this.structureKey) { this.structureKey = key; this.fit(); }
     this._animateDoors(false);  // place rebuilt doors at the current animation point
+    this._updateLighting();
   }
 
-  setDoors(open) { this.doorTarget = open ? 1 : 0; if (REDUCED) this.doorT = this.doorTarget; }
+  setDoors(open) { this.doorTarget = open ? 1 : 0; if (reducedMotion.matches) this.doorT = this.doorTarget; }
+
+  setLighting(on) {
+    this.lighting = on;
+    this.ambient.intensity = on ? 0.75 : 1.6;
+    this.sun.intensity = on ? 0.7 : 1.6;
+    this._applyMode();
+    this._updateLighting();
+  }
+
+  setLampStyle(style) {
+    this.lampStyle = style;
+    this._updateLighting();
+  }
+
+  setLampPosition(id, position) {
+    if (!id) return;
+    this.lampPositions.set(id, position);
+    this._updateLighting();
+  }
+
+  setSelectedLamp(id) {
+    this.selectedLamp = id || null;
+    this._updateLighting();
+  }
+
+  _updateLighting() {
+    const strength = this.lighting ? ease(this.doorT) * this.lampStyle.intensity / 100 : 0;
+    const colors = { amber: 0xffc66b, gryffindor: 0xff4141, slytherin: 0x41d27d, ravenclaw: 0x60a7ff, hufflepuff: 0xffdc43 };
+    this.led.color.setHex(colors[this.lampStyle.color]);
+    this.led.color.multiplyScalar(strength);
+    this.glow.color.setHex(colors[this.lampStyle.color]);
+    this.glow.opacity = strength * 0.75;
+    this.lampShadow.opacity = strength * this.lampStyle.shadow / 100 * 0.55;
+    const scale = this.lampStyle.size / 100;
+    (this.ledMeshes || []).forEach((mesh) => {
+      const type = mesh.userData.lampType;
+      mesh.visible = strength > 0 && this.mode !== "lines" && (type === "selection" ? mesh.userData.lampId === this.selectedLamp : type === "wash" || type === "shadow" || type === this.lampStyle.shape);
+      if (type === "strip") mesh.scale.set(scale, scale, scale);
+      if (["spots", "disc", "diamond", "square", "orb", "pyramid", "hexagon", "capsule"].includes(type)) mesh.scale.setScalar(scale);
+      if (type === "wash" || type === "shadow") mesh.scale.set(Math.min(scale, 1), scale, 1);
+      mesh.position.x = mesh.userData.baseX + (this.lampPositions.get(mesh.userData.lampId) || 0) / 100 * mesh.userData.travel;
+    });
+  }
 
   setMode(mode) { this.mode = mode; this._applyMode(); }
 
@@ -163,8 +236,61 @@ export class Viewer {
       }
       const shelfTop = hasRail(cell) ? top - M(c.hang_height) : top;
       for (let s = 1; s <= cell.shelves; s++) {
+        const lampId = `${wi}:${ci}:${s}`;
+        const firstLampMesh = this.ledMeshes.length;
         const sy = y + ((shelfTop - y) * s) / (cell.shelves + 1);
         this._box(iw, p, D - 0.04, mat.body, cx, sy, D / 2, g);
+        // A small emissive-looking strip and translucent wash avoid one costly light per shelf.
+        const strip = this._box(Math.max(0.01, iw * 0.48), 0.009, 0.022, this.led, cx, sy - p / 2 - 0.004, D - 0.07, g, false);
+        strip.userData.lampType = "strip";
+        // The light from this shelf falls onto the horizontal surface immediately below it.
+        const below = s === 1 ? y : y + ((shelfTop - y) * (s - 1)) / (cell.shelves + 1);
+        const washDepth = Math.max(0.02, D - 0.08);
+        const wash = new THREE.Mesh(new THREE.PlaneGeometry(Math.max(0.01, iw * 0.6), washDepth), this.glow);
+        wash.rotation.x = -Math.PI / 2;
+        wash.position.set(cx, below + p / 2 + 0.002, D / 2);
+        g.add(wash);
+        wash.userData.lampType = "wash";
+        const shadow = new THREE.Mesh(new THREE.PlaneGeometry(Math.max(0.01, iw * 0.45), washDepth * 0.28), this.lampShadow);
+        shadow.rotation.x = -Math.PI / 2;
+        shadow.position.set(cx, below + p / 2 + 0.003, D / 2);
+        shadow.userData.lampType = "shadow";
+        g.add(shadow);
+        this.ledMeshes.push(strip, wash, shadow);
+        for (const offset of [-0.18, 0, 0.18]) {
+          const spot = new THREE.Mesh(new THREE.SphereGeometry(0.015, 8, 6), this.led);
+          spot.position.set(cx + offset * iw, sy - p / 2 - 0.005, D - 0.07);
+          spot.userData.lampType = "spots";
+          g.add(spot);
+          this.ledMeshes.push(spot);
+        }
+        for (const [type, geometry] of [
+          ["disc", new THREE.CylinderGeometry(0.04, 0.04, 0.012, 16)],
+          ["diamond", new THREE.OctahedronGeometry(0.045, 0)],
+          ["square", new THREE.BoxGeometry(0.07, 0.015, 0.07)],
+          ["orb", new THREE.SphereGeometry(0.035, 12, 8)],
+          ["pyramid", new THREE.ConeGeometry(0.045, 0.055, 4)],
+          ["hexagon", new THREE.CylinderGeometry(0.04, 0.04, 0.016, 6)],
+          ["capsule", new THREE.CapsuleGeometry(0.018, 0.10, 4, 8)],
+        ]) {
+          const lamp = new THREE.Mesh(geometry, this.led);
+          if (type === "capsule") lamp.rotation.z = Math.PI / 2;
+          lamp.position.set(cx, sy - p / 2 - 0.01, D - 0.07);
+          lamp.userData.lampType = type;
+          g.add(lamp);
+          this.ledMeshes.push(lamp);
+        }
+        const marker = new THREE.Mesh(new THREE.RingGeometry(0.035, 0.043, 20), this.lampSelection);
+        marker.position.set(cx, sy - p / 2 - 0.015, D + 0.025);
+        marker.renderOrder = 10;
+        marker.userData.lampType = "selection";
+        g.add(marker);
+        this.ledMeshes.push(marker);
+        for (const mesh of this.ledMeshes.slice(firstLampMesh)) {
+          mesh.userData.lampId = lampId;
+          mesh.userData.baseX = mesh.position.x;
+          mesh.userData.travel = iw * 0.22;
+        }
       }
       if (hasRail(cell)) {
         const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, iw, 16), this.metal);
@@ -261,6 +387,7 @@ export class Viewer {
   _applyMode() {
     const lines = this.mode === "lines";
     this.scene.background = new THREE.Color(css(lines ? "--bg" : "--stage"));
+    if (this.lighting && !lines) this.scene.background.multiplyScalar(0.55);
     this.grid.visible = lines;
     this.root.traverse((o) => {
       if (o.userData.edges) o.visible = lines;
@@ -304,7 +431,7 @@ export class Viewer {
   }
 
   _animateDoors(instant) {
-    if (instant || REDUCED) this.doorT = this.doorTarget;
+    if (instant || reducedMotion.matches) this.doorT = this.doorTarget;
     (this.doors || []).forEach((f) => f(ease(this.doorT)));
   }
 
@@ -326,6 +453,7 @@ export class Viewer {
         const step = dt / 0.7;
         this.doorT = this.doorTarget > this.doorT ? Math.min(1, this.doorT + step) : Math.max(0, this.doorT - step);
         this._animateDoors(false);
+        this._updateLighting();
       }
       this.controls.update();
       this.renderer.render(this.scene, this.camera);
