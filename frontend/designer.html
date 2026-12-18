@@ -33,7 +33,19 @@
           <button type="button" data-mode="lines" aria-pressed="false">קווים ומידות</button>
         </div>
         <button class="btn sm" type="button" id="doors-btn" style="background:var(--bg)">סגירת דלתות</button>
+        <button class="btn sm lighting-toggle" type="button" id="lighting-btn" aria-pressed="false">✦ תאורה</button>
         <button class="btn sm" type="button" id="fit-btn" style="background:var(--bg)">מרכוז</button>
+      </div>
+      <div class="lighting-panel" id="lighting-panel" hidden>
+        <strong>✦ אווירת תאורה</strong>
+        <label>גוון <select id="light-color"><option value="amber">זהב נרות · ברירת מחדל</option><option value="gryffindor">גריפינדור · אדום</option><option value="slytherin">סלית'רין · ירוק</option><option value="ravenclaw">רייבנקלו · כחול</option><option value="hufflepuff">הפלפאף · צהוב</option></select></label>
+        <label>צורה <select id="light-shape"><option value="strip">פס אור</option><option value="spots">שלישיית זרקורים</option><option value="disc">מנורה עגולה</option><option value="diamond">מנורת יהלום</option><option value="square">מנורה מרובעת</option><option value="orb">כדור אור</option><option value="pyramid">פירמידה</option><option value="hexagon">פנס משושה</option><option value="capsule">פס קצר מעוגל</option></select></label>
+        <label class="light-range">גודל <input id="light-size" type="range" min="50" max="150" value="100" step="10"><output id="light-size-value">100%</output></label>
+        <label class="light-range">עוצמה <input id="light-intensity" type="range" min="10" max="100" value="80" step="10"><output id="light-intensity-value">80%</output></label>
+        <label>מנורה להזזה <select id="light-target" aria-label="מנורה להזזה"></select></label>
+        <label class="light-range">מיקום אופקי <input id="light-position" type="range" min="-100" max="100" value="0" step="10"><output id="light-position-value">מרכז</output></label>
+        <label class="light-range">עומק צל מדומה <input id="light-shadow" type="range" min="0" max="100" value="40" step="10"><output id="light-shadow-value">40%</output></label>
+        <small>העיגול מסמן את המנורה שנבחרה. בחרו מדף והזיזו את המנורה שלו · להמחשה בלבד, לא נשמר בעיצוב</small>
       </div>
       <div class="issues" id="issues" role="alert"></div>
       <p class="hint">גררו לסיבוב · גלגלת לזום · לחצו על תא לעריכה · התצוגה להמחשה בלבד, לא שרטוט ייצור</p>
