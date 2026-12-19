@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;700&display=swap">
   <link rel="stylesheet" href="css/style.css">
-  <link rel="stylesheet" href="css/designer.css">
+  <link rel="stylesheet" href="css/designer.css?v=mobile-preview-1">
   <script type="importmap">
     { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
                    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/" } }
@@ -34,6 +34,11 @@
         </div>
         <button class="btn sm" type="button" id="doors-btn" style="background:var(--bg)">סגירת דלתות</button>
         <button class="btn sm" type="button" id="fit-btn" style="background:var(--bg)">מרכוז</button>
+        <button class="btn sm" type="button" id="export-glb" style="background:var(--bg)">ייצוא GLB</button>
+        <button class="btn sm" type="button" id="export-usdz" style="background:var(--bg)">ייצוא USDZ לאייפון</button>
+        <button class="btn sm" type="button" id="ar-start">הצבה בחדר (AR)</button>
+        <a id="ar-quicklook" rel="ar" hidden><img alt="פתיחה ב־Quick Look" width="48" height="48" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='48'%3E%3Crect width='48' height='48' fill='%23335749'/%3E%3C/svg%3E"></a>
+        <span id="ar-status" role="status" aria-live="polite"></span>
       </div>
       <div class="issues" id="issues" role="alert"></div>
       <p class="hint">גררו לסיבוב · גלגלת לזום · לחצו על תא לעריכה · התצוגה להמחשה בלבד, לא שרטוט ייצור</p>
