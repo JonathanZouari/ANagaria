@@ -11,7 +11,7 @@ const $ = (sel) => document.querySelector(sel);
 const orderMode = auth.user?.role === "admin" && params.get("order") ? Number(params.get("order")) : null;
 
 let S = { view: null, options: null, step: Number(params.get("step")) || 1, visited: new Set([1]), selected: null,
-          mode: "wood", doorsOpen: true, lighting: false, order: null, materials: {} };
+          mode: "wood", doorsOpen: true, lighting: false, samples: false, order: null, materials: {} };
 const set = (patch) => { S = { ...S, ...patch }; render(); };
 
 let viewer, chat, queue = Promise.resolve();
@@ -53,7 +53,10 @@ async function start() {
     history.replaceState(null, "", `?${next}`);
   }
   const visited = new Set(view.version > 1 || params.get("step") ? [1, 2, 3, 4] : [1]);
-  viewer = new Viewer($(".stage"), { onCellClick: (cell) => set({ selected: cell, step: 2, visited: new Set([...S.visited, 2]) }) });
+  viewer = new Viewer($(".stage"), {
+    onCellClick: (cell) => set({ selected: cell, step: 2, visited: new Set([...S.visited, 2]) }),
+    onSampleSelect: () => { $("#sample-status").textContent = "הבגד נבחר. גררו לצדדים על המוט."; }
+  });
   viewer.setMaterials(options.materials);
   S = { ...S, options, view, visited, materials: Object.fromEntries(options.materials.map((m) => [m.code, m.name])) };
   chat = createChat($("#chat"), {
@@ -98,7 +101,11 @@ function render() {
   $("#lighting-btn").setAttribute("aria-pressed", String(S.lighting));
   $("#lighting-panel").hidden = !S.lighting;
   renderLampTargets(view.data);
-  viewer.update(view.data, S.options.constraints, { selected: S.selected, mode: S.mode, doorsOpen: S.doorsOpen,
+  $("#samples-btn").textContent = S.samples ? "הסתר בגדים לדוגמה" : "הצג בגדים לדוגמה";
+  $("#samples-btn").setAttribute("aria-pressed", String(S.samples));
+  for (const id of ["sample-type", "sample-add", "sample-remove"]) $("#" + id).hidden = !S.samples;
+  if (!S.samples) $("#sample-status").textContent = "";
+  viewer.update(view.data, S.options.constraints, { selected: S.selected, mode: S.mode, doorsOpen: S.doorsOpen, lighting: S.lighting, samples: S.samples,
     badCells: view.issues.filter((i) => i.cell != null).map((i) => [i.wall, i.cell]) });
   chat.refresh();
 }
@@ -245,6 +252,15 @@ for (const id of ["light-color", "light-shape", "light-size", "light-intensity",
   $(`#${id}`).addEventListener(id === "light-color" || id === "light-shape" ? "change" : "input", updateLampStyle);
 }
 $("#fit-btn").addEventListener("click", () => viewer.fit());
+$("#samples-btn").addEventListener("click", () => set({ samples: !S.samples }));
+$("#sample-add").addEventListener("click", () => {
+  $("#sample-status").textContent = viewer.addSample($("#sample-type").value) ? "הבגד נוסף. גררו אותו על המוט." : "אין מקום נוסף במוט שנבחר.";
+  render();
+});
+$("#sample-remove").addEventListener("click", () => {
+  $("#sample-status").textContent = viewer.removeSample() ? "הבגד הוסר." : "בחרו בגד בתצוגה להסרה.";
+  render();
+});
 
 async function exportWardrobe(format, button) {
   if (!viewer || !S.view) return;

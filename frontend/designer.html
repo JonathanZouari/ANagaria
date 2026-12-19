@@ -51,12 +51,19 @@
         <label class="light-range">מיקום אופקי <input id="light-position" type="range" min="-100" max="100" value="0" step="10"><output id="light-position-value">מרכז</output></label>
         <label class="light-range">עומק צל מדומה <input id="light-shadow" type="range" min="0" max="100" value="40" step="10"><output id="light-shadow-value">40%</output></label>
         <small>העיגול מסמן את המנורה שנבחרה. בחרו מדף והזיזו את המנורה שלו · להמחשה בלבד, לא נשמר בעיצוב</small>
+        <button class="btn sm" type="button" id="samples-btn" aria-pressed="false">הצג בגדים לדוגמה</button>
+        <select id="sample-type" aria-label="סוג בגד לדוגמה">
+          <option value="shirt">חולצה</option><option value="coat">מעיל</option>
+        </select>
+        <button class="btn sm" type="button" id="sample-add">הוסף בגד למוט</button>
+        <button class="btn sm" type="button" id="sample-remove">הסר בגד נבחר</button>
+        <span id="sample-status" role="status"></span>
       </div>
       <div class="issues" id="issues" role="alert"></div>
       <p class="hint">גררו לסיבוב · גלגלת לזום · לחצו על תא לעריכה · התצוגה להמחשה בלבד, לא שרטוט ייצור</p>
     </section>
     <aside class="chat" id="chat" aria-label="נועה, העוזרת הדיגיטלית"></aside>
   </main>
-  <script type="module" src="js/designer.js"></script>
+  <script type="module" src="js/designer.js?samples=2"></script>
 </body>
 </html>
