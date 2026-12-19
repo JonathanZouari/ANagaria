@@ -1,0 +1,9 @@
+.compare-bar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-top: 20px; }
+.compare-bar p { margin: 4px 0 0; }
+.compare-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.catalog-compare-modal { width: min(900px, 100%); }
+.compare-scroll { overflow-x: auto; margin-bottom: 14px; }
+.compare-scroll table { width: 100%; }
+.compare-scroll th, .compare-scroll td { min-width: 115px; vertical-align: middle; }
+.compare-thumb svg { max-width: 100%; height: auto; }
+.diff-label { display: block; font-size: 12px; color: var(--grt); }
