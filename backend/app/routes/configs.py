@@ -1,4 +1,5 @@
 """Configuration drafts: create, read, version-checked change, save/claim, and order submission."""
+import time
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, Header
@@ -8,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from .. import services, workflow
 from ..db import Configuration, User, get_db
-from ..security import optional_user, require_user
+from ..security import error, make_share_token, optional_user, read_share_token, require_user
 
 router = APIRouter()
 
@@ -22,6 +23,44 @@ class ChangeIn(BaseModel):
     expected_version: int = Field(ge=1)
     op: str = Field(max_length=40)
     args: dict[str, Any] = Field(default_factory=dict)
+    expected_pricing_version: int | None = Field(default=None, ge=1)
+
+
+class Alternative(BaseModel):
+    label: str = Field(min_length=1, max_length=100)
+    op: Literal["set_appearance", "update_cell", "set_dimensions", "apply_template"]
+    args: dict[str, Any]
+
+
+class CompareIn(BaseModel):
+    alternatives: list[Alternative] = Field(min_length=2, max_length=2)
+
+
+SHARE_TTL_SECONDS = 7 * 24 * 60 * 60
+
+
+class ShareRead(BaseModel):
+    token: str = Field(min_length=1, max_length=256)
+
+
+@router.post("/configurations/{config_id}/share")
+def share(config_id: str, user: User | None = Depends(optional_user),
+          x_guest_token: str | None = Header(default=None), db: Session = Depends(get_db)):
+    conf = services.load_config(db, config_id, user, x_guest_token)
+    if conf.owner_id is not None and (user is None or user.id != conf.owner_id):
+        raise error(404, "not_found", "העיצוב לא נמצא")
+    expires = int(time.time()) + SHARE_TTL_SECONDS
+    return {"token": make_share_token(conf.id, conf.version, expires), "expires": expires}
+
+
+@router.post("/shared-designs/read")
+def read_shared(body: ShareRead, db: Session = Depends(get_db)):
+    claims = read_share_token(body.token)
+    if claims is None:
+        raise error(404, "invalid_share", "קישור השיתוף אינו תקף או שפג תוקפו")
+    config_id, version, expires = claims
+    data = services.version_data(db, config_id, version)
+    return {"data": data, "version": version, "expires": expires, **services.evaluate(db, data)}
 
 
 @router.post("/configurations")
@@ -48,9 +87,21 @@ def read(config_id: str, user: User | None = Depends(optional_user), x_guest_tok
 def change(config_id: str, body: ChangeIn, user: User | None = Depends(optional_user),
            x_guest_token: str | None = Header(default=None), db: Session = Depends(get_db)):
     conf = services.load_config(db, config_id, user, x_guest_token, write=True)
+    if body.expected_pricing_version is not None:
+        from ..rules import active_rules
+        from ..security import error
+        if active_rules(db, "pricing").version != body.expected_pricing_version:
+            raise error(409, "stale_pricing", "המחיר השתנה. יש לבצע השוואה מחדש.")
     source = "admin" if user and user.role == "admin" and conf.owner_id != user.id else "manual"
     conf = services.mutate(db, conf, body.expected_version, body.op, body.args, user, source)
     return services.view(db, conf)
+
+
+@router.post("/configurations/{config_id}/compare")
+def compare(config_id: str, body: CompareIn, user: User | None = Depends(optional_user),
+            x_guest_token: str | None = Header(default=None), db: Session = Depends(get_db)):
+    conf = services.load_config(db, config_id, user, x_guest_token, write=True)
+    return services.compare(db, conf, [a.model_dump() for a in body.alternatives])
 
 
 @router.post("/configurations/{config_id}/validate")

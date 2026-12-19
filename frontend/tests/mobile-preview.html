@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>בדיקת מעצב ברוחב 375px</title>
+  <style>
+    body { margin: 0; background: #e8e5df; color: #24211d; font: 16px system-ui, sans-serif; }
+    main { display: grid; justify-items: center; gap: 10px; padding: 12px; }
+    h1 { font-size: 20px; margin: 0; }
+    iframe { box-sizing: content-box; width: 375px; max-width: 100%; height: 812px; border: 1px solid #777; border-radius: 12px; background: white; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>תצוגת מעצב · 375px</h1>
+    <iframe id="preview" src="../designer.html" title="המעצב ברוחב 375 פיקסלים"></iframe>
+    <button type="button" id="check">בדיקת מידות וגלישה</button>
+    <output id="results" aria-live="polite"></output>
+    <a href="../designer.html">פתיחת תצוגת מחשב</a>
+  </main>
+<script>
+  document.querySelector("#check").addEventListener("click", () => {
+    const frame = document.querySelector("#preview");
+    const doc = frame.contentDocument;
+    const win = frame.contentWindow;
+    const small = [...doc.querySelectorAll("button, a, summary, select, input")].filter(el => {
+      const rect = el.getBoundingClientRect();
+      return el.checkVisibility({ checkVisibilityCSS: true }) && rect.width && rect.height && win.getComputedStyle(el).visibility !== "hidden"
+        && (rect.width < 44 || rect.height < 44);
+    });
+    const overflow = doc.documentElement.scrollWidth > doc.documentElement.clientWidth;
+    document.querySelector("#results").textContent =
+      `רוחב ${win.innerWidth}px · גלישה אופקית: ${overflow ? "כן" : "לא"} · רכיבים קטנים מ־44px: ${small.length}`
+      + (small.length ? " · " + small.map(el => (el.id || el.textContent.trim().slice(0, 20)) + " " + Math.round(el.getBoundingClientRect().width) + "×" + Math.round(el.getBoundingClientRect().height)).join(", ") : "");
+  });
+</script>
+</body>
+</html>

@@ -1,0 +1,18 @@
+.cut-list { margin-top: 16px; }
+.cut-table-wrap { overflow-x: auto; }
+.cut-warning { border-inline-start: 3px solid #ad7625; padding-inline-start: 10px; }
+@media print {
+  body.printing-cut-list * { visibility: hidden; }
+  body.printing-cut-list #cut-list-print, body.printing-cut-list #cut-list-print * { visibility: visible; }
+  body.printing-cut-list #cut-list-print { position: absolute; inset: 0; margin: 0; border: 0; color: #000; background: #fff; }
+  body.printing-cut-list [data-print-cut] { display: none; }
+  body.printing-cut-list .cut-table-wrap { overflow: visible; }
+  .cut-list tr { break-inside: avoid; }
+}
+.nest-panel { margin-top: 16px; }
+.nest-form { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; }
+.nest-form label { display: grid; gap: 4px; }
+.nest-form input[type="number"] { width: 125px; min-height: 44px; padding: 6px; border: 1px solid var(--ln); border-radius: 8px; font: inherit; }
+.nest-form .nest-check { display: flex; align-items: center; min-height: 44px; }
+.nest-sheet { margin-top: 20px; border-top: 1px solid var(--ln); padding-top: 12px; }
+.nest-diagram { display: block; width: 100%; max-width: 800px; height: auto; margin: 12px 0; }
