@@ -29,6 +29,37 @@ async function orders() {
     : `<p class="muted">אין הזמנות.</p>`}`;
 }
 
+const CUT_PARTS = { side: "דפנות", top_bottom: "גג ותחתית", back: "גב",
+  partition: "מחיצות", shelf: "מדפים", drawer_front: "חזיתות מגירות", door: "דלתות", mirror_door: "דלת עם מראה · לוח בסיס" };
+const squareMetres = mm2 => (mm2 / 1_000_000).toFixed(3);
+
+async function showCutList(orderId, container) {
+  container.innerHTML = "<p>טוען רשימת חיתוך…</p>";
+  try {
+    const list = await api(`/admin/orders/${orderId}/cut-list`);
+    container.innerHTML = `<section class="card cut-list" id="cut-list-print">
+      <h2>רשימת חיתוך · הזמנה ${list.order_id} · גרסה ${list.version}</h2>
+      <p>מידות במ״מ. עובי גוף ${list.panel_mm} מ״מ. כל שורה מציינת לוחות זהים.</p>
+      <div class="cut-table-wrap"><table class="spec"><thead><tr><th>חלק</th><th>אורך</th><th>רוחב</th><th>עובי</th><th>כמות</th><th>חומר</th><th>שטח מ״ר</th></tr></thead>
+      <tbody>${list.rows.map(r => `<tr><td>${esc(CUT_PARTS[r.part] || r.part)}</td><td>${r.length_mm}</td>
+        <td>${r.width_mm}</td><td>${r.thickness_mm}</td><td>${r.quantity}</td>
+        <td>${esc(r.material === "backing" ? "חומר גב לבחירה" : names[r.material] || r.material)}</td>
+        <td>${squareMetres(r.area_mm2)}</td></tr>`).join("")}</tbody></table></div>
+      <p><strong>שטח לוחות כולל ${squareMetres(list.total_area_mm2)} מ״ר</strong></p>
+      <p>${list.pricing_mode === "fixed" ? "ההצעה במחיר קבוע לדגם. שטח חזית להשוואה" : "שטח חזית המשמש לתמחור הגוף"} ${squareMetres(list.pricing_front_area_mm2)} מ״ר</p>
+      <p class="cut-warning">${list.areas_match ? "השטחים תואמים." :
+        `פער בין שטח הלוחות לשטח החזית ${squareMetres(list.difference_mm2)} מ״ר. התמחור הקיים משתמש בחזית.`}</p>
+      <p class="small">טיוטה לבדיקת נגר. מבוססת על כללי מידות גרסה ${list.constraints_version} הנוכחית. יש לאמת חיבורים, קנטים, גב, מרווחי דלתות ותיבות מגירה לפני חיתוך.</p>
+      <button class="btn primary" type="button" data-print-cut>הדפסה / שמירה ל־PDF</button></section>`;
+    container.querySelector("[data-print-cut]").onclick = () => {
+      document.body.classList.add("printing-cut-list");
+      try { window.print(); } finally { document.body.classList.remove("printing-cut-list"); }
+    };
+  } catch (err) {
+    container.innerHTML = `<p class="alert" role="alert">${esc(err.message)}</p>`;
+  }
+}
+
 async function orderDetail(id) {
   const o = await api(`/admin/orders/${id}`);
   const editLink = `designer.html?id=${encodeURIComponent(o.config_id)}&order=${o.id}&step=4`;
@@ -52,7 +83,9 @@ async function orderDetail(id) {
         <div class="thumb">${elevationSVG(o.current.data, { width: 340 })}</div>${specTable(specRows(o.current.data, names))}</div>
       <div class="card" style="flex:1;min-width:280px"><h3>הצעת מחיר</h3>${priceLines(o.current.quote)}
         ${o.payment ? `<p class="small" style="margin-top:10px">תשלום: ${esc(o.payment.status)} · ${money(o.payment.amount, o.payment.currency)} · גרסה ${o.payment.version}</p>` : ""}</div>
-    </div>${actions}`;
+    </div>${actions}
+    ${["PAYMENT_PENDING", "PAID"].includes(o.status) ? `<div style="margin-top:16px"><button class="btn" type="button" data-cut-list>הצגת רשימת חיתוך</button><div id="cut-list-result"></div></div>` : ""}`;
+  view.querySelector("[data-cut-list]")?.addEventListener("click", () => showCutList(o.id, view.querySelector("#cut-list-result")));
   view.querySelector("[data-approve]")?.addEventListener("click", async (e) => {
     e.target.disabled = true;
     try {

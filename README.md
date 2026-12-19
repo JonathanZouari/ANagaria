@@ -19,6 +19,11 @@ python -m http.server 5173          # open http://localhost:5173 (use "localhost
 ```
 
 Noa (the AI agent) needs Claude credentials on the backend: `ant auth login`, or set `ANTHROPIC_API_KEY`.
+
+For a local wall-photo walkthrough without Claude, start the backend with
+`WALL_PHOTO_DEMO=true` in development. The photo endpoint returns a clearly
+labelled fixed example and never calls Claude in this mode. Disable the flag
+to use real vision analysis. The flag is ignored outside development.
 Without them, the designer works manually and Noa reports that she is unavailable.
 
 Tests: `cd backend && .venv/Scripts/python -m pytest -q` (domain rules, pricing, permissions, order/revision/payment flow, agent gateway with a fake Claude).
