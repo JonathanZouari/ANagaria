@@ -85,6 +85,7 @@ function render() {
   $("#save-state").textContent = orderMode ? `מצב נגר · הזמנה ${orderMode}` : view.locked ? "נשלח לבדיקה" : view.saved ? "נשמר באזור האישי" : "טיוטה, לא שמורה";
   $("#head-actions").innerHTML = orderMode ? `<a class="btn sm" href="admin.html?order=${orderMode}">חזרה להזמנה</a>`
     : view.locked ? `<a class="btn sm" href="account.html">לאזור האישי</a>` : `<button class="btn sm" data-act="save">שמירה</button>`;
+  if (!orderMode) $("#head-actions").insertAdjacentHTML("beforeend", ` <button class="btn sm" data-act="share">שיתוף</button>`);
 
   const quote = view.quote;
   $("#panel").innerHTML = renderStep(step, { data: view.data, c: S.options.constraints, options: S.options, selected: S.selected,
@@ -106,6 +107,26 @@ const goStep = (n) => set({ step: n, visited: new Set([...S.visited, n]) });
 
 async function ensureUser(reason) {
   return auth.user || (await authModal(reason));
+}
+
+async function shareDesign() {
+  await queue;
+  try {
+    const result = await api(`/configurations/${S.view.id}/share`, { method: "POST", configId: S.view.id });
+    const url = new URL("share.html", location.href);
+    url.hash = result.token;
+    await modal(`<h2>שיתוף לצפייה בלבד</h2><p>כל מי שיש לו את הקישור יוכל לצפות בגרסה הזו עד ${esc(new Date(result.expires * 1000).toLocaleDateString("he-IL"))}.</p>
+      <label for="share-link">קישור שיתוף</label><input id="share-link" dir="ltr" readonly>
+      <div><button class="btn primary" data-copy>העתקת קישור</button> <button class="btn" data-close>סגירה</button></div>`, (el, close) => {
+      const input = el.querySelector("#share-link");
+      input.value = url.href;
+      el.querySelector("[data-close]").onclick = () => close(null);
+      el.querySelector("[data-copy]").onclick = async () => {
+        try { await navigator.clipboard.writeText(input.value); toast("הקישור הועתק"); }
+        catch { input.focus(); input.select(); toast("אפשר להעתיק את הקישור ידנית"); }
+      };
+    });
+  } catch (err) { toast(err.message); }
 }
 
 async function save() {
@@ -190,6 +211,7 @@ document.addEventListener("click", (e) => {
     case "prev": return goStep(Math.max(1, S.step - 1));
     case "next": return goStep(Math.min(4, S.step + 1));
     case "save": return save();
+    case "share": return shareDesign();
     case "submit": return submit();
     case "revise": return revise();
     case "catalog-save": return saveToCatalog();
