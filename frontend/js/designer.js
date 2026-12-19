@@ -342,6 +342,7 @@ $("#assembly-skip").addEventListener("click", () => {
   viewer.finishAssembly();
   $("#assembly-status").textContent = "ההרכבה הושלמה.";
   $("#assembly-skip").hidden = true;
+});
 
 let shareUrl;
 $("#share-image").addEventListener("click", async () => {
