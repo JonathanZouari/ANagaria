@@ -3,6 +3,7 @@ import { api, auth, guest } from "./api.js";
 import { createChat } from "./chat.js";
 import { renderPrice, renderStep, STEPS } from "./panel.js";
 import { authModal, esc, LOGO, modal, toast } from "./ui.js";
+import { saveImage } from "./share-image.js";
 import { Viewer } from "./viewer3d.js";
 
 const params = new URLSearchParams(location.search);
@@ -203,6 +204,17 @@ document.addEventListener("change", (e) => {
 
 $("#doors-btn").addEventListener("click", () => { S = { ...S, doorsOpen: !S.doorsOpen }; viewer.setDoors(S.doorsOpen); render(); });
 $("#fit-btn").addEventListener("click", () => viewer.fit());
+$("#photo-btn").addEventListener("click", async (e) => {
+  if (!S.view) return;
+  const btn = e.currentTarget;
+  btn.disabled = true;
+  try {
+    await queue;  // the image shows the latest saved state, with its price
+    const result = await saveImage(viewer, S.view, S.materials);
+    if (result === "downloaded") toast("התמונה נשמרה");
+  } catch (err) { toast(err.message || "לא הצלחנו לשמור את התמונה"); }
+  finally { btn.disabled = false; }
+});
 
 start().catch((err) => {
   $("#panel").innerHTML = `<div class="alert" role="alert">${esc(err.message)}</div><p><a href="index.html">חזרה לדף הבית</a></p>`;

@@ -126,6 +126,94 @@ export class Viewer {
     this.controls.update();
   }
 
+  // Still image for sharing (TASKS #5): wood view from the user's current angle, re-framed to fit, on a clean
+  // fixed light background whatever the device theme. Returns a 2D canvas with the 3D render and the dimension labels.
+  snapshot(width, height, { background = "#faf8f5", ink = "#2f5d50" } = {}) {
+    const r = this.renderer, prevSize = r.getSize(new THREE.Vector2()), prevRatio = r.getPixelRatio(), prevMode = this.mode;
+    const hidden = [this.grid, this.selFill, this.selMat, this.badMat, this.badLine];
+    const prevVisible = hidden.map((o) => o.visible), prevDim = this.dimMat.color.getHex();
+
+    if (prevMode !== "wood") this.setMode("wood");
+    hidden.forEach((o) => { o.visible = false; });
+    this.scene.background = new THREE.Color(background);
+    this.dimMat.color.set(ink);
+    this._animateDoors(true);  // a still never catches doors mid-swing
+
+    const cam = this.camera.clone();
+    cam.aspect = width / height;
+    // Tight fit from the user's current angle: every vertex and label in front of the camera, then zoom and
+    // shift the lens so the projected drawing fills the frame and sits in its middle.
+    this.root.updateMatrixWorld(true);
+    const points = [];
+    this.root.traverse((o) => {
+      if (o.isCSS2DObject) points.push(o.getWorldPosition(new THREE.Vector3()));
+      const pos = o.geometry?.attributes?.position;
+      if (!pos || o.material === this.hitMat) return;
+      for (let i = 0; i < pos.count; i++) points.push(new THREE.Vector3().fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld));
+    });
+    const center = new THREE.Box3().setFromPoints(points).getCenter(new THREE.Vector3());
+    const dir = this.camera.position.clone().sub(this.controls.target).normalize();
+    const ty = Math.tan(THREE.MathUtils.degToRad(cam.fov) / 2), tx = ty * cam.aspect;
+    cam.position.copy(center).addScaledVector(dir, 1);
+    cam.lookAt(center);
+    cam.updateMatrixWorld();
+    const right = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 0), up = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 1);
+    const dist = Math.max(...points.map((p) => {
+      const rel = p.clone().sub(center);
+      return rel.dot(dir) + Math.max(Math.abs(rel.dot(right)) / tx, Math.abs(rel.dot(up)) / ty);
+    }));
+    cam.position.copy(center).addScaledVector(dir, dist);
+    cam.updateMatrixWorld();
+    cam.updateProjectionMatrix();
+    const ndc = new THREE.Box3().setFromPoints(points.map((p) => p.clone().project(cam)));
+    const half = ndc.getSize(new THREE.Vector3()).multiplyScalar(0.5), mid = ndc.getCenter(new THREE.Vector3());
+    cam.zoom = Math.min(0.9 / half.x, 0.86 / half.y);  // margins leave room for the label pills
+    cam.updateProjectionMatrix();
+    cam.projectionMatrix.elements[8] += mid.x * cam.zoom;
+    cam.projectionMatrix.elements[9] += mid.y * cam.zoom;
+    cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
+
+    const out = document.createElement("canvas");
+    out.width = width;
+    out.height = height;
+    try {
+      r.setPixelRatio(1);
+      r.setSize(width, height, false);
+      r.render(this.scene, cam);
+      out.getContext("2d").drawImage(r.domElement, 0, 0);  // same task as render: no preserveDrawingBuffer needed
+    } finally {
+      r.setPixelRatio(prevRatio);
+      r.setSize(prevSize.x, prevSize.y, false);
+      hidden.forEach((o, i) => { o.visible = prevVisible[i]; });
+      this.dimMat.color.setHex(prevDim);
+      this.mode = prevMode;
+      this._applyMode();  // restores the stage background and grid
+    }
+    this._drawLabels(out.getContext("2d"), cam, width, height, { background, ink });
+    return out;
+  }
+
+  _drawLabels(g, cam, width, height, { background, ink }) {
+    const s = Math.max(1, width / 800), v = new THREE.Vector3();
+    g.font = `600 ${Math.round(14 * s)}px Heebo, sans-serif`;
+    g.direction = "rtl";
+    g.textAlign = "center";
+    g.textBaseline = "middle";
+    this.root.traverse((o) => {
+      if (!o.isCSS2DObject) return;
+      o.getWorldPosition(v).project(cam);
+      if (v.z > 1) return;
+      const x = ((v.x + 1) / 2) * width, y = ((1 - v.y) / 2) * height, text = o.element.textContent;
+      const w = g.measureText(text).width + 14 * s, h = 22 * s;
+      g.fillStyle = background;
+      g.beginPath();
+      g.roundRect(x - w / 2, y - h / 2, w, h, h / 2);
+      g.fill();
+      g.fillStyle = ink;
+      g.fillText(text, x, y + s);
+    });
+  }
+
   // ---------- building ----------
 
   _box(w, h, d, material, x, y, z, parent, solid = true) {
