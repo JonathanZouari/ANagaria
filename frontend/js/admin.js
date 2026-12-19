@@ -1,5 +1,6 @@
 // Carpenter / admin: order inbox and professional review, customers, catalog, materials, price list, dimension limits.
 import { api, auth } from "./api.js";
+import { orderColumns, orderDate } from "./order-board.mjs";
 import { setupNesting } from "./nesting.js";
 import { authModal, elevationSVG, esc, footer, header, LABELS, materialNames, money, priceLines, specRows, specTable, toast } from "./ui.js";
 
@@ -18,16 +19,40 @@ function tabs() {
 // ---------- orders ----------
 
 async function orders() {
-  const status = params.get("status") || "";
-  const list = await api(`/admin/orders${status ? `?status=${encodeURIComponent(status)}` : ""}`);
-  const filter = [["", "הכול"], ...Object.entries(LABELS.status)].map(([k, l]) =>
-    `<a class="chip soft" style="display:inline-flex;align-items:center;text-decoration:none" href="admin.html?tab=orders&status=${k}" aria-pressed="${k === status}">${l}</a>`).join("");
-  view.innerHTML = `<div class="chips" style="margin-bottom:16px">${filter}</div>${list.length ? `<table class="spec">
-    <tr><th>הזמנה</th><th>לקוח</th><th>מצב</th><th>סכום</th><th>תאריך</th></tr>
-    ${list.map((o) => `<tr><td><a href="admin.html?order=${o.id}">הזמנה ${o.id}</a></td><td>${esc(o.customer?.name)}</td>
-      <td><span class="badge ${o.status === "SUBMITTED" ? "on" : ""}">${LABELS.status[o.status] || esc(o.status)}</span></td>
-      <td class="price">${money(o.current.quote?.total, o.current.quote?.currency)}</td><td>${new Date(o.created_at).toLocaleDateString("he-IL")}</td></tr>`).join("")}</table>`
-    : `<p class="muted">אין הזמנות.</p>`}`;
+  const list = await api("/admin/orders");
+  const from = params.get("from") || "", to = params.get("to") || "";
+  view.innerHTML = `<h2>לוח הזמנות</h2>
+    <form class="board-filter" id="board-filter">
+      <label>מתאריך <input type="date" name="from" value="${esc(from)}"></label>
+      <label>עד תאריך <input type="date" name="to" value="${esc(to)}"></label>
+      <button class="btn primary">סינון</button><button class="btn" type="button" data-reset>ניקוי</button>
+    </form><p class="small" data-board-summary role="status"></p><div class="order-board"></div>`;
+  const form = view.querySelector("#board-filter"), board = view.querySelector(".order-board");
+  function render() {
+    const start = form.elements.from.value, end = form.elements.to.value;
+    form.elements.to.setCustomValidity(start && end && start > end ? "תאריך הסיום קודם לתאריך ההתחלה" : "");
+    if (!form.reportValidity()) return;
+    const columns = orderColumns(list, start, end);
+    const count = columns.reduce((n, c) => n + c.items.length, 0);
+    view.querySelector("[data-board-summary]").textContent = `סה״כ ${count} הזמנות`;
+    board.innerHTML = columns.map(({ status, items }) => `<section class="board-column">
+      <h3>${esc(LABELS.status[status] || status)} <span class="board-count">${items.length}</span></h3>
+      ${items.length ? items.map(o => `<article class="board-card">
+        <a href="admin.html?order=${encodeURIComponent(o.id)}">הזמנה ${esc(o.id)}</a>
+        <p>${esc(o.customer?.name || "לקוח")}</p>
+        <p class="price">${money(o.current.quote?.total, o.current.quote?.currency)}</p>
+        <p class="small">${orderDate(o.created_at)?.toLocaleDateString("he-IL") || "—"}</p>
+      </article>`).join("") : '<p class="muted">אין הזמנות</p>'}</section>`).join("");
+    const url = new URL(location.href);
+    for (const [key, value] of [["from", start], ["to", end]]) {
+      if (value) url.searchParams.set(key, value); else url.searchParams.delete(key);
+    }
+    history.replaceState(null, "", url);
+  }
+  form.onsubmit = e => { e.preventDefault(); render(); };
+  form.oninput = () => form.elements.to.setCustomValidity("");
+  view.querySelector("[data-reset]").onclick = () => { form.reset(); form.elements.from.value = ""; form.elements.to.value = ""; render(); };
+  render();
 }
 
 const CUT_PARTS = { side: "דפנות", top_bottom: "גג ותחתית", back: "גב",
