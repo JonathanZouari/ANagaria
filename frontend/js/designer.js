@@ -6,6 +6,7 @@ import { renderPrice, renderStep, STEPS } from "./panel.js";
 import { authModal, esc, LOGO, modal, money, elevationSVG, specRows, toast } from "./ui.js";
 import { Viewer } from "./viewer3d.js";
 import { startRoomPlacement } from "./room-placement.js";
+import { announce, keepFocus } from "./a11y.js";
 import { cellWidth, hasRail } from "./geometry.js";
 
 const params = new URLSearchParams(location.search);
@@ -168,8 +169,23 @@ function suggestions() {
   return [...new Set(list)].slice(0, 3);
 }
 
+let spokenTotal, shownStep;
+
 function render() {
   if (!S.view) return;
+  const stepChanged = shownStep !== undefined && shownStep !== S.step;
+  shownStep = S.step;
+  keepFocus(document.body, draw);
+  const heading = $("#panel h1");
+  if (stepChanged && heading) { heading.tabIndex = -1; heading.focus(); }
+  const { quote, data } = S.view;
+  const total = quote.available ? money(quote.total, quote.currency) : he("a11y_no_price");
+  if (spokenTotal !== undefined && spokenTotal !== total) announce(`${he("a11y_price_updated")}${total}`);
+  spokenTotal = total;
+  viewer.describe(specRows(data, S.materials).map(([k, v]) => `${k}: ${v}`).join(". "));
+}
+
+function draw() {
   const { view, step } = S;
   const locked = view.locked && !orderMode;
   $("#logo").innerHTML = LOGO;
