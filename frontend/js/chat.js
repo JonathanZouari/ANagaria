@@ -30,6 +30,7 @@ export function createChat(root, hooks) {
       <div class="msgs" aria-live="polite">${history.map((m) => `<div class="msg ${m.who}">${esc(m.text)}</div>`).join("")}
         ${busy ? `<div class="msg noa muted">נועה חושבת…</div>` : ""}</div>
       <div class="suggest"></div>
+      <button class="chip compare-trigger" type="button" data-compare ${busy ? "disabled" : ""}>השוואת דלתות</button>
       ${listening ? `<div class="listening" role="status"><i></i><i></i><i></i> מקשיבה… לחצו שוב לסיום</div>` : ""}
       <form class="composer"><label class="sr-only" for="chat-in">הודעה לנועה</label>
         <input id="chat-in" autocomplete="off" placeholder="כתבו לנועה…" maxlength="2000" ${busy ? "disabled" : ""}>
@@ -39,6 +40,7 @@ export function createChat(root, hooks) {
     msgs.scrollTop = msgs.scrollHeight;
     root.querySelector("[data-collapse]").onclick = () => { collapsed = true; stopVoice(); render(); };
     root.querySelector("[data-mic]").onclick = () => (listening ? stopVoice() : startVoice());
+    root.querySelector("[data-compare]").onclick = () => hooks.previewDoors();
     renderSuggest();
     root.querySelector("form").onsubmit = (e) => {
       e.preventDefault();
@@ -68,6 +70,7 @@ export function createChat(root, hooks) {
       conversationId = res.conversation_id;
       history.push({ who: "noa", text: res.reply });
       hooks.onConfig(res.config);
+      if (res.comparison) await hooks.onComparison(res.comparison);
       if (spokenTurn) speak(res.reply);
     } catch (err) {
       history.push({ who: "err", text: err.message || "נועה לא זמינה כרגע. אפשר להמשיך לעצב ידנית." });
