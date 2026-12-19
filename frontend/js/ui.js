@@ -1,5 +1,6 @@
 // Shared UI: escaping, formatting, header/footer, modal, auth modal, front-elevation drawing and spec rows.
 import { api, auth } from "./api.js";
+import { announce, mountA11y } from "./a11y.js";
 
 export const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 // Keeps "W × H × D" in reading order inside RTL text.
@@ -22,13 +23,33 @@ export const LOGO = `<svg width="28" height="28" viewBox="0 0 28 28" fill="none"
   <rect x="4" y="3" width="20" height="22" rx="1.5"/><line x1="14" y1="3" x2="14" y2="25"/>
   <line x1="11" y1="12" x2="11" y2="16" stroke="var(--oak)"/><line x1="17" y1="12" x2="17" y2="16" stroke="var(--oak)"/></svg>`;
 
-export function toast(message, ms = 3500) {
+export function toast(message, ms = 10000) {
+  document.querySelector(".toast")?.remove();
   const el = document.createElement("div");
   el.className = "toast";
-  el.setAttribute("role", "status");
-  el.textContent = message;
+  const text = document.createElement("span");
+  text.textContent = message;
+  const close = document.createElement("button");
+  close.type = "button";
+  close.textContent = "×";
+  close.setAttribute("aria-label", "סגירת ההודעה");
+  close.onclick = () => el.remove();
+  el.append(text, close);
+  // The message stays while the pointer or the keyboard is on it.
+  let timer;
+  const stop = () => clearTimeout(timer);
+  const start = () => {
+    stop();
+    // Checked after the pointer or focus has finished moving.
+    timer = setTimeout(() => { if (!el.matches(":hover, :focus-within")) el.remove(); }, ms);
+  };
+  el.addEventListener("mouseenter", stop);
+  el.addEventListener("mouseleave", start);
+  el.addEventListener("focusin", stop);
+  el.addEventListener("focusout", start);
   document.body.append(el);
-  setTimeout(() => el.remove(), ms);
+  announce(message);
+  start();
 }
 
 export function header(active) {
@@ -46,12 +67,13 @@ export function header(active) {
   el.querySelector("[data-logout]")?.addEventListener("click", () => { auth.clear(); location.reload(); });
   el.querySelector("[data-login]")?.addEventListener("click", async () => { if (await authModal("login")) location.reload(); });
   document.body.prepend(el);
+  mountA11y();
 }
 
 export function footer() {
   const el = document.createElement("footer");
   el.className = "site-foot";
-  el.innerHTML = `<div class="wrap">הנגריה · [שם העסק, טלפון וכתובת ייקבעו בהמשך] · המחירים באתר לדוגמה בלבד</div>`;
+  el.innerHTML = `<div class="wrap">הנגריה · [שם העסק, טלפון וכתובת ייקבעו בהמשך] · המחירים באתר לדוגמה בלבד<br><a href="accessibility.html">הצהרת נגישות</a> · <a href="sitemap.html">מפת האתר</a></div>`;
   document.body.append(el);
 }
 
@@ -62,10 +84,18 @@ export function modal(html, build) {
     back.className = "modal-back";
     back.innerHTML = `<div class="modal" role="dialog" aria-modal="true">${html}</div>`;
     const opener = document.activeElement;
-    const close = (value) => { back.remove(); opener?.focus?.(); resolve(value); };
+    // Everything behind the dialog leaves the tab order and the accessibility tree.
+    const behind = [...document.body.children].filter((node) => !node.inert && node.id !== "a11y-live");
+    const close = (value) => { back.remove(); behind.forEach((node) => { node.inert = false; }); opener?.focus?.(); resolve(value); };
     back.addEventListener("click", (e) => { if (e.target === back) close(null); });
     back.addEventListener("keydown", (e) => { if (e.key === "Escape") close(null); });
     document.body.append(back);
+    behind.forEach((node) => { node.inert = true; });
+    const heading = back.querySelector("h2");
+    if (heading) {
+      heading.id ||= "modal-title";
+      back.querySelector(".modal").setAttribute("aria-labelledby", heading.id);
+    }
     build?.(back.querySelector(".modal"), close);
     back.querySelector("input, textarea, button")?.focus();
   });

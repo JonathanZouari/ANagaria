@@ -13,6 +13,8 @@
                    "three/addons/": "./vendor/three/examples/jsm/" } }
   </script>
   <script src="js/env.js"></script>
+  <link rel="stylesheet" href="css/a11y.css">
+  <script type="module" src="js/a11y.js"></script>
 </head>
 <body class="designer">
   <header class="d-head">
@@ -26,7 +28,7 @@
     <section class="panel" id="designer-panel" aria-label="שליטה">
       <div class="mobile-sheet-head"><strong>הגדרות הארון</strong><button type="button" class="btn" id="mobile-panel-close">סגירה</button></div>
       <div class="panel-body" id="panel"><p class="muted">טוען…</p></div>
-      <div class="panel-foot" id="price" aria-live="polite"></div>
+      <div class="panel-foot" id="price"></div>
     </section>
     <section class="stage" aria-label="תצוגת תלת-ממד">
       <div class="tools">
@@ -69,7 +71,7 @@
         <button class="btn sm" type="button" id="share-image">שמירת תמונה</button>
       </details>
       <div class="issues" id="issues" role="alert"></div>
-      <p class="hint">גררו לסיבוב · גלגלת לזום · לחצו על תא לעריכה · התצוגה להמחשה בלבד, לא שרטוט ייצור</p>
+      <p class="hint">גררו או חצים לסיבוב · גלגלת או ‎+/−‎ לזום · לחצו על תא לעריכה · התצוגה להמחשה בלבד, לא שרטוט ייצור</p>
     </section>
     <aside class="chat" id="chat" aria-label="נועה, העוזרת הדיגיטלית"></aside>
   </main>

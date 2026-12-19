@@ -66,8 +66,17 @@ export class Viewer {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-    this.renderer.domElement.setAttribute("aria-hidden", "true");
-    container.append(this.renderer.domElement);
+    const canvas3d = this.renderer.domElement;
+    canvas3d.tabIndex = 0;
+    canvas3d.setAttribute("role", "application");
+    canvas3d.setAttribute("aria-label", "תצוגת תלת-ממד של הארון. חצים לסיבוב, פלוס ומינוס לזום.");
+    container.append(canvas3d);
+    this.description = document.createElement("p");
+    this.description.id = "viewer-description";
+    this.description.className = "sr-only";
+    container.append(this.description);
+    canvas3d.setAttribute("aria-describedby", this.description.id);
+    canvas3d.addEventListener("keydown", (event) => this._onKey(event));
     this.labels = new CSS2DRenderer();
     Object.assign(this.labels.domElement.style, { position: "absolute", inset: "0", zIndex: "1", pointerEvents: "none" });
     container.append(this.labels.domElement);
@@ -781,6 +790,29 @@ export class Viewer {
   }
 
   // ---------- interaction / loop ----------
+
+  describe(text) {
+    this.description.textContent = text;
+  }
+
+  // Keyboard equivalent of dragging and scrolling.
+  _onKey(event) {
+    // Browser zoom and history shortcuts stay with the browser.
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    const turn = { ArrowLeft: [-0.15, 0], ArrowRight: [0.15, 0], ArrowUp: [0, -0.1], ArrowDown: [0, 0.1] }[event.key];
+    const zoom = { "+": 0.9, "=": 0.9, "-": 1.1 }[event.key];
+    if (!turn && !zoom) return;
+    event.preventDefault();
+    this.finishAssembly();
+    const offset = this.camera.position.clone().sub(this.controls.target);
+    const view = new THREE.Spherical().setFromVector3(offset);
+    if (turn) {
+      view.theta += turn[0];
+      view.phi = Math.max(0.1, Math.min(this.controls.maxPolarAngle, view.phi + turn[1]));
+    } else view.radius = Math.max(0.5, Math.min(30, view.radius * zoom));
+    this.camera.position.copy(this.controls.target).add(offset.setFromSpherical(view));
+    this.controls.update();
+  }
 
   _bindPointer() {
     const el = this.renderer.domElement, ray = new THREE.Raycaster(), v = new THREE.Vector2();
