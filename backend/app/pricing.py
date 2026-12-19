@@ -18,6 +18,11 @@ def comparable(cfg: dict) -> dict:
     return {k: v for k, v in cfg.items() if k != "model_id"}
 
 
+def front_area_mm2(cfg: Config) -> int:
+    """The existing body pricing basis is the sum of wall front areas."""
+    return sum(w.width for w in cfg.walls) * cfg.height
+
+
 def calculate(cfg: Config, p: dict, c: dict, fixed: tuple[str, int] | None = None) -> dict:
     """fixed = (model title, price) when the configuration is an unmodified catalog model."""
     base = {"currency": p.get("currency"), "example": bool(p.get("example")),
@@ -40,7 +45,7 @@ def calculate(cfg: Config, p: dict, c: dict, fixed: tuple[str, int] | None = Non
         return Decimal(str(node))
 
     lines = []
-    area = Decimal(sum(w.width for w in cfg.walls) * cfg.height) / Decimal(1_000_000)
+    area = Decimal(front_area_mm2(cfg)) / Decimal(1_000_000)
     rate, pct = rule("body_per_m2"), rule("material_pct", cfg.material)
     if rate is not None and pct is not None:
         lines.append({"key": "body", "label": f"גוף הארון ({LABELS.get(cfg.material, cfg.material)})",

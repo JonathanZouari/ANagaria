@@ -1,5 +1,7 @@
 // Carpenter / admin: order inbox and professional review, customers, catalog, materials, price list, dimension limits.
 import { api, auth } from "./api.js";
+import { orderColumns, orderDate } from "./order-board.mjs";
+import { setupNesting } from "./nesting.js";
 import { authModal, elevationSVG, esc, footer, header, LABELS, materialNames, money, priceLines, specRows, specTable, toast } from "./ui.js";
 
 header("admin");
@@ -17,16 +19,72 @@ function tabs() {
 // ---------- orders ----------
 
 async function orders() {
-  const status = params.get("status") || "";
-  const list = await api(`/admin/orders${status ? `?status=${encodeURIComponent(status)}` : ""}`);
-  const filter = [["", "הכול"], ...Object.entries(LABELS.status)].map(([k, l]) =>
-    `<a class="chip soft" style="display:inline-flex;align-items:center;text-decoration:none" href="admin.html?tab=orders&status=${k}" aria-pressed="${k === status}">${l}</a>`).join("");
-  view.innerHTML = `<div class="chips" style="margin-bottom:16px">${filter}</div>${list.length ? `<table class="spec">
-    <tr><th>הזמנה</th><th>לקוח</th><th>מצב</th><th>סכום</th><th>תאריך</th></tr>
-    ${list.map((o) => `<tr><td><a href="admin.html?order=${o.id}">הזמנה ${o.id}</a></td><td>${esc(o.customer?.name)}</td>
-      <td><span class="badge ${o.status === "SUBMITTED" ? "on" : ""}">${LABELS.status[o.status] || esc(o.status)}</span></td>
-      <td class="price">${money(o.current.quote?.total, o.current.quote?.currency)}</td><td>${new Date(o.created_at).toLocaleDateString("he-IL")}</td></tr>`).join("")}</table>`
-    : `<p class="muted">אין הזמנות.</p>`}`;
+  const list = await api("/admin/orders");
+  const from = params.get("from") || "", to = params.get("to") || "";
+  view.innerHTML = `<h2>לוח הזמנות</h2>
+    <form class="board-filter" id="board-filter">
+      <label>מתאריך <input type="date" name="from" value="${esc(from)}"></label>
+      <label>עד תאריך <input type="date" name="to" value="${esc(to)}"></label>
+      <button class="btn primary">סינון</button><button class="btn" type="button" data-reset>ניקוי</button>
+    </form><p class="small" data-board-summary role="status"></p><div class="order-board"></div>`;
+  const form = view.querySelector("#board-filter"), board = view.querySelector(".order-board");
+  function render() {
+    const start = form.elements.from.value, end = form.elements.to.value;
+    form.elements.to.setCustomValidity(start && end && start > end ? "תאריך הסיום קודם לתאריך ההתחלה" : "");
+    if (!form.reportValidity()) return;
+    const columns = orderColumns(list, start, end);
+    const count = columns.reduce((n, c) => n + c.items.length, 0);
+    view.querySelector("[data-board-summary]").textContent = `סה״כ ${count} הזמנות`;
+    board.innerHTML = columns.map(({ status, items }) => `<section class="board-column">
+      <h3>${esc(LABELS.status[status] || status)} <span class="board-count">${items.length}</span></h3>
+      ${items.length ? items.map(o => `<article class="board-card">
+        <a href="admin.html?order=${encodeURIComponent(o.id)}">הזמנה ${esc(o.id)}</a>
+        <p>${esc(o.customer?.name || "לקוח")}</p>
+        <p class="price">${money(o.current.quote?.total, o.current.quote?.currency)}</p>
+        <p class="small">${orderDate(o.created_at)?.toLocaleDateString("he-IL") || "—"}</p>
+      </article>`).join("") : '<p class="muted">אין הזמנות</p>'}</section>`).join("");
+    const url = new URL(location.href);
+    for (const [key, value] of [["from", start], ["to", end]]) {
+      if (value) url.searchParams.set(key, value); else url.searchParams.delete(key);
+    }
+    history.replaceState(null, "", url);
+  }
+  form.onsubmit = e => { e.preventDefault(); render(); };
+  form.oninput = () => form.elements.to.setCustomValidity("");
+  view.querySelector("[data-reset]").onclick = () => { form.reset(); form.elements.from.value = ""; form.elements.to.value = ""; render(); };
+  render();
+}
+
+const CUT_PARTS = { side: "דפנות", top_bottom: "גג ותחתית", back: "גב",
+  partition: "מחיצות", shelf: "מדפים", drawer_front: "חזיתות מגירות", door: "דלתות", mirror_door: "דלת עם מראה · לוח בסיס" };
+const squareMetres = mm2 => (mm2 / 1_000_000).toFixed(3);
+
+async function showCutList(orderId, container) {
+  container.innerHTML = "<p>טוען רשימת חיתוך…</p>";
+  try {
+    const list = await api(`/admin/orders/${orderId}/cut-list`);
+    container.innerHTML = `<section class="card cut-list" id="cut-list-print">
+      <h2>רשימת חיתוך · הזמנה ${list.order_id} · גרסה ${list.version}</h2>
+      <p>מידות במ״מ. עובי גוף ${list.panel_mm} מ״מ. כל שורה מציינת לוחות זהים.</p>
+      <div class="cut-table-wrap"><table class="spec"><thead><tr><th>חלק</th><th>אורך</th><th>רוחב</th><th>עובי</th><th>כמות</th><th>חומר</th><th>שטח מ״ר</th></tr></thead>
+      <tbody>${list.rows.map(r => `<tr><td>${esc(CUT_PARTS[r.part] || r.part)}</td><td>${r.length_mm}</td>
+        <td>${r.width_mm}</td><td>${r.thickness_mm}</td><td>${r.quantity}</td>
+        <td>${esc(r.material === "backing" ? "חומר גב לבחירה" : names[r.material] || r.material)}</td>
+        <td>${squareMetres(r.area_mm2)}</td></tr>`).join("")}</tbody></table></div>
+      <p><strong>שטח לוחות כולל ${squareMetres(list.total_area_mm2)} מ״ר</strong></p>
+      <p>${list.pricing_mode === "fixed" ? "ההצעה במחיר קבוע לדגם. שטח חזית להשוואה" : "שטח חזית המשמש לתמחור הגוף"} ${squareMetres(list.pricing_front_area_mm2)} מ״ר</p>
+      <p class="cut-warning">${list.areas_match ? "השטחים תואמים." :
+        `פער בין שטח הלוחות לשטח החזית ${squareMetres(list.difference_mm2)} מ״ר. התמחור הקיים משתמש בחזית.`}</p>
+      <p class="small">טיוטה לבדיקת נגר. מבוססת על כללי מידות גרסה ${list.constraints_version} הנוכחית. יש לאמת חיבורים, קנטים, גב, מרווחי דלתות ותיבות מגירה לפני חיתוך.</p>
+      <button class="btn primary" type="button" data-print-cut>הדפסה / שמירה ל־PDF</button></section>`;
+    setupNesting(container, orderId, names, CUT_PARTS);
+    container.querySelector("[data-print-cut]").onclick = () => {
+      document.body.classList.add("printing-cut-list");
+      try { window.print(); } finally { document.body.classList.remove("printing-cut-list"); }
+    };
+  } catch (err) {
+    container.innerHTML = `<p class="alert" role="alert">${esc(err.message)}</p>`;
+  }
 }
 
 async function orderDetail(id) {
@@ -52,7 +110,9 @@ async function orderDetail(id) {
         <div class="thumb">${elevationSVG(o.current.data, { width: 340 })}</div>${specTable(specRows(o.current.data, names))}</div>
       <div class="card" style="flex:1;min-width:280px"><h3>הצעת מחיר</h3>${priceLines(o.current.quote)}
         ${o.payment ? `<p class="small" style="margin-top:10px">תשלום: ${esc(o.payment.status)} · ${money(o.payment.amount, o.payment.currency)} · גרסה ${o.payment.version}</p>` : ""}</div>
-    </div>${actions}`;
+    </div>${actions}
+    ${["PAYMENT_PENDING", "PAID"].includes(o.status) ? `<div style="margin-top:16px"><button class="btn" type="button" data-cut-list>הצגת רשימת חיתוך</button><div id="cut-list-result"></div></div>` : ""}`;
+  view.querySelector("[data-cut-list]")?.addEventListener("click", () => showCutList(o.id, view.querySelector("#cut-list-result")));
   view.querySelector("[data-approve]")?.addEventListener("click", async (e) => {
     e.target.disabled = true;
     try {
