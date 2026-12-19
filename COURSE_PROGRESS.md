@@ -38,3 +38,15 @@ lighting, door comparison and catalog comparison were checked in Chrome.
 Task 12 was checked at 375px in Chrome. Physical iPhone AR and live AI credentials still require separate verification.
 
 Task 13 reports the difference between physical panel area and the existing front-area pricing basis. Pricing remains unchanged pending a business decision. Cut lists require carpenter review.
+
+## Tasks 14–18
+
+- Task 14: https://github.com/JonathanZouari/ANagaria/pull/29
+- Task 15: order board with status counts and inclusive local-date filtering.
+- Tasks 16–18 are submitted together as course infrastructure.
+  Alembic manages schema versions, Playwright exercises the order journey in CI,
+  and frontend Hebrew strings live in `frontend/js/strings.he.js`.
+
+The cumulative infrastructure branch includes tasks 1–15. Existing production
+databases must be backed up and explicitly adopted before the first migration.
+See the migration instructions in README.md.

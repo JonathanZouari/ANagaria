@@ -1,12 +1,13 @@
+import { he } from "./strings.he.js";
 // Compare the values supplied by the catalog API without changing any model.
 export function comparisonRows(models) {
   const rows = [
-    ["width", "רוחב הקירות", m => m.template.walls.map(w => w.width)],
-    ["height", "גובה", m => m.template.height],
-    ["depth", "עומק", m => m.template.depth],
-    ["material", "חומר", m => m.template.material],
-    ["doors", "דלתות", m => m.template.doors],
-    ["price", "מחיר", m => m.price.available ? [m.price.total, m.price.currency] : null],
+    ["width", he("comparison_width"), m => m.template.walls.map(w => w.width)],
+    ["height", he("comparison_height"), m => m.template.height],
+    ["depth", he("comparison_depth"), m => m.template.depth],
+    ["material", he("comparison_material"), m => m.template.material],
+    ["doors", he("comparison_doors"), m => m.template.doors],
+    ["price", he("comparison_price"), m => m.price.available ? [m.price.total, m.price.currency] : null],
   ];
   return rows.map(([key, label, read]) => {
     const values = models.map(read);

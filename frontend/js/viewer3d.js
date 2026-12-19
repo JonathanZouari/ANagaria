@@ -1,3 +1,4 @@
+import { he } from "./strings.he.js";
 // Interactive 3D wardrobe (D06/FR-06). Geometry is rebuilt from the configuration state only.
 // Visualization, not a manufacturing drawing.
 import * as THREE from "three";
@@ -325,7 +326,7 @@ export class Viewer {
     ctx.fillRect(240, 1750, 3360, 3);
     ctx.font = "700 76px Heebo, Arial, sans-serif";
     ctx.fillStyle = "#fff4d8";
-    ctx.fillText("הנגריה · עיצוב הארון שלי", 3580, 1860);
+    ctx.fillText((he("viewer3d_js_0381")), 3580, 1860);
     ctx.font = "500 52px Heebo, Arial, sans-serif";
     ctx.fillStyle = "#e4e5e9";
     ctx.fillText(dimensions, 3580, 1960);
@@ -333,7 +334,7 @@ export class Viewer {
     if (example) {
       ctx.textAlign = "left";
       ctx.font = "400 38px Heebo, Arial, sans-serif";
-      ctx.fillText("מחירים לדוגמה", 250, 2050);
+      ctx.fillText((he("panel_js_0336")), 250, 2050);
     }
     return new Promise((resolve, reject) => canvas.toBlob(
       (blob) => blob ? resolve(blob) : reject(new Error("Image encoding failed")), "image/png"
@@ -739,14 +740,14 @@ export class Viewer {
   _dims(data) {
     const W = M(data.walls[0].width), H = M(data.height), D = M(data.depth), V = THREE.Vector3;
     this._line(new V(0, H + 0.08, D), new V(W, H + 0.08, D));
-    this._label(`${data.walls[0].width / 10} ס״מ`, new V(W / 2, H + 0.13, D));
+    this._label(`${data.walls[0].width / 10} ${he("designer_js_0256")}`, new V(W / 2, H + 0.13, D));
     this._line(new V(W + 0.08, 0, D), new V(W + 0.08, H, D));
-    this._label(`${data.height / 10} ס״מ`, new V(W + 0.12, H / 2, D));
+    this._label(`${data.height / 10} ${he("designer_js_0256")}`, new V(W + 0.12, H / 2, D));
     this._line(new V(-0.06, 0.01, 0), new V(-0.06, 0.01, D));
-    this._label(`עומק ${data.depth / 10}`, new V(-0.1, 0.05, D / 2));
+    this._label(`${he("designer_js_0255")}${data.depth / 10}`, new V(-0.1, 0.05, D / 2));
     data.walls.slice(1).forEach((w, i) => {
       const x = i === 0 ? D + 0.05 : W - D - 0.05;
-      this._label(`קיר ${i + 2}: ${w.width / 10} ס״מ`, new V(x, H + 0.13, D + M(w.width) / 2));
+      this._label(`${he("designer_js_0240")}${i + 2}: ${w.width / 10} ${he("designer_js_0256")}`, new V(x, H + 0.13, D + M(w.width) / 2));
     });
   }
 

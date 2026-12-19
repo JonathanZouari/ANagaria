@@ -1,3 +1,4 @@
+import { he } from "./strings.he.js";
 // Designer controller. One configuration state (the server's latest view) drives panel, price, 3D and Noa (FR-09).
 import { api, auth, guest } from "./api.js";
 import { createChat } from "./chat.js?wall-photo=2";
@@ -61,7 +62,7 @@ async function start() {
       set({ selected: cell, step: 2, visited: new Set([...S.visited, 2]) });
       document.dispatchEvent(new Event("designer-cell-selected"));
     },
-    onSampleSelect: () => { $("#sample-status").textContent = "הבגד נבחר. גררו לצדדים על המוט."; }
+    onSampleSelect: () => { $("#sample-status").textContent = (he("designer_js_0182")); }
   });
   viewer.setMaterials(options.materials);
   S = { ...S, options, view, visited, materials: Object.fromEntries(options.materials.map((m) => [m.code, m.name])) };
@@ -71,8 +72,8 @@ async function start() {
     applyPhoto: async ({ width_cm, height_cm, depth_cm, material }) => {
       const updated = await change("set_dimensions", { width: Math.round(width_cm * 10), height: Math.round(height_cm * 10),
         depth: Math.round(depth_cm * 10), wall: 0 });
-      if (!updated) throw new Error("עדכון המידות נכשל.");
-      if (material && !(await change("set_appearance", { material }))) throw new Error("המידות עודכנו אך עדכון החומר נכשל.");
+      if (!updated) throw new Error((he("designer_js_0183")));
+      if (material && !(await change("set_appearance", { material }))) throw new Error((he("designer_js_0184")));
     },
   });
   render();
@@ -83,8 +84,8 @@ async function previewDoors() {
   try {
     const comparison = await api(`/configurations/${S.view.id}/compare`, { method: "POST", configId: S.view.id,
       body: { alternatives: [
-        { label: "דלתות הזזה", op: "set_appearance", args: { doors: "sliding" } },
-        { label: "ללא דלתות", op: "set_appearance", args: { doors: "none" } },
+        { label: (he("designer_js_0185")), op: "set_appearance", args: { doors: "sliding" } },
+        { label: (he("designer_js_0186")), op: "set_appearance", args: { doors: "none" } },
       ] } });
     await showComparison(comparison);
   } catch (err) { toast(err.message); }
@@ -100,14 +101,14 @@ async function showComparison(comparison) {
       ${Array.from({ length: o.data.walls.reduce((n, w) => n + w.cells.length, 0) }, () => "<i></i>").join("")}</div>`;
     return `<article class="compare-card"><h3>${esc(o.label)}</h3>
       <div class="compare-image">${elevationSVG(o.data, { width: 300 })}${panels}</div>
-      <p class="price">${o.quote.available ? esc(money(o.quote.total, o.quote.currency)) : "מחיר לא זמין"}</p>
+      <p class="price">${o.quote.available ? esc(money(o.quote.total, o.quote.currency)) : (he("catalog_js_0154"))}</p>
       <dl>${specRows(o.data, S.materials).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(String(v))}</dd>`).join("")}</dl>
       ${o.issues.length ? `<p class="alert">${esc(o.issues.map(x => x.message).join(" · "))}</p>` : ""}
-      <button class="btn primary" data-choice="${i}" ${o.issues.length ? "disabled" : ""}>בחירת חלופה</button></article>`;
+      <button class="btn primary" data-choice="${i}" ${o.issues.length ? "disabled" : ""}>${he("designer_js_0187")}</button></article>`;
   }).join("");
-  const choice = await modal(`<h2>השוואת עיצובים</h2><p>העיצוב הנוכחי יישאר כפי שהוא עד לבחירה.</p>
-    <p>${priced ? `הפרש מחיר: ${esc(money(diff, a.quote.currency))}` : "לא ניתן לחשב הפרש מחיר כרגע"}</p>
-    <div class="compare-grid">${cards}</div><button class="btn" data-cancel>ביטול</button>`, (el, close) => {
+  const choice = await modal(`<h2>${he("designer_js_0190")}</h2><p>${he("designer_js_0191")}</p>
+    <p>${priced ? `${he("designer_js_0188")}${esc(money(diff, a.quote.currency))}` : (he("designer_js_0189"))}</p>
+    <div class="compare-grid">${cards}</div><button class="btn" data-cancel>${he("designer_js_0192")}</button>`, (el, close) => {
     el.classList.add("compare-modal");
     el.querySelector("[data-cancel]").onclick = () => close(null);
     el.querySelectorAll("[data-choice]").forEach(btn => { btn.onclick = () => close(comparison.options[Number(btn.dataset.choice)]); });
@@ -119,7 +120,7 @@ async function showComparison(comparison) {
       body: { expected_version: comparison.version, expected_pricing_version: choice.quote.pricing_version,
         op: choice.op, args: choice.args } });
     set({ view });
-    toast("החלופה שנבחרה הוחלה על העיצוב");
+    toast((he("designer_js_0193")));
   } catch (err) { toast(err.message); await reload(); }
 }
 
@@ -128,41 +129,41 @@ async function showComparison(comparison) {
 function suggestions() {
   const view = S.view;
   if (!view) return [];
-  if (view.locked && !orderMode) return ["מה כולל העיצוב?", "כמה זה עולה ולמה?"];
+  if (view.locked && !orderMode) return [(he("designer_js_0194")), (he("designer_js_0195"))];
   const list = [];
-  if (view.issues.length) list.push("תתקני את הבעיה");
+  if (view.issues.length) list.push((he("designer_js_0196")));
   const data = view.data;
   if (S.step === 1) {
-    list.push("מה טווח המידות המותר?", "מה ההבדל בין ארון לחדר ארונות?");
+    list.push((he("designer_js_0197")), (he("designer_js_0198")));
   } else if (S.step === 2) {
     const wall = S.selected && data.walls[S.selected.wall];
     const cell = wall?.cells[S.selected.cell];
     const c = S.options?.constraints;
     if (cell && c) {
       const where = data.walls.length > 1
-        ? `בקיר ${S.selected.wall + 1}, תא ${S.selected.cell + 1}`
-        : `בתא ${S.selected.cell + 1}`;
+        ? `${he("designer_js_0199")}${S.selected.wall + 1}, ${he("designer_js_0200")}${S.selected.cell + 1}`
+        : `${he("designer_js_0201")}${S.selected.cell + 1}`;
       const free = data.height - 2 * c.panel - cell.shelves * c.shelf_gap
         - cell.drawers * c.drawer_height - (hasRail(cell) ? c.hang_height : 0);
       if (cellWidth(wall) >= c.drawer_min_cell_width && cell.drawers < c.max_count && free >= c.drawer_height) {
-        list.push(`תוסיפי מגירה אחת ${where}`);
+        list.push(`${he("designer_js_0202")}${where}`);
       }
       if (cell.shelves < c.max_count && free >= c.shelf_gap) {
-        list.push(`תוסיפי מדף אחד ${where}`);
+        list.push(`${he("designer_js_0203")}${where}`);
       }
-      if (cell.drawers > 0) list.push(`תסירי מגירה אחת ${where}`);
-      if (!list.length || (list.length === 1 && view.issues.length)) list.push(`מה יש ${where}?`);
+      if (cell.drawers > 0) list.push(`${he("designer_js_0204")}${where}`);
+      if (!list.length || (list.length === 1 && view.issues.length)) list.push(`${he("designer_js_0205")}${where}?`);
     } else {
-      list.push("תציעי חלוקה פנימית משולבת", "איך בוחרים תא לעריכה?");
+      list.push((he("designer_js_0206")), (he("designer_js_0207")));
     }
   } else if (S.step === 3) {
-    if (data.doors !== "sliding") list.push("תעברי לדלתות הזזה");
-    else list.push("תעברי לדלתות פתיחה");
+    if (data.doors !== "sliding") list.push((he("designer_js_0208")));
+    else list.push((he("designer_js_0209")));
     const material = S.options?.materials.find(m => m.code !== data.material);
-    if (material) list.push(`תחליפי את החומר ל${material.name}`);
-    if (data.doors !== "none") list.push("מה האפשרויות לידיות?");
+    if (material) list.push(`${he("designer_js_0210")}${material.name}`);
+    if (data.doors !== "none") list.push((he("designer_js_0211")));
   } else if (S.step === 4) {
-    list.push("מה כולל העיצוב?", "מה משפיע על המחיר?");
+    list.push((he("designer_js_0194")), (he("designer_js_0212")));
   }
   return [...new Set(list)].slice(0, 3);
 }
@@ -177,23 +178,23 @@ function render() {
     return `<button type="button" data-step="${n}" ${n === step ? 'aria-current="step"' : ""} ${S.visited.has(n) ? "" : "disabled"}>
       <span class="n">${done ? "✓" : n}</span>${name}</button>`;
   }).join("");
-  $("#save-state").textContent = orderMode ? `מצב נגר · הזמנה ${orderMode}` : view.locked ? "נשלח לבדיקה" : view.saved ? "נשמר באזור האישי" : "טיוטה, לא שמורה";
-  $("#head-actions").innerHTML = orderMode ? `<a class="btn sm" href="admin.html?order=${orderMode}">חזרה להזמנה</a>`
-    : view.locked ? `<a class="btn sm" href="account.html">לאזור האישי</a>` : `<button class="btn sm" data-act="save">שמירה</button>`;
-  if (!orderMode) $("#head-actions").insertAdjacentHTML("beforeend", ` <button class="btn sm" data-act="share">שיתוף</button>`);
+  $("#save-state").textContent = orderMode ? `${he("designer_js_0213")}· ${he("account_js_0027")}${orderMode}` : view.locked ? (he("designer_js_0214")) : view.saved ? (he("designer_js_0215")) : (he("designer_js_0216"));
+  $("#head-actions").innerHTML = orderMode ? `<a class="btn sm" href="admin.html?order=${orderMode}">${he("designer_js_0217")}</a>`
+    : view.locked ? `<a class="btn sm" href="account.html">${he("designer_js_0218")}</a>` : `<button class="btn sm" data-act="save">${he("admin_js_0105")}</button>`;
+  if (!orderMode) $("#head-actions").insertAdjacentHTML("beforeend", ` <button class="btn sm" data-act="share">${he("designer_js_0219")}</button>`);
 
   const quote = view.quote;
   $("#panel").innerHTML = renderStep(step, { data: view.data, c: S.options.constraints, options: S.options, selected: S.selected,
     issues: view.issues, quote, materials: S.materials, locked, admin: auth.user?.role === "admin", orderMode, order: S.order });
   $("#price").innerHTML = renderPrice(quote, step);
-  $("#issues").innerHTML = view.issues.map((iss, i) => `<div class="issue-card"><p><strong>לא ניתן לייצר כך:</strong> ${esc(iss.message)}</p>
+  $("#issues").innerHTML = view.issues.map((iss, i) => `<div class="issue-card"><p><strong>${he("designer_js_0220")}</strong> ${esc(iss.message)}</p>
       ${iss.fix && !locked ? `<button class="btn primary sm" data-fix="${i}">${esc(iss.fix.label)}</button>` : ""}</div>`).join("");
   document.querySelectorAll("[data-mode]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.mode === S.mode)));
-  $("#doors-btn").textContent = S.doorsOpen ? "סגירת דלתות" : "פתיחת דלתות";
+  $("#doors-btn").textContent = S.doorsOpen ? (he("designer_js_0221")) : (he("designer_js_0222"));
   $("#lighting-btn").setAttribute("aria-pressed", String(S.lighting));
   $("#lighting-panel").hidden = !S.lighting;
   renderLampTargets(view.data);
-  $("#samples-btn").textContent = S.samples ? "הסתר בגדים לדוגמה" : "הצג בגדים לדוגמה";
+  $("#samples-btn").textContent = S.samples ? (he("designer_js_0223")) : (he("designer_js_0224"));
   $("#samples-btn").setAttribute("aria-pressed", String(S.samples));
   for (const id of ["sample-type", "sample-add", "sample-remove"]) $("#" + id).hidden = !S.samples;
   if (!S.samples) $("#sample-status").textContent = "";
@@ -217,15 +218,15 @@ async function shareDesign() {
     const result = await api(`/configurations/${S.view.id}/share`, { method: "POST", configId: S.view.id });
     const url = new URL("share.html", location.href);
     url.hash = result.token;
-    await modal(`<h2>שיתוף לצפייה בלבד</h2><p>כל מי שיש לו את הקישור יוכל לצפות בגרסה הזו עד ${esc(new Date(result.expires * 1000).toLocaleDateString("he-IL"))}.</p>
-      <label for="share-link">קישור שיתוף</label><input id="share-link" dir="ltr" readonly>
-      <div><button class="btn primary" data-copy>העתקת קישור</button> <button class="btn" data-close>סגירה</button></div>`, (el, close) => {
+    await modal(`<h2>${he("designer_js_0225")}</h2><p>${he("designer_js_0226")}${esc(new Date(result.expires * 1000).toLocaleDateString("he-IL"))}.</p>
+      <label for="share-link">${he("designer_js_0227")}</label><input id="share-link" dir="ltr" readonly>
+      <div><button class="btn primary" data-copy>${he("designer_js_0228")}</button> <button class="btn" data-close>${he("catalog_js_0160")}</button></div>`, (el, close) => {
       const input = el.querySelector("#share-link");
       input.value = url.href;
       el.querySelector("[data-close]").onclick = () => close(null);
       el.querySelector("[data-copy]").onclick = async () => {
-        try { await navigator.clipboard.writeText(input.value); toast("הקישור הועתק"); }
-        catch { input.focus(); input.select(); toast("אפשר להעתיק את הקישור ידנית"); }
+        try { await navigator.clipboard.writeText(input.value); toast((he("designer_js_0229"))); }
+        catch { input.focus(); input.select(); toast((he("designer_js_0230"))); }
       };
     });
   } catch (err) { toast(err.message); }
@@ -237,7 +238,7 @@ async function save() {
   try {
     set({ view: await api(`/configurations/${S.view.id}/save`, { method: "POST", configId: S.view.id }) });
     guest.drop(S.view.id);
-    toast("העיצוב נשמר באזור האישי");
+    toast((he("designer_js_0231")));
   } catch (err) { toast(err.message); }
 }
 
@@ -265,11 +266,11 @@ async function revise() {
 
 async function saveToCatalog() {
   await queue;
-  const result = await modal(`<h2>שמירה כדגם בקטלוג</h2><form>
-      <div class="field"><label for="m-title">שם הדגם</label><input id="m-title" name="title" required minlength="2"></div>
-      <div class="field"><label for="m-desc">תיאור</label><textarea id="m-desc" name="description" rows="2"></textarea></div>
-      <div class="field"><label for="m-price">מחיר קבוע (ריק = מחיר מחושב)</label><input id="m-price" name="price" type="number" min="0" dir="ltr"></div>
-      <div style="display:flex;gap:10px"><button class="btn primary">שמירה</button><button class="btn" type="button" data-cancel>ביטול</button></div></form>`,
+  const result = await modal(`<h2>${he("admin_js_0107")}</h2><form>
+      <div class="field"><label for="m-title">${he("designer_js_0232")}</label><input id="m-title" name="title" required minlength="2"></div>
+      <div class="field"><label for="m-desc">${he("designer_js_0233")}</label><textarea id="m-desc" name="description" rows="2"></textarea></div>
+      <div class="field"><label for="m-price">${he("designer_js_0234")}= ${he("designer_js_0235")}</label><input id="m-price" name="price" type="number" min="0" dir="ltr"></div>
+      <div style="display:flex;gap:10px"><button class="btn primary">${he("admin_js_0105")}</button><button class="btn" type="button" data-cancel>${he("designer_js_0192")}</button></div></form>`,
   (el, close) => {
     el.querySelector("[data-cancel]").onclick = () => close(null);
     el.querySelector("form").onsubmit = (e) => { e.preventDefault(); close(Object.fromEntries(new FormData(e.target))); };
@@ -278,7 +279,7 @@ async function saveToCatalog() {
   try {
     await api("/admin/catalog/models", { method: "POST", body: { config_id: S.view.id, title: result.title,
       description: result.description, fixed_price: result.price === "" ? null : Number(result.price) } });
-    toast("הדגם נוסף לקטלוג");
+    toast((he("designer_js_0236")));
   } catch (err) { toast(err.message); }
 }
 
@@ -337,7 +338,7 @@ function updateLampStyle() {
   const position = Number($("#light-position").value), shadow = Number($("#light-shadow").value);
   $("#light-size-value").textContent = `${size}%`;
   $("#light-intensity-value").textContent = `${intensity}%`;
-  $("#light-position-value").textContent = position === 0 ? "מרכז" : `${Math.abs(position)}% ${position < 0 ? "שמאלה" : "ימינה"}`;
+  $("#light-position-value").textContent = position === 0 ? (he("designer_js_0237")) : `${Math.abs(position)}% ${position < 0 ? (he("designer_js_0238")) : (he("designer_js_0239"))}`;
   $("#light-shadow-value").textContent = `${shadow}%`;
   viewer.setLampStyle({ color: $("#light-color").value, shape: $("#light-shape").value, size, intensity, shadow });
   viewer.setLampPosition($("#light-target").value, position);
@@ -346,7 +347,7 @@ function renderLampTargets(data) {
   const select = $("#light-target"), previous = select.value;
   const options = [];
   data.walls.forEach((wall, wi) => wall.cells.forEach((cell, ci) => {
-    for (let s = 1; s <= cell.shelves; s++) options.push({ id: `${wi}:${ci}:${s}`, name: `קיר ${wi + 1} · תא ${ci + 1} · מדף ${s} מלמטה` });
+    for (let s = 1; s <= cell.shelves; s++) options.push({ id: `${wi}:${ci}:${s}`, name: `${he("designer_js_0240")}${wi + 1} · ${he("designer_js_0200")}${ci + 1} · ${he("designer_js_0241")}${s} ${he("designer_js_0242")}` });
   }));
   select.replaceChildren(...options.map(({ id, name }) => new Option(name, id)));
   if (options.some(({ id }) => id === previous)) select.value = previous;
@@ -358,7 +359,7 @@ function syncLampPosition() {
   viewer.setSelectedLamp($("#light-target").value);
   const position = viewer.lampPositions.get($("#light-target").value) || 0;
   $("#light-position").value = position;
-  $("#light-position-value").textContent = position === 0 ? "מרכז" : `${Math.abs(position)}% ${position < 0 ? "שמאלה" : "ימינה"}`;
+  $("#light-position-value").textContent = position === 0 ? (he("designer_js_0237")) : `${Math.abs(position)}% ${position < 0 ? (he("designer_js_0238")) : (he("designer_js_0239"))}`;
 }
 $("#light-target").addEventListener("change", syncLampPosition);
 for (const id of ["light-color", "light-shape", "light-size", "light-intensity", "light-position", "light-shadow"]) {
@@ -367,11 +368,11 @@ for (const id of ["light-color", "light-shape", "light-size", "light-intensity",
 $("#fit-btn").addEventListener("click", () => viewer.fit());
 $("#samples-btn").addEventListener("click", () => set({ samples: !S.samples }));
 $("#sample-add").addEventListener("click", () => {
-  $("#sample-status").textContent = viewer.addSample($("#sample-type").value) ? "הבגד נוסף. גררו אותו על המוט." : "אין מקום נוסף במוט שנבחר.";
+  $("#sample-status").textContent = viewer.addSample($("#sample-type").value) ? (he("designer_js_0243")) : (he("designer_js_0244"));
   render();
 });
 $("#sample-remove").addEventListener("click", () => {
-  $("#sample-status").textContent = viewer.removeSample() ? "הבגד הוסר." : "בחרו בגד בתצוגה להסרה.";
+  $("#sample-status").textContent = viewer.removeSample() ? (he("designer_js_0245")) : (he("designer_js_0246"));
   render();
 });
 
@@ -393,7 +394,7 @@ async function exportWardrobe(format, button) {
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 60000);
   } catch (error) {
-    toast("לא ניתן לייצא את הדגם. נסו שוב.");
+    toast((he("designer_js_0247")));
     console.error("Wardrobe export failed", error);
   } finally {
     model?.traverse((part) => { if (part.isMesh) part.material.dispose(); });
@@ -424,15 +425,15 @@ $("#ar-start").addEventListener("click", async () => {
       quickLookUrl = URL.createObjectURL(new Blob([bytes], { type: "model/vnd.usdz+zip" }));
       link.href = `${quickLookUrl}#allowsContentScaling=0`;
       link.hidden = false;
-      status.textContent = "לחצו על הסמל לפתיחת Quick Look.";
+      status.textContent = (he("designer_js_0248"));
     } else if (navigator.xr && await navigator.xr.isSessionSupported("immersive-ar")) {
       // Placement owns the model until the session ends.
       await startRoomPlacement(model, (message) => { status.textContent = message; });
     } else {
-      status.textContent = "הדפדפן אינו תומך בהצבה בחדר. אפשר לסובב את הדגם בתצוגת התלת־ממד או לייצא GLB.";
+      status.textContent = (he("designer_js_0249"));
     }
   } catch (error) {
-    status.textContent = "לא ניתן לפתוח הצבה כרגע. אפשר להמשיך בתצוגת התלת־ממד.";
+    status.textContent = (he("designer_js_0250"));
     console.error("Room placement failed", error);
   } finally {
     model?.traverse((part) => { if (part.isMesh) part.material.dispose(); });
@@ -444,16 +445,16 @@ $("#assembly-start").addEventListener("click", () => {
   const skip = $("#assembly-skip"), status = $("#assembly-status");
   const playing = viewer.playAssembly(() => {
     skip.hidden = true;
-    status.textContent = "ההרכבה הושלמה.";
+    status.textContent = (he("designer_js_0251"));
   });
   if (playing) {
     skip.hidden = false;
-    status.textContent = "ההרכבה בתנועה…";
+    status.textContent = (he("designer_js_0252"));
   }
 });
 $("#assembly-skip").addEventListener("click", () => {
   viewer.finishAssembly();
-  $("#assembly-status").textContent = "ההרכבה הושלמה.";
+  $("#assembly-status").textContent = (he("designer_js_0251"));
   $("#assembly-skip").hidden = true;
 });
 
@@ -466,8 +467,8 @@ $("#share-image").addEventListener("click", async () => {
     await queue;
     const { data, quote } = S.view;
     const widths = data.walls.map((wall) => wall.width / 10).join(" / ");
-    const dimensions = `רוחב ${widths} · גובה ${data.height / 10} · עומק ${data.depth / 10} ס״מ`;
-    const price = quote.available ? `מחיר כולל ${money(quote.total, quote.currency)}` : "מחיר לא זמין";
+    const dimensions = `${he("designer_js_0253")}${widths} · ${he("designer_js_0254")}${data.height / 10} · ${he("designer_js_0255")}${data.depth / 10} ${he("designer_js_0256")}`;
+    const price = quote.available ? `${he("designer_js_0257")}${money(quote.total, quote.currency)}` : (he("catalog_js_0154"));
     const blob = await viewer.shareImage({ dimensions, price, example: quote.available && quote.example });
     if (shareUrl) URL.revokeObjectURL(shareUrl);
     shareUrl = URL.createObjectURL(blob);
@@ -476,7 +477,7 @@ $("#share-image").addEventListener("click", async () => {
     $("#share-preview").showModal();
   } catch (error) {
     console.error("Share image failed", error);
-    toast("לא ניתן ליצור תמונה כרגע. נסו שוב.");
+    toast((he("designer_js_0258")));
   } finally {
     button.disabled = false;
   }
@@ -490,5 +491,5 @@ $("#share-preview").addEventListener("close", () => {
 });
 
 start().catch((err) => {
-  $("#panel").innerHTML = `<div class="alert" role="alert">${esc(err.message)}</div><p><a href="index.html">חזרה לדף הבית</a></p>`;
+  $("#panel").innerHTML = `<div class="alert" role="alert">${esc(err.message)}</div><p><a href="index.html">${he("designer_js_0259")}</a></p>`;
 });

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>עיצוב ארון · הנגריה</title>
+  <title data-i18n="html_0443"></title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;700&display=swap">
   <link rel="stylesheet" href="css/style.css">
@@ -13,76 +13,77 @@
                    "three/addons/": "./vendor/three/examples/jsm/" } }
   </script>
   <script src="js/env.js"></script>
+  <script type="module" src="js/localize.js"></script>
 </head>
 <body class="designer">
   <header class="d-head">
-    <a class="logo" href="index.html" aria-label="דף הבית"><span id="logo"></span><span>הנגריה</span></a>
-    <a class="btn sm" href="catalog.html">קטלוג דגמים</a>
-    <nav class="stepper" aria-label="שלבי העיצוב" id="stepper"></nav>
+    <a class="logo" href="index.html" aria-label="" data-i18n-attrs="aria-label:html_0444"><span id="logo"></span><span><span data-i18n="ui_js_0363"></span></span></a>
+    <a class="btn sm" href="catalog.html"><span data-i18n="html_0445"></span></a>
+    <nav class="stepper" aria-label="" id="stepper" data-i18n-attrs="aria-label:html_0446"></nav>
     <span class="save-state" id="save-state" role="status"></span>
     <span id="head-actions"></span>
   </header>
   <main class="d-main">
-    <section class="panel" id="designer-panel" aria-label="שליטה">
-      <div class="mobile-sheet-head"><strong>הגדרות הארון</strong><button type="button" class="btn" id="mobile-panel-close">סגירה</button></div>
-      <div class="panel-body" id="panel"><p class="muted">טוען…</p></div>
+    <section class="panel" id="designer-panel" aria-label="" data-i18n-attrs="aria-label:html_0447">
+      <div class="mobile-sheet-head"><strong><span data-i18n="html_0448"></span></strong><button type="button" class="btn" id="mobile-panel-close"><span data-i18n="catalog_js_0160"></span></button></div>
+      <div class="panel-body" id="panel"><p class="muted"><span data-i18n="html_0435"></span></p></div>
       <div class="panel-foot" id="price" aria-live="polite"></div>
     </section>
-    <section class="stage" aria-label="תצוגת תלת-ממד">
+    <section class="stage" aria-label="" data-i18n-attrs="aria-label:html_0449">
       <div class="tools">
-        <div class="seg ink" role="group" aria-label="סגנון תצוגה">
-          <button type="button" data-mode="wood" aria-pressed="true">עץ</button>
-          <button type="button" data-mode="lines" aria-pressed="false">קווים ומידות</button>
+        <div class="seg ink" role="group" aria-label="" data-i18n-attrs="aria-label:html_0450">
+          <button type="button" data-mode="wood" aria-pressed="true"><span data-i18n="html_0451"></span></button>
+          <button type="button" data-mode="lines" aria-pressed="false"><span data-i18n="html_0452"></span></button>
         </div>
-        <button class="btn sm" type="button" id="doors-btn" style="background:var(--bg)">סגירת דלתות</button>
-        <button class="btn sm lighting-toggle" type="button" id="lighting-btn" aria-pressed="false">✦ תאורה</button>
-        <button class="btn sm" type="button" id="fit-btn" style="background:var(--bg)">מרכוז</button>
-        <button class="btn sm" type="button" id="export-glb" style="background:var(--bg)">ייצוא GLB</button>
-        <button class="btn sm" type="button" id="export-usdz" style="background:var(--bg)">ייצוא USDZ לאייפון</button>
-        <button class="btn sm" type="button" id="ar-start">הצבה בחדר (AR)</button>
-        <a id="ar-quicklook" rel="ar" hidden><img alt="פתיחה ב־Quick Look" width="48" height="48" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='48'%3E%3Crect width='48' height='48' fill='%23335749'/%3E%3C/svg%3E"></a>
+        <button class="btn sm" type="button" id="doors-btn" style="background:var(--bg)"><span data-i18n="designer_js_0221"></span></button>
+        <button class="btn sm lighting-toggle" type="button" id="lighting-btn" aria-pressed="false"><span data-i18n="html_0453"></span></button>
+        <button class="btn sm" type="button" id="fit-btn" style="background:var(--bg)"><span data-i18n="html_0454"></span></button>
+        <button class="btn sm" type="button" id="export-glb" style="background:var(--bg)"><span data-i18n="html_0455"></span></button>
+        <button class="btn sm" type="button" id="export-usdz" style="background:var(--bg)"><span data-i18n="html_0456"></span></button>
+        <button class="btn sm" type="button" id="ar-start"><span data-i18n="html_0457"></span></button>
+        <a id="ar-quicklook" rel="ar" hidden><img alt="" width="48" height="48" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='48'%3E%3Crect width='48' height='48' fill='%23335749'/%3E%3C/svg%3E" data-i18n-attrs="alt:html_0458"></a>
         <span id="ar-status" role="status" aria-live="polite"></span>
       </div>
       <div class="lighting-panel" id="lighting-panel" hidden>
-        <strong>✦ אווירת תאורה</strong>
-        <label>גוון <select id="light-color"><option value="amber">זהב נרות · ברירת מחדל</option><option value="gryffindor">גריפינדור · אדום</option><option value="slytherin">סלית'רין · ירוק</option><option value="ravenclaw">רייבנקלו · כחול</option><option value="hufflepuff">הפלפאף · צהוב</option></select></label>
-        <label>צורה <select id="light-shape"><option value="strip">פס אור</option><option value="spots">שלישיית זרקורים</option><option value="disc">מנורה עגולה</option><option value="diamond">מנורת יהלום</option><option value="square">מנורה מרובעת</option><option value="orb">כדור אור</option><option value="pyramid">פירמידה</option><option value="hexagon">פנס משושה</option><option value="capsule">פס קצר מעוגל</option></select></label>
-        <label class="light-range">גודל <input id="light-size" type="range" min="50" max="150" value="100" step="10"><output id="light-size-value">100%</output></label>
-        <label class="light-range">עוצמה <input id="light-intensity" type="range" min="10" max="100" value="80" step="10"><output id="light-intensity-value">80%</output></label>
-        <label>מנורה להזזה <select id="light-target" aria-label="מנורה להזזה"></select></label>
-        <label class="light-range">מיקום אופקי <input id="light-position" type="range" min="-100" max="100" value="0" step="10"><output id="light-position-value">מרכז</output></label>
-        <label class="light-range">עומק צל מדומה <input id="light-shadow" type="range" min="0" max="100" value="40" step="10"><output id="light-shadow-value">40%</output></label>
-        <small>העיגול מסמן את המנורה שנבחרה. בחרו מדף והזיזו את המנורה שלו · להמחשה בלבד, לא נשמר בעיצוב</small>
+        <strong><span data-i18n="html_0459"></span></strong>
+        <label><span data-i18n="html_0460"></span> <select id="light-color"><option value="amber" data-i18n="html_0461"></option><option value="gryffindor" data-i18n="html_0462"></option><option value="slytherin" data-i18n="html_0463"></option><option value="ravenclaw" data-i18n="html_0464"></option><option value="hufflepuff" data-i18n="html_0465"></option></select></label>
+        <label><span data-i18n="html_0466"></span> <select id="light-shape"><option value="strip" data-i18n="html_0467"></option><option value="spots" data-i18n="html_0468"></option><option value="disc" data-i18n="html_0469"></option><option value="diamond" data-i18n="html_0470"></option><option value="square" data-i18n="html_0471"></option><option value="orb" data-i18n="html_0472"></option><option value="pyramid" data-i18n="html_0473"></option><option value="hexagon" data-i18n="html_0474"></option><option value="capsule" data-i18n="html_0475"></option></select></label>
+        <label class="light-range"><span data-i18n="html_0476"></span> <input id="light-size" type="range" min="50" max="150" value="100" step="10"><output id="light-size-value">100%</output></label>
+        <label class="light-range"><span data-i18n="html_0477"></span> <input id="light-intensity" type="range" min="10" max="100" value="80" step="10"><output id="light-intensity-value">80%</output></label>
+        <label><span data-i18n="html_0478"></span> <select id="light-target" aria-label="" data-i18n-attrs="aria-label:html_0478"></select></label>
+        <label class="light-range"><span data-i18n="html_0479"></span> <input id="light-position" type="range" min="-100" max="100" value="0" step="10"><output id="light-position-value"><span data-i18n="designer_js_0237"></span></output></label>
+        <label class="light-range"><span data-i18n="html_0480"></span> <input id="light-shadow" type="range" min="0" max="100" value="40" step="10"><output id="light-shadow-value">40%</output></label>
+        <small><span data-i18n="html_0481"></span></small>
       </div>
-      <details class="stage-extras"><summary>כלי תצוגה נוספים</summary>
-        <button class="btn sm" type="button" id="samples-btn" aria-pressed="false">הצג בגדים לדוגמה</button>
-        <select id="sample-type" aria-label="סוג בגד לדוגמה">
-          <option value="shirt">חולצה</option><option value="coat">מעיל</option>
+      <details class="stage-extras"><summary><span data-i18n="html_0482"></span></summary>
+        <button class="btn sm" type="button" id="samples-btn" aria-pressed="false"><span data-i18n="designer_js_0224"></span></button>
+        <select id="sample-type" aria-label="" data-i18n-attrs="aria-label:html_0483">
+          <option value="shirt" data-i18n="html_0484"></option><option value="coat" data-i18n="html_0485"></option>
         </select>
-        <button class="btn sm" type="button" id="sample-add">הוסף בגד למוט</button>
-        <button class="btn sm" type="button" id="sample-remove">הסר בגד נבחר</button>
+        <button class="btn sm" type="button" id="sample-add"><span data-i18n="html_0486"></span></button>
+        <button class="btn sm" type="button" id="sample-remove"><span data-i18n="html_0487"></span></button>
         <span id="sample-status" role="status"></span>
-        <button class="btn sm" type="button" id="assembly-start">איך זה נבנה</button>
-        <button class="btn sm" type="button" id="assembly-skip" hidden>דלג על ההרכבה</button>
+        <button class="btn sm" type="button" id="assembly-start"><span data-i18n="html_0488"></span></button>
+        <button class="btn sm" type="button" id="assembly-skip" hidden><span data-i18n="html_0489"></span></button>
         <span id="assembly-status" role="status"></span>
 
-        <button class="btn sm" type="button" id="share-image">שמירת תמונה</button>
+        <button class="btn sm" type="button" id="share-image"><span data-i18n="html_0490"></span></button>
       </details>
       <div class="issues" id="issues" role="alert"></div>
-      <p class="hint">גררו לסיבוב · גלגלת לזום · לחצו על תא לעריכה · התצוגה להמחשה בלבד, לא שרטוט ייצור</p>
+      <p class="hint"><span data-i18n="html_0491"></span></p>
     </section>
-    <aside class="chat" id="chat" aria-label="נועה, העוזרת הדיגיטלית"></aside>
+    <aside class="chat" id="chat" aria-label="" data-i18n-attrs="aria-label:html_0492"></aside>
   </main>
-  <div class="mobile-actions" aria-label="כלי מעצב בטלפון">
-    <button type="button" class="btn primary" id="mobile-panel-toggle" aria-controls="designer-panel" aria-expanded="false">הגדרות הארון</button>
-    <button type="button" class="btn" id="mobile-chat-toggle" aria-controls="chat" aria-expanded="false">נועה</button>
+  <div class="mobile-actions" aria-label="" data-i18n-attrs="aria-label:html_0493">
+    <button type="button" class="btn primary" id="mobile-panel-toggle" aria-controls="designer-panel" aria-expanded="false"><span data-i18n="html_0448"></span></button>
+    <button type="button" class="btn" id="mobile-chat-toggle" aria-controls="chat" aria-expanded="false"><span data-i18n="chat_js_0170"></span></button>
   </div>
   <dialog id="share-preview" aria-labelledby="share-title">
-    <h2 id="share-title">תצוגה מקדימה לשיתוף</h2>
-    <img id="share-img" alt="תמונת קטלוג של הארון עם מידות ומחיר">
+    <h2 id="share-title"><span data-i18n="html_0494"></span></h2>
+    <img id="share-img" alt="" data-i18n-attrs="alt:html_0495">
     <div class="share-actions">
-      <a class="btn primary" id="share-download" download="wardrobe-catalog.png">הורדת PNG</a>
-      <button class="btn" type="button" id="share-close">סגירה</button>
+      <a class="btn primary" id="share-download" download="wardrobe-catalog.png"><span data-i18n="html_0496"></span></a>
+      <button class="btn" type="button" id="share-close"><span data-i18n="catalog_js_0160"></span></button>
     </div>
   </dialog>
   <script type="module" src="js/designer.js"></script>

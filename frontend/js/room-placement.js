@@ -1,3 +1,4 @@
+import { he } from "./strings.he.js";
 // WebXR coordinates and the designer's geometry both use metres.
 import * as THREE from "three";
 
@@ -40,7 +41,7 @@ export async function startRoomPlacement(model, report) {
     marker.geometry.dispose();
     marker.material.dispose();
     renderer.dispose();
-    report("ההצבה הסתיימה.");
+    report((he("room_placement_js_0339")));
   };
   try {
     session = await navigator.xr.requestSession("immersive-ar", { requiredFeatures: ["hit-test"] });
@@ -55,7 +56,7 @@ export async function startRoomPlacement(model, report) {
     });
     document.body.append(renderer.domElement);
     await renderer.xr.setSession(session);
-    report("כוונו לרצפה ולחצו להצבת הארון. לסיום השתמשו בכפתור היציאה של הדפדפן.");
+    report((he("room_placement_js_0340")));
     renderer.setAnimationLoop((time, frame) => {
       if (frame && source) {
         const hit = frame.getHitTestResults(source)[0];

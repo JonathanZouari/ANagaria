@@ -1,3 +1,4 @@
+import { he } from "./strings.he.js";
 import { elevationSVG, priceLines, specRows, specTable } from "./ui.js";
 
 const status = document.querySelector("#share-status");
@@ -5,21 +6,21 @@ const base = (window.APP_CONFIG && window.APP_CONFIG.apiUrl) || "";
 const token = location.hash.slice(1);
 
 async function load() {
-  if (!token) throw new Error("קישור השיתוף חסר או אינו תקף.");
+  if (!token) throw new Error((he("share_js_0341")));
   // Share credentials never enter a query string or an authorization header.
   const response = await fetch(base + "/api/v1/shared-designs/read", {
     method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ token }), referrerPolicy: "no-referrer",
   });
-  if (!response.ok) throw new Error("קישור השיתוף אינו תקף או שפג תוקפו.");
+  if (!response.ok) throw new Error((he("share_js_0342")));
   const shared = await response.json();
   const stage = document.querySelector("#share-stage");
   stage.innerHTML = elevationSVG(shared.data, { width: 360 });
   document.querySelector("#share-spec").innerHTML = specTable(specRows(shared.data));
   const quote = shared.quote;
   document.querySelector("#share-price").innerHTML = quote.available
-    ? priceLines(quote) : "<p>מחיר לא זמין כרגע.</p>";
-  status.textContent = "גרסה " + shared.version + " · הקישור תקף עד " +
+    ? priceLines(quote) : ("<p>"+he("share_js_0343")+"</p>");
+  status.textContent = (he("account_js_0007")) + shared.version + (he("share_js_0344")) +
     new Date(shared.expires * 1000).toLocaleDateString("he-IL");
   document.querySelector("#share-content").hidden = false;
   // The elevation remains available if WebGL or the 3D module is unavailable.
@@ -41,7 +42,7 @@ async function load() {
       doors.onclick = () => {
         open = !open;
         viewer.setDoors(open);
-        doors.textContent = open ? "סגירת דלתות בתצוגה" : "פתיחת דלתות בתצוגה";
+        doors.textContent = open ? (he("share_js_0345")) : (he("share_js_0346"));
       };
     }
   } catch {
@@ -49,4 +50,4 @@ async function load() {
   }
 }
 
-load().catch(error => { status.textContent = error.message || "לא ניתן לטעון את העיצוב."; });
+load().catch(error => { status.textContent = error.message || (he("share_js_0347")); });

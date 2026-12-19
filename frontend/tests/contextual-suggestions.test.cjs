@@ -28,7 +28,9 @@ function suggest(step, selected = null, overrides = {}) {
     },
     ...overrides,
   };
-  const ctx = vm.createContext({ S: state, orderMode: null });
+  const source = fs.readFileSync(path.join(js, "strings.he.js"), "utf8");
+  const strings = JSON.parse(source.split("export const strings = ")[1].split(";\nexport function")[0]);
+  const ctx = vm.createContext({ S: state, orderMode: null, he: key => strings[key] ?? key });
   vm.runInContext(geometry + "\n" + designer.slice(start, end), ctx);
   return Array.from(vm.runInContext("suggestions()", ctx));
 }
