@@ -5,6 +5,7 @@ import { renderPrice, renderStep, STEPS } from "./panel.js";
 import { authModal, esc, LOGO, modal, money, toast } from "./ui.js";
 import { Viewer } from "./viewer3d.js";
 import { startRoomPlacement } from "./room-placement.js";
+import { cellWidth, hasRail } from "./geometry.js";
 
 const params = new URLSearchParams(location.search);
 const $ = (sel) => document.querySelector(sel);
@@ -77,11 +78,45 @@ async function start() {
 // ---------- rendering ----------
 
 function suggestions() {
+  const view = S.view;
+  if (!view) return [];
+  if (view.locked && !orderMode) return ["מה כולל העיצוב?", "כמה זה עולה ולמה?"];
   const list = [];
-  if (S.view?.issues.length) list.push("תתקני את הבעיה");
-  if (S.selected) list.push("תוסיפי 2 מגירות בתא שנבחר");
-  list.push(S.view?.data.material === "walnut" ? "תחליפי לאלון טבעי" : "תחליפי לעץ אגוז", "כמה זה עולה ולמה?");
-  return list;
+  if (view.issues.length) list.push("תתקני את הבעיה");
+  const data = view.data;
+  if (S.step === 1) {
+    list.push("מה טווח המידות המותר?", "מה ההבדל בין ארון לחדר ארונות?");
+  } else if (S.step === 2) {
+    const wall = S.selected && data.walls[S.selected.wall];
+    const cell = wall?.cells[S.selected.cell];
+    const c = S.options?.constraints;
+    if (cell && c) {
+      const where = data.walls.length > 1
+        ? `בקיר ${S.selected.wall + 1}, תא ${S.selected.cell + 1}`
+        : `בתא ${S.selected.cell + 1}`;
+      const free = data.height - 2 * c.panel - cell.shelves * c.shelf_gap
+        - cell.drawers * c.drawer_height - (hasRail(cell) ? c.hang_height : 0);
+      if (cellWidth(wall) >= c.drawer_min_cell_width && cell.drawers < c.max_count && free >= c.drawer_height) {
+        list.push(`תוסיפי מגירה אחת ${where}`);
+      }
+      if (cell.shelves < c.max_count && free >= c.shelf_gap) {
+        list.push(`תוסיפי מדף אחד ${where}`);
+      }
+      if (cell.drawers > 0) list.push(`תסירי מגירה אחת ${where}`);
+      if (!list.length || (list.length === 1 && view.issues.length)) list.push(`מה יש ${where}?`);
+    } else {
+      list.push("תציעי חלוקה פנימית משולבת", "איך בוחרים תא לעריכה?");
+    }
+  } else if (S.step === 3) {
+    if (data.doors !== "sliding") list.push("תעברי לדלתות הזזה");
+    else list.push("תעברי לדלתות פתיחה");
+    const material = S.options?.materials.find(m => m.code !== data.material);
+    if (material) list.push(`תחליפי את החומר ל${material.name}`);
+    if (data.doors !== "none") list.push("מה האפשרויות לידיות?");
+  } else if (S.step === 4) {
+    list.push("מה כולל העיצוב?", "מה משפיע על המחיר?");
+  }
+  return [...new Set(list)].slice(0, 3);
 }
 
 function render() {
