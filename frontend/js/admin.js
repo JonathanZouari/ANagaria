@@ -1,5 +1,6 @@
 // Carpenter / admin: order inbox and professional review, customers, catalog, materials, price list, dimension limits.
 import { api, auth } from "./api.js";
+import { setupNesting } from "./nesting.js";
 import { authModal, elevationSVG, esc, footer, header, LABELS, materialNames, money, priceLines, specRows, specTable, toast } from "./ui.js";
 
 header("admin");
@@ -51,6 +52,7 @@ async function showCutList(orderId, container) {
         `פער בין שטח הלוחות לשטח החזית ${squareMetres(list.difference_mm2)} מ״ר. התמחור הקיים משתמש בחזית.`}</p>
       <p class="small">טיוטה לבדיקת נגר. מבוססת על כללי מידות גרסה ${list.constraints_version} הנוכחית. יש לאמת חיבורים, קנטים, גב, מרווחי דלתות ותיבות מגירה לפני חיתוך.</p>
       <button class="btn primary" type="button" data-print-cut>הדפסה / שמירה ל־PDF</button></section>`;
+    setupNesting(container, orderId, names, CUT_PARTS);
     container.querySelector("[data-print-cut]").onclick = () => {
       document.body.classList.add("printing-cut-list");
       try { window.print(); } finally { document.body.classList.remove("printing-cut-list"); }

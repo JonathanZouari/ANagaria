@@ -1,12 +1,12 @@
 """Business administration (D14): orders/review, customers, catalog, materials, price lists, dimension limits."""
 from typing import Literal
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from .. import cutlist, domain, workflow
+from .. import cutlist, domain, nesting, workflow
 from ..db import CatalogModel, Configuration, Material, Order, ProfessionalReview, Quote, RuleSet, User, audit, get_db
 from ..rules import active_rules
 from ..services import version_data
@@ -38,8 +38,7 @@ def order(order_id: int, admin: User = Depends(require_admin), db: Session = Dep
     return workflow.order_view(db, _order(db, order_id), admin=True)
 
 
-@router.get("/orders/{order_id}/cut-list")
-def order_cut_list(order_id: int, admin: User = Depends(require_admin), db: Session = Depends(get_db)):
+def _approved_cut_list(order_id: int, db: Session):
     order = _order(db, order_id)
     approval = db.scalars(select(ProfessionalReview).where(
         ProfessionalReview.order_id == order.id,
@@ -60,6 +59,24 @@ def order_cut_list(order_id: int, admin: User = Depends(require_admin), db: Sess
     return {**result, "order_id": order.id, "version": order.current_version,
             "constraints_version": constraints.version, "pricing_mode": "fixed" if fixed else "custom",
             "pricing_version": quote.pricing_version if quote else None}
+
+
+@router.get("/orders/{order_id}/cut-list")
+def order_cut_list(order_id: int, admin: User = Depends(require_admin), db: Session = Depends(get_db)):
+    return _approved_cut_list(order_id, db)
+
+
+@router.get("/orders/{order_id}/nesting")
+def order_nesting(order_id: int, length: int = Query(2440, ge=100, le=10000),
+                  width: int = Query(1220, ge=100, le=10000), kerf: int = Query(3, ge=0, le=20),
+                  allow_rotation: bool = False, admin: User = Depends(require_admin), db: Session = Depends(get_db)):
+    listing = _approved_cut_list(order_id, db)
+    try:
+        result = nesting.optimize(listing["rows"], length, width, kerf, allow_rotation)
+    except ValueError as exc:
+        raise error(422, "invalid_nesting", str(exc)) from exc
+    return {**result, "order_id": order_id, "version": listing["version"],
+            "constraints_version": listing["constraints_version"]}
 
 
 class ReviewIn(BaseModel):
