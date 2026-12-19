@@ -1,9 +1,11 @@
 // Backend client: bearer token for registered users, per-design guest token for guests.
+import { T } from "./strings.he.js";
+
 const BASE = `${(window.APP_CONFIG && window.APP_CONFIG.apiUrl) || ""}/api/v1`;
 
 export class ApiError extends Error {
   constructor(status, body) {
-    super(body.message || "שגיאה בתקשורת עם השרת");
+    super(body.message || T.api.generic);
     this.status = status;
     this.body = body;
   }
@@ -31,7 +33,7 @@ export async function api(path, { method = "GET", body, configId } = {}) {
   try {
     res = await fetch(BASE + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
   } catch {
-    throw new ApiError(0, { code: "network", message: "אין חיבור לשרת. בדקו את החיבור ונסו שוב." });
+    throw new ApiError(0, { code: "network", message: T.api.network });
   }
   const data = await res.json().catch(() => ({}));
   if (res.status === 401 && auth.token) auth.clear();

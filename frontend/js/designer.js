@@ -4,6 +4,7 @@ import { createChat } from "./chat.js";
 import { renderPrice, renderStep, STEPS } from "./panel.js";
 import { authModal, esc, LOGO, modal, toast } from "./ui.js";
 import { Viewer } from "./viewer3d.js";
+import { T } from "./strings.he.js";
 
 const params = new URLSearchParams(location.search);
 const $ = (sel) => document.querySelector(sel);
@@ -13,6 +14,7 @@ let S = { view: null, options: null, step: Number(params.get("step")) || 1, visi
           mode: "wood", doorsOpen: true, order: null, materials: {} };
 const set = (patch) => { S = { ...S, ...patch }; render(); };
 
+const t = T.designer;
 let viewer, chat, queue = Promise.resolve();
 
 // ---------- server state ----------
@@ -66,9 +68,10 @@ async function start() {
 
 function suggestions() {
   const list = [];
-  if (S.view?.issues.length) list.push("תתקני את הבעיה");
-  if (S.selected) list.push("תוסיפי 2 מגירות בתא שנבחר");
-  list.push(S.view?.data.material === "walnut" ? "תחליפי לאלון טבעי" : "תחליפי לעץ אגוז", "כמה זה עולה ולמה?");
+  const s = t.suggest;
+  if (S.view?.issues.length) list.push(s.fix);
+  if (S.selected) list.push(s.drawers);
+  list.push(S.view?.data.material === "walnut" ? s.toOak : s.toWalnut, s.price);
   return list;
 }
 
@@ -82,18 +85,18 @@ function render() {
     return `<button type="button" data-step="${n}" ${n === step ? 'aria-current="step"' : ""} ${S.visited.has(n) ? "" : "disabled"}>
       <span class="n">${done ? "✓" : n}</span>${name}</button>`;
   }).join("");
-  $("#save-state").textContent = orderMode ? `מצב נגר · הזמנה ${orderMode}` : view.locked ? "נשלח לבדיקה" : view.saved ? "נשמר באזור האישי" : "טיוטה, לא שמורה";
-  $("#head-actions").innerHTML = orderMode ? `<a class="btn sm" href="admin.html?order=${orderMode}">חזרה להזמנה</a>`
-    : view.locked ? `<a class="btn sm" href="account.html">לאזור האישי</a>` : `<button class="btn sm" data-act="save">שמירה</button>`;
+  $("#save-state").textContent = orderMode ? t.carpenterMode(orderMode) : view.locked ? t.sentForReview : view.saved ? t.savedToAccount : t.draft;
+  $("#head-actions").innerHTML = orderMode ? `<a class="btn sm" href="admin.html?order=${orderMode}">${t.backToOrder}</a>`
+    : view.locked ? `<a class="btn sm" href="account.html">${T.common.toAccount}</a>` : `<button class="btn sm" data-act="save">${T.common.save}</button>`;
 
   const quote = view.quote;
   $("#panel").innerHTML = renderStep(step, { data: view.data, c: S.options.constraints, options: S.options, selected: S.selected,
     issues: view.issues, quote, materials: S.materials, locked, admin: auth.user?.role === "admin", orderMode, order: S.order });
   $("#price").innerHTML = renderPrice(quote, step);
-  $("#issues").innerHTML = view.issues.map((iss, i) => `<div class="issue-card"><p><strong>לא ניתן לייצר כך:</strong> ${esc(iss.message)}</p>
+  $("#issues").innerHTML = view.issues.map((iss, i) => `<div class="issue-card"><p><strong>${t.cantMake}</strong> ${esc(iss.message)}</p>
       ${iss.fix && !locked ? `<button class="btn primary sm" data-fix="${i}">${esc(iss.fix.label)}</button>` : ""}</div>`).join("");
   document.querySelectorAll("[data-mode]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.mode === S.mode)));
-  $("#doors-btn").textContent = S.doorsOpen ? "סגירת דלתות" : "פתיחת דלתות";
+  $("#doors-btn").textContent = S.doorsOpen ? t.closeDoors : t.openDoors;
   viewer.update(view.data, S.options.constraints, { selected: S.selected, mode: S.mode, doorsOpen: S.doorsOpen,
     badCells: view.issues.filter((i) => i.cell != null).map((i) => [i.wall, i.cell]) });
   chat.refresh();
@@ -114,7 +117,7 @@ async function save() {
   try {
     set({ view: await api(`/configurations/${S.view.id}/save`, { method: "POST", configId: S.view.id }) });
     guest.drop(S.view.id);
-    toast("העיצוב נשמר באזור האישי");
+    toast(t.designSaved);
   } catch (err) { toast(err.message); }
 }
 
@@ -142,11 +145,12 @@ async function revise() {
 
 async function saveToCatalog() {
   await queue;
-  const result = await modal(`<h2>שמירה כדגם בקטלוג</h2><form>
-      <div class="field"><label for="m-title">שם הדגם</label><input id="m-title" name="title" required minlength="2"></div>
-      <div class="field"><label for="m-desc">תיאור</label><textarea id="m-desc" name="description" rows="2"></textarea></div>
-      <div class="field"><label for="m-price">מחיר קבוע (ריק = מחיר מחושב)</label><input id="m-price" name="price" type="number" min="0" dir="ltr"></div>
-      <div style="display:flex;gap:10px"><button class="btn primary">שמירה</button><button class="btn" type="button" data-cancel>ביטול</button></div></form>`,
+  const m = t.catalogModal;
+  const result = await modal(`<h2>${m.title}</h2><form>
+      <div class="field"><label for="m-title">${m.name}</label><input id="m-title" name="title" required minlength="2"></div>
+      <div class="field"><label for="m-desc">${m.description}</label><textarea id="m-desc" name="description" rows="2"></textarea></div>
+      <div class="field"><label for="m-price">${m.fixedPrice}</label><input id="m-price" name="price" type="number" min="0" dir="ltr"></div>
+      <div style="display:flex;gap:10px"><button class="btn primary">${T.common.save}</button><button class="btn" type="button" data-cancel>${T.common.cancel}</button></div></form>`,
   (el, close) => {
     el.querySelector("[data-cancel]").onclick = () => close(null);
     el.querySelector("form").onsubmit = (e) => { e.preventDefault(); close(Object.fromEntries(new FormData(e.target))); };
@@ -155,7 +159,7 @@ async function saveToCatalog() {
   try {
     await api("/admin/catalog/models", { method: "POST", body: { config_id: S.view.id, title: result.title,
       description: result.description, fixed_price: result.price === "" ? null : Number(result.price) } });
-    toast("הדגם נוסף לקטלוג");
+    toast(m.added);
   } catch (err) { toast(err.message); }
 }
 
@@ -205,5 +209,5 @@ $("#doors-btn").addEventListener("click", () => { S = { ...S, doorsOpen: !S.door
 $("#fit-btn").addEventListener("click", () => viewer.fit());
 
 start().catch((err) => {
-  $("#panel").innerHTML = `<div class="alert" role="alert">${esc(err.message)}</div><p><a href="index.html">חזרה לדף הבית</a></p>`;
+  $("#panel").innerHTML = `<div class="alert" role="alert">${esc(err.message)}</div><p><a href="index.html">${t.backHome}</a></p>`;
 });

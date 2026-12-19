@@ -1,22 +1,14 @@
 // Shared UI: escaping, formatting, header/footer, modal, auth modal, front-elevation drawing and spec rows.
 import { api, auth } from "./api.js";
+import { LOCALE, T } from "./strings.he.js";
 
 export const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 // Keeps "W × H × D" in reading order inside RTL text.
 export const ltr = (text) => `\u2066${text}\u2069`;
 export const cm = (mm) => `${+(mm / 10).toFixed(1)}`;
-export const money = (n, cur = "ILS") => (n == null ? "—" : `${cur === "ILS" ? "₪" : cur + " "}${Number(n).toLocaleString("he-IL")}`);
+export const money = (n, cur = "ILS") => (n == null ? "—" : `${cur === "ILS" ? "₪" : cur + " "}${Number(n).toLocaleString(LOCALE)}`);
 
-export const LABELS = {
-  category: { wardrobe: "ארון", walkin: "חדר ארונות" },
-  doors: { hinged: "דלתות ציר", sliding: "דלתות הזזה", none: "בלי דלתות" },
-  handle: { bar: "מוט שחור", knob: "כפתור פליז", push: "לחיצה" },
-  kind: { hang: "תלייה", shelves: "מדפים", drawers: "מגירות", combo: "תלייה + מגירות" },
-  template: { mixed: "משולב", hang: "בעיקר תלייה", shelves: "מדפים", drawers: "מגירות" },
-  status: {
-    SUBMITTED: "בבדיקת הנגר", REVISION_PENDING_CUSTOMER: "ממתין לאישורכם", PAYMENT_PENDING: "ממתין לתשלום", PAID: "שולם · בייצור",
-  },
-};
+export const LABELS = T.labels;
 
 export const LOGO = `<svg width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
   <rect x="4" y="3" width="20" height="22" rx="1.5"/><line x1="14" y1="3" x2="14" y2="25"/>
@@ -33,16 +25,17 @@ export function toast(message, ms = 3500) {
 
 export function header(active) {
   const user = auth.user;
+  const t = T.ui.nav;
   const link = (href, key, text) => `<a href="${href}" ${active === key ? 'aria-current="page"' : ""}>${text}</a>`;
   const el = document.createElement("header");
   el.className = "site-head";
   el.innerHTML = `<div class="wrap">
-    <a class="logo" href="index.html">${LOGO}<span>הנגריה</span></a>
-    <nav aria-label="ראשי">${link("catalog.html", "catalog", "קטלוג")}${link("designer.html?category=wardrobe", "design", "עיצוב ארון")}
-      ${link("index.html#how", "how", "איך זה עובד")}${link("account.html", "account", "האזור האישי")}
-      ${user?.role === "admin" ? link("admin.html", "admin", "ניהול") : ""}</nav>
-    ${user ? `<span class="small">${esc(user.name)}</span><button class="btn sm" data-logout>יציאה</button>`
-           : `<button class="btn sm" data-login>כניסה</button>`}</div>`;
+    <a class="logo" href="index.html">${LOGO}<span>${T.ui.brand}</span></a>
+    <nav aria-label="${t.label}">${link("catalog.html", "catalog", t.catalog)}${link("designer.html?category=wardrobe", "design", t.design)}
+      ${link("index.html#how", "how", t.how)}${link("account.html", "account", t.account)}
+      ${user?.role === "admin" ? link("admin.html", "admin", t.admin) : ""}</nav>
+    ${user ? `<span class="small">${esc(user.name)}</span><button class="btn sm" data-logout>${T.common.logout}</button>`
+           : `<button class="btn sm" data-login>${T.common.login}</button>`}</div>`;
   el.querySelector("[data-logout]")?.addEventListener("click", () => { auth.clear(); location.reload(); });
   el.querySelector("[data-login]")?.addEventListener("click", async () => { if (await authModal("login")) location.reload(); });
   document.body.prepend(el);
@@ -51,7 +44,7 @@ export function header(active) {
 export function footer() {
   const el = document.createElement("footer");
   el.className = "site-foot";
-  el.innerHTML = `<div class="wrap">הנגריה · [שם העסק, טלפון וכתובת ייקבעו בהמשך] · המחירים באתר לדוגמה בלבד</div>`;
+  el.innerHTML = `<div class="wrap">${T.ui.footer}</div>`;
   document.body.append(el);
 }
 
@@ -73,19 +66,19 @@ export function modal(html, build) {
 
 /** Registration or login. reason: "save" | "submit" | "login". Resolves with the user or null. */
 export function authModal(reason) {
-  const title = { save: "הרשמה ושמירה", submit: "הרשמה ושליחה", login: "כניסה" }[reason];
+  const t = T.ui.auth, title = t.title[reason];
   return modal(`<h2 id="auth-title">${title}</h2>
-    <p class="small">${reason === "login" ? "התחברו כדי לראות עיצובים והזמנות." : "כדי לשמור או לשלוח צריך חשבון. העיצוב שלכם נשמר."}</p>
-    <div class="seg" style="margin-bottom:16px"><button type="button" data-mode="register" aria-pressed="${reason !== "login"}">הרשמה</button>
-      <button type="button" data-mode="login" aria-pressed="${reason === "login"}">יש לי חשבון</button></div>
+    <p class="small">${reason === "login" ? t.introLogin : t.introSave}</p>
+    <div class="seg" style="margin-bottom:16px"><button type="button" data-mode="register" aria-pressed="${reason !== "login"}">${t.register}</button>
+      <button type="button" data-mode="login" aria-pressed="${reason === "login"}">${t.haveAccount}</button></div>
     <form novalidate>
-      <div class="field" data-reg><label for="a-name">שם</label><input id="a-name" name="name" autocomplete="name" required minlength="2"></div>
-      <div class="field"><label for="a-email">אימייל</label><input id="a-email" name="email" type="email" dir="ltr" autocomplete="email" required></div>
-      <div class="field" data-reg><label for="a-phone">טלפון</label><input id="a-phone" name="phone" type="tel" dir="ltr" autocomplete="tel" required></div>
-      <div class="field"><label for="a-pass">סיסמה</label><input id="a-pass" name="password" type="password" dir="ltr" autocomplete="current-password" required minlength="8">
-        <span class="help" data-reg>לפחות 8 תווים</span></div>
+      <div class="field" data-reg><label for="a-name">${t.name}</label><input id="a-name" name="name" autocomplete="name" required minlength="2"></div>
+      <div class="field"><label for="a-email">${t.email}</label><input id="a-email" name="email" type="email" dir="ltr" autocomplete="email" required></div>
+      <div class="field" data-reg><label for="a-phone">${t.phone}</label><input id="a-phone" name="phone" type="tel" dir="ltr" autocomplete="tel" required></div>
+      <div class="field"><label for="a-pass">${t.password}</label><input id="a-pass" name="password" type="password" dir="ltr" autocomplete="current-password" required minlength="8">
+        <span class="help" data-reg>${t.passwordHelp}</span></div>
       <p class="alert" role="alert" hidden></p>
-      <div style="display:flex;gap:10px"><button class="btn primary" type="submit">${title}</button><button class="btn" type="button" data-cancel>ביטול</button></div>
+      <div style="display:flex;gap:10px"><button class="btn primary" type="submit">${title}</button><button class="btn" type="button" data-cancel>${T.common.cancel}</button></div>
     </form>`, (el, close) => {
     let mode = reason === "login" ? "login" : "register";
     const sync = () => {
@@ -105,7 +98,7 @@ export function authModal(reason) {
         close(res.user);
       } catch (err) {
         errBox.hidden = false;
-        errBox.textContent = err.body?.fields?.length ? "בדקו את השדות: שם, אימייל תקין, טלפון וסיסמה של 8 תווים לפחות." : err.message;
+        errBox.textContent = err.body?.fields?.length ? t.fieldsError : err.message;
       }
     });
     sync();
@@ -137,27 +130,28 @@ export function elevationSVG(data, { width = 260, mark = [] } = {}) {
         const sy = top + ((y - top) * s) / (c.shelves + 1);
         body += `<line x1="${cx}" y1="${sy}" x2="${cx + cw}" y2="${sy}" stroke="var(--ink)" stroke-width="12"/>`;
       }
-      if (changed) body += `<text x="${cx + cw / 2}" y="${H / 2}" font-size="120" text-anchor="middle" fill="var(--grt)">שונה</text>`;
+      if (changed) body += `<text x="${cx + cw / 2}" y="${H / 2}" font-size="120" text-anchor="middle" fill="var(--grt)">${T.ui.changed}</text>`;
     });
     x += w.width + gap;
   });
   const vb = `${-pad} ${-pad} ${total + 2 * pad} ${H + 2 * pad}`;
-  const label = `${LABELS.category[data.category]} ${data.walls.map((w) => cm(w.width)).join("+")}×${cm(H)} ס״מ`;
+  const label = T.ui.elevationLabel(LABELS.category[data.category], data.walls.map((w) => cm(w.width)).join("+"), cm(H));
   return `<svg viewBox="${vb}" width="${width}" role="img" aria-label="${esc(label)}">${body}</svg>`;
 }
 
 /** Specification rows [label, value] for tables and diffs. materials: code → name. */
 export function specRows(data, materials = {}) {
+  const t = T.ui.spec;
   const rows = [
-    ["סוג", LABELS.category[data.category]],
-    ["מידות (רוחב × גובה × עומק)", `${ltr(`${data.walls.map((w) => cm(w.width)).join(" + ")} × ${cm(data.height)} × ${cm(data.depth)}`)} ס״מ`],
-    ["חומר", materials[data.material] || data.material],
-    ["דלתות", LABELS.doors[data.doors] + (data.mirror && data.doors !== "none" ? " + דלת מראה" : "")],
+    [t.type, LABELS.category[data.category]],
+    [t.size, T.common.cmText(ltr(`${data.walls.map((w) => cm(w.width)).join(" + ")} × ${cm(data.height)} × ${cm(data.depth)}`))],
+    [t.material, materials[data.material] || data.material],
+    [t.doors, LABELS.doors[data.doors] + (data.mirror && data.doors !== "none" ? t.mirror : "")],
   ];
-  if (data.doors !== "none") rows.push(["ידיות", LABELS.handle[data.handle]]);
+  if (data.doors !== "none") rows.push([t.handles, LABELS.handle[data.handle]]);
   data.walls.forEach((w, wi) => w.cells.forEach((c, ci) => {
-    const where = data.walls.length > 1 ? `קיר ${wi + 1}, תא ${ci + 1}` : `תא ${ci + 1}`;
-    rows.push([where, `${LABELS.kind[c.kind]} · ${c.shelves} מדפים · ${c.drawers} מגירות`]);
+    const where = data.walls.length > 1 ? T.common.wallCell(wi + 1, ci + 1) : T.common.cell(ci + 1);
+    rows.push([where, t.cell(LABELS.kind[c.kind], c.shelves, c.drawers)]);
   }));
   return rows;
 }
@@ -169,7 +163,7 @@ export function specTable(rows, changed = new Set()) {
 export function priceLines(quote) {
   if (!quote) return "";
   return `<table class="spec">${quote.lines.map((l) => `<tr><th scope="row">${esc(l.label)}</th><td class="price">${money(l.amount, quote.currency)}</td></tr>`).join("")}
-    <tr><th scope="row">סה״כ</th><td class="price"><strong>${money(quote.total, quote.currency)}</strong></td></tr></table>`;
+    <tr><th scope="row">${T.common.total}</th><td class="price"><strong>${money(quote.total, quote.currency)}</strong></td></tr></table>`;
 }
 
 export async function materialNames() {
