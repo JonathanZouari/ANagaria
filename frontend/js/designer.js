@@ -3,7 +3,7 @@ import { api, auth, guest } from "./api.js";
 import { createChat } from "./chat.js";
 import { renderPrice, renderStep, STEPS } from "./panel.js";
 import { authModal, esc, LOGO, modal, toast } from "./ui.js";
-import { Viewer } from "./viewer3d.js";
+import { Viewer } from "./viewer3d.js?assembly=3";
 
 const params = new URLSearchParams(location.search);
 const $ = (sel) => document.querySelector(sel);
@@ -203,6 +203,22 @@ document.addEventListener("change", (e) => {
 
 $("#doors-btn").addEventListener("click", () => { S = { ...S, doorsOpen: !S.doorsOpen }; viewer.setDoors(S.doorsOpen); render(); });
 $("#fit-btn").addEventListener("click", () => viewer.fit());
+$("#assembly-start").addEventListener("click", () => {
+  const skip = $("#assembly-skip"), status = $("#assembly-status");
+  const playing = viewer.playAssembly(() => {
+    skip.hidden = true;
+    status.textContent = "ההרכבה הושלמה.";
+  });
+  if (playing) {
+    skip.hidden = false;
+    status.textContent = "ההרכבה בתנועה…";
+  }
+});
+$("#assembly-skip").addEventListener("click", () => {
+  viewer.finishAssembly();
+  $("#assembly-status").textContent = "ההרכבה הושלמה.";
+  $("#assembly-skip").hidden = true;
+});
 
 start().catch((err) => {
   $("#panel").innerHTML = `<div class="alert" role="alert">${esc(err.message)}</div><p><a href="index.html">חזרה לדף הבית</a></p>`;
