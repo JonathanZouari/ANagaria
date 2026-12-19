@@ -6,9 +6,10 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from .. import workflow
-from ..db import CatalogModel, Configuration, Material, Order, RuleSet, User, audit, get_db
+from .. import cutlist, domain, workflow
+from ..db import CatalogModel, Configuration, Material, Order, ProfessionalReview, Quote, RuleSet, User, audit, get_db
 from ..rules import active_rules
+from ..services import version_data
 from ..security import error, require_admin
 from .public import model_view, user_view
 
@@ -35,6 +36,30 @@ def orders(status: str | None = None, admin: User = Depends(require_admin), db: 
 @router.get("/orders/{order_id}")
 def order(order_id: int, admin: User = Depends(require_admin), db: Session = Depends(get_db)):
     return workflow.order_view(db, _order(db, order_id), admin=True)
+
+
+@router.get("/orders/{order_id}/cut-list")
+def order_cut_list(order_id: int, admin: User = Depends(require_admin), db: Session = Depends(get_db)):
+    order = _order(db, order_id)
+    approval = db.scalars(select(ProfessionalReview).where(
+        ProfessionalReview.order_id == order.id,
+        ProfessionalReview.config_version == order.current_version,
+        ProfessionalReview.quote_id == order.current_quote_id,
+        ProfessionalReview.outcome == "approved",
+    )).first()
+    if order.status not in (workflow.PAYMENT_PENDING, workflow.PAID) or approval is None:
+        raise error(409, "not_approved", "רשימת חיתוך זמינה לאחר אישור הנגר לגרסה הנוכחית")
+    cfg = domain.parse(version_data(db, order.config_id, order.current_version))
+    constraints = active_rules(db, "constraints")
+    try:
+        result = cutlist.calculate(cfg, constraints.data)
+    except ValueError as exc:
+        raise error(422, "invalid_cut_list", str(exc)) from exc
+    quote = db.get(Quote, order.current_quote_id)
+    fixed = bool(quote and any(line.get("key") == "fixed" for line in quote.lines))
+    return {**result, "order_id": order.id, "version": order.current_version,
+            "constraints_version": constraints.version, "pricing_mode": "fixed" if fixed else "custom",
+            "pricing_version": quote.pricing_version if quote else None}
 
 
 class ReviewIn(BaseModel):

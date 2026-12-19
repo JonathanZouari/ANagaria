@@ -1,0 +1,11 @@
+.cut-list { margin-top: 16px; }
+.cut-table-wrap { overflow-x: auto; }
+.cut-warning { border-inline-start: 3px solid #ad7625; padding-inline-start: 10px; }
+@media print {
+  body.printing-cut-list * { visibility: hidden; }
+  body.printing-cut-list #cut-list-print, body.printing-cut-list #cut-list-print * { visibility: visible; }
+  body.printing-cut-list #cut-list-print { position: absolute; inset: 0; margin: 0; border: 0; color: #000; background: #fff; }
+  body.printing-cut-list [data-print-cut] { display: none; }
+  body.printing-cut-list .cut-table-wrap { overflow: visible; }
+  .cut-list tr { break-inside: avoid; }
+}
