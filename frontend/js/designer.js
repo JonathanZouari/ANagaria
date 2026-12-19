@@ -2,8 +2,8 @@
 import { api, auth, guest } from "./api.js";
 import { createChat } from "./chat.js";
 import { renderPrice, renderStep, STEPS } from "./panel.js";
-import { authModal, esc, LOGO, modal, toast } from "./ui.js";
-import { Viewer } from "./viewer3d.js";
+import { authModal, esc, LOGO, modal, money, toast } from "./ui.js";
+import { Viewer } from "./viewer3d.js?share=4";
 
 const params = new URLSearchParams(location.search);
 const $ = (sel) => document.querySelector(sel);
@@ -203,6 +203,37 @@ document.addEventListener("change", (e) => {
 
 $("#doors-btn").addEventListener("click", () => { S = { ...S, doorsOpen: !S.doorsOpen }; viewer.setDoors(S.doorsOpen); render(); });
 $("#fit-btn").addEventListener("click", () => viewer.fit());
+let shareUrl;
+$("#share-image").addEventListener("click", async () => {
+  if (!viewer || !S.view) return;
+  const button = $("#share-image");
+  button.disabled = true;
+  try {
+    await queue;
+    const { data, quote } = S.view;
+    const widths = data.walls.map((wall) => wall.width / 10).join(" / ");
+    const dimensions = `רוחב ${widths} · גובה ${data.height / 10} · עומק ${data.depth / 10} ס״מ`;
+    const price = quote.available ? `מחיר כולל ${money(quote.total, quote.currency)}` : "מחיר לא זמין";
+    const blob = await viewer.shareImage({ dimensions, price, example: quote.available && quote.example });
+    if (shareUrl) URL.revokeObjectURL(shareUrl);
+    shareUrl = URL.createObjectURL(blob);
+    $("#share-img").src = shareUrl;
+    $("#share-download").href = shareUrl;
+    $("#share-preview").showModal();
+  } catch (error) {
+    console.error("Share image failed", error);
+    toast("לא ניתן ליצור תמונה כרגע. נסו שוב.");
+  } finally {
+    button.disabled = false;
+  }
+});
+$("#share-close").addEventListener("click", () => $("#share-preview").close());
+$("#share-preview").addEventListener("close", () => {
+  if (shareUrl) URL.revokeObjectURL(shareUrl);
+  shareUrl = null;
+  $("#share-img").removeAttribute("src");
+  $("#share-download").removeAttribute("href");
+});
 
 start().catch((err) => {
   $("#panel").innerHTML = `<div class="alert" role="alert">${esc(err.message)}</div><p><a href="index.html">חזרה לדף הבית</a></p>`;

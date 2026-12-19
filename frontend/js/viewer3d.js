@@ -42,7 +42,7 @@ export class Viewer {
     this.doorTarget = 1;
     this.structureKey = null;
 
-    this.renderer = new THREE.WebGLRenderer({ antialias: true });
+    this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.domElement.setAttribute("aria-hidden", "true");
@@ -124,6 +124,112 @@ export class Viewer {
     const dir = new THREE.Vector3(walkin ? 0.45 : 0.2, 0.15, 1).normalize();
     this.camera.position.copy(center).addScaledVector(dir, dist);
     this.controls.update();
+  }
+
+  async shareImage({ dimensions, price, example }) {
+    await document.fonts.ready;
+    this.finishAssembly?.();
+    const canvas = document.createElement("canvas");
+    canvas.width = 3840;
+    canvas.height = 2160;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) throw new Error("Canvas unavailable");
+    const background = ctx.createRadialGradient(1920, 760, 100, 1920, 900, 2300);
+    background.addColorStop(0, "#594731");
+    background.addColorStop(0.48, "#263346");
+    background.addColorStop(1, "#101827");
+    ctx.fillStyle = background;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    // A restrained gold star field gives the catalogue its magical accent.
+    ctx.fillStyle = "#eac781";
+    for (let i = 0; i < 95; i++) {
+      const x = (i * 7919 + 83) % 3840, y = (i * 3571 + 41) % 1680;
+      if (x > 480 && x < 3360 && y > 160) continue;
+      ctx.globalAlpha = 0.22 + (i % 5) * 0.09;
+      ctx.beginPath();
+      ctx.arc(x, y, 2 + i % 4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    const renderer = this.renderer, size = renderer.getSize(new THREE.Vector2());
+    const ratio = renderer.getPixelRatio(), backgroundBefore = this.scene.background;
+    const modeBefore = this.mode;
+    if (modeBefore !== "wood") { this.mode = "wood"; this._applyMode(); }
+    const camera = this.camera.clone();
+    camera.aspect = 3240 / 1640;
+    const bounds = new THREE.Box3().setFromObject(this.root);
+    const center = bounds.getCenter(new THREE.Vector3());
+    const direction = this.camera.position.clone().sub(this.controls.target).normalize();
+    const vertical = THREE.MathUtils.degToRad(camera.fov / 2);
+    camera.position.copy(center).add(direction);
+    camera.lookAt(center);
+    const inverse = camera.quaternion.clone().invert();
+    let distance = 0;
+    for (const x of [bounds.min.x, bounds.max.x])
+      for (const y of [bounds.min.y, bounds.max.y])
+        for (const z of [bounds.min.z, bounds.max.z]) {
+          const corner = new THREE.Vector3(x, y, z).sub(center).applyQuaternion(inverse);
+          distance = Math.max(distance, corner.z + Math.max(
+            Math.abs(corner.y) / Math.tan(vertical),
+            Math.abs(corner.x) / (Math.tan(vertical) * camera.aspect)
+          ) / 0.86);
+        }
+    camera.position.copy(center).addScaledVector(direction, distance);
+    camera.updateProjectionMatrix();
+    const shadow = ctx.createRadialGradient(1920, 1580, 10, 1920, 1580, 650);
+    shadow.addColorStop(0, "#080c15aa");
+    shadow.addColorStop(1, "#080c1500");
+    ctx.fillStyle = shadow;
+    ctx.save();
+    ctx.translate(1920, 1580);
+    ctx.scale(1.8, 0.22);
+    ctx.translate(-1920, -1580);
+    ctx.fillRect(1270, 930, 1300, 1300);
+    ctx.restore();
+    const helpers = [];
+    this.root.traverse((object) => {
+      if (object.isLine || object.isCSS2DObject || (object.isMesh && !object.userData.solid)) {
+        helpers.push([object, object.visible]); object.visible = false;
+      }
+    });
+    const gridVisible = this.grid.visible;
+    this.grid.visible = false;
+    try {
+      renderer.setPixelRatio(1);
+      renderer.setSize(3240, 1640, false);
+      this.scene.background = null;
+      renderer.setClearColor(0x000000, 0);
+      renderer.render(this.scene, camera);
+      ctx.drawImage(renderer.domElement, 300, 60);
+    } finally {
+      helpers.forEach(([object, visible]) => { object.visible = visible; });
+      this.grid.visible = gridVisible;
+      this.scene.background = backgroundBefore;
+      if (modeBefore !== "wood") { this.mode = modeBefore; this._applyMode(); }
+      renderer.setClearColor(0x000000, 1);
+      renderer.setPixelRatio(ratio);
+      renderer.setSize(size.x, size.y, false);
+      renderer.render(this.scene, this.camera);
+    }
+    ctx.direction = "rtl";
+    ctx.textAlign = "right";
+    ctx.fillStyle = "#e8c57c";
+    ctx.fillRect(240, 1750, 3360, 3);
+    ctx.font = "700 76px Heebo, Arial, sans-serif";
+    ctx.fillStyle = "#fff4d8";
+    ctx.fillText("הנגריה · עיצוב הארון שלי", 3580, 1860);
+    ctx.font = "500 52px Heebo, Arial, sans-serif";
+    ctx.fillStyle = "#e4e5e9";
+    ctx.fillText(dimensions, 3580, 1960);
+    ctx.fillText(price, 3580, 2050);
+    if (example) {
+      ctx.textAlign = "left";
+      ctx.font = "400 38px Heebo, Arial, sans-serif";
+      ctx.fillText("מחירים לדוגמה", 250, 2050);
+    }
+    return new Promise((resolve, reject) => canvas.toBlob(
+      (blob) => blob ? resolve(blob) : reject(new Error("Image encoding failed")), "image/png"
+    ));
   }
 
   // ---------- building ----------
