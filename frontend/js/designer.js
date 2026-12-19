@@ -2,7 +2,7 @@
 import { api, auth, guest } from "./api.js";
 import { createChat } from "./chat.js";
 import { renderPrice, renderStep, STEPS } from "./panel.js";
-import { authModal, esc, LOGO, modal, toast } from "./ui.js";
+import { authModal, esc, LOGO, modal, money, toast } from "./ui.js";
 import { Viewer } from "./viewer3d.js";
 import { startRoomPlacement } from "./room-placement.js";
 
@@ -342,6 +342,37 @@ $("#assembly-skip").addEventListener("click", () => {
   viewer.finishAssembly();
   $("#assembly-status").textContent = "ההרכבה הושלמה.";
   $("#assembly-skip").hidden = true;
+
+let shareUrl;
+$("#share-image").addEventListener("click", async () => {
+  if (!viewer || !S.view) return;
+  const button = $("#share-image");
+  button.disabled = true;
+  try {
+    await queue;
+    const { data, quote } = S.view;
+    const widths = data.walls.map((wall) => wall.width / 10).join(" / ");
+    const dimensions = `רוחב ${widths} · גובה ${data.height / 10} · עומק ${data.depth / 10} ס״מ`;
+    const price = quote.available ? `מחיר כולל ${money(quote.total, quote.currency)}` : "מחיר לא זמין";
+    const blob = await viewer.shareImage({ dimensions, price, example: quote.available && quote.example });
+    if (shareUrl) URL.revokeObjectURL(shareUrl);
+    shareUrl = URL.createObjectURL(blob);
+    $("#share-img").src = shareUrl;
+    $("#share-download").href = shareUrl;
+    $("#share-preview").showModal();
+  } catch (error) {
+    console.error("Share image failed", error);
+    toast("לא ניתן ליצור תמונה כרגע. נסו שוב.");
+  } finally {
+    button.disabled = false;
+  }
+});
+$("#share-close").addEventListener("click", () => $("#share-preview").close());
+$("#share-preview").addEventListener("close", () => {
+  if (shareUrl) URL.revokeObjectURL(shareUrl);
+  shareUrl = null;
+  $("#share-img").removeAttribute("src");
+  $("#share-download").removeAttribute("href");
 });
 
 start().catch((err) => {

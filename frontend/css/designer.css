@@ -103,3 +103,8 @@ body.designer { height: 100vh; overflow: hidden; display: grid; grid-template-ro
   .chat.collapsed { width: 100%; min-height: 64px; }
 }
 #assembly-skip[hidden] { display: none; }
+
+#share-preview { width: min(92vw, 850px); max-height: 92vh; overflow: auto; background: var(--bg); color: var(--ink); border: 1px solid var(--ln); border-radius: 16px; padding: 20px; }
+#share-preview::backdrop { background: #101827aa; }
+#share-img { display: block; width: 100%; height: auto; border-radius: 8px; }
+.share-actions { display: flex; gap: 10px; margin-top: 14px; }
