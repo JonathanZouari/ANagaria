@@ -535,7 +535,7 @@ export class Viewer {
 
   playAssembly(onFinish = () => {}) {
     this.finishAssembly();
-    if (REDUCED) { onFinish(); return false; }
+    if (reducedMotion.matches) { onFinish(); return false; }
     const phases = ["body", "partitions", "shelves", "drawers", "doors"];
     const parts = [];
     this.root.traverse((object) => {
@@ -818,7 +818,7 @@ export class Viewer {
         const offset = Math.max(0, Math.min(1, (point.x - info.center) / info.travel + 0.5));
         this.sampleLayouts.get(info.key)[info.index].offset = offset;
         drag.group.position.x = info.center + (offset - 0.5) * info.travel;
-        if (!REDUCED) info.velocity = Math.max(-3, Math.min(3, (e.clientX - drag.lastX) * 0.12));
+        if (!reducedMotion.matches) info.velocity = Math.max(-3, Math.min(3, (e.clientX - drag.lastX) * 0.12));
         drag.lastX = e.clientX;
       }
       e.stopImmediatePropagation();
@@ -859,7 +859,7 @@ export class Viewer {
     const tick = (now) => {
       const dt = (now - last) / 1000;
       last = now;
-      if (!REDUCED) for (const group of this.garments) {
+      if (!reducedMotion.matches) for (const group of this.garments) {
         const info = group.userData.garment, step = Math.min(dt, 0.05);
         info.velocity += (-35 * info.angle - 7 * info.velocity) * step;
         info.angle += info.velocity * step;
