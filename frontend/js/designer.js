@@ -1,6 +1,6 @@
 // Designer controller. One configuration state (the server's latest view) drives panel, price, 3D and Noa (FR-09).
 import { api, auth, guest } from "./api.js";
-import { createChat } from "./chat.js";
+import { createChat } from "./chat.js?wall-photo=2";
 import { renderPrice, renderStep, STEPS } from "./panel.js";
 import { authModal, esc, LOGO, modal, toast } from "./ui.js";
 import { Viewer } from "./viewer3d.js";
@@ -24,10 +24,12 @@ function change(op, args) {
       const view = await api(`/configurations/${S.view.id}`, { method: "PATCH", configId: S.view.id,
         body: { expected_version: S.view.version, op, args } });
       set({ view });
+      return true;
     } catch (err) {
       toast(err.message);
       if (err.status === 409) await reload();
       else render();  // restore inputs to the server's values
+      return false;
     }
   });
   return queue;
@@ -57,7 +59,13 @@ async function start() {
   S = { ...S, options, view, visited, materials: Object.fromEntries(options.materials.map((m) => [m.code, m.name])) };
   chat = createChat($("#chat"), {
     getConfig: () => S.view, beforeSend: () => queue, onConfig: (view) => set({ view }), reload,
-    selected: () => S.selected, suggestions,
+    selected: () => S.selected, suggestions, materials: () => S.options.materials, constraints: () => S.options.constraints,
+    applyPhoto: async ({ width_cm, height_cm, depth_cm, material }) => {
+      const updated = await change("set_dimensions", { width: Math.round(width_cm * 10), height: Math.round(height_cm * 10),
+        depth: Math.round(depth_cm * 10), wall: 0 });
+      if (!updated) throw new Error("עדכון המידות נכשל.");
+      if (material && !(await change("set_appearance", { material }))) throw new Error("המידות עודכנו אך עדכון החומר נכשל.");
+    },
   });
   render();
 }

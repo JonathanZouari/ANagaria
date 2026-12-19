@@ -72,3 +72,8 @@ body.designer { height: 100vh; overflow: hidden; display: grid; grid-template-ro
 @keyframes wave { 50% { transform: scaleY(.35); } }
 .composer { display: flex; gap: 8px; padding: 10px 14px 14px; border-top: 1px solid var(--ln); align-items: center; }
 .composer input { flex: 1; min-height: 44px; border: 1.5px solid var(--ln); border-radius: 22px; padding: 0 14px; font: inherit; background: var(--bg); color: var(--ink); }
+.wall-photo { padding: 0 14px 8px; max-height: 45%; overflow: auto; flex-shrink: 0; }
+.wall-preview { display: block; max-width: 100%; max-height: 140px; object-fit: contain; margin: 8px 0; border-radius: 8px; }
+.photo-proposal { display: grid; gap: 8px; padding: 10px; border: 1px solid var(--ln); border-radius: 10px; }
+.photo-proposal label { display: grid; gap: 4px; }
+.photo-proposal input, .photo-proposal select { min-height: 36px; min-width: 0; color: var(--ink); background: var(--bg); border: 1px solid var(--ln); border-radius: 6px; padding: 4px 8px; font: inherit; }
