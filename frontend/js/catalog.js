@@ -1,12 +1,14 @@
 // Catalog list with side filters (U07).
 import { api } from "./api.js";
-import { cm, ltr, elevationSVG, esc, footer, header, LABELS, money } from "./ui.js";
+import { cm, ltr, elevationSVG, esc, footer, header, LABELS, modal, money } from "./ui.js";
+import { comparisonRows, toggleSelection } from "./catalog-compare.mjs";
 
 header("catalog");
 footer();
 
 const customize = new URLSearchParams(location.search).has("customize");
 let models = [], materials = [];
+let selected = new Set();
 let F = { type: "all", doors: "all", maxWidth: 0, material: "all", sort: "rec" };
 const set = (patch) => { F = { ...F, ...patch }; render(); };
 const width = (m) => m.template.walls.reduce((s, w) => s + w.width, 0);
@@ -32,6 +34,8 @@ function row(m) {
     <div style="text-align:end;min-width:180px"><span class="small">${m.price.mode === "fixed" ? "מחיר קבוע" : "מחיר מחושב"}</span>
       <div class="price" style="font-size:24px;font-weight:700">${m.price.available ? money(m.price.total, m.price.currency) : "אין מחיר"}</div>
       <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:8px;flex-wrap:wrap">
+        <button type="button" class="btn sm" data-compare-id="${m.id}" aria-pressed="${selected.has(m.id)}"
+          ${selected.size >= 3 && !selected.has(m.id) ? "disabled" : ""}>${selected.has(m.id) ? "הסרה מהשוואה" : "הוספה להשוואה"}</button>
         <a class="btn primary sm" href="designer.html?model=${m.id}">התאמה אישית</a>
         ${customize ? "" : `<a class="btn sm" href="designer.html?model=${m.id}&step=4">פרטים ותלת-ממד</a>`}</div></div></article>`;
 }
@@ -45,7 +49,49 @@ function render() {
   document.getElementById("count").textContent = `${list.length} דגמים${customize ? " · בחרו דגם להתאמה אישית" : ""}`;
   document.getElementById("results").innerHTML = list.length ? list.map(row).join("")
     : `<div class="card"><p>אין דגמים שמתאימים לסינון.</p><a class="link-arrow" href="designer.html?category=wardrobe">עיצוב מאפס</a></div>`;
+  const names = models.filter(m => selected.has(m.id)).map(m => m.title);
+  document.getElementById("compare-status").textContent = names.length
+    ? `${names.length} מתוך 3 נבחרו · ${names.join(" · ")}` : "בחרו 2–3 דגמים להשוואה.";
+  document.getElementById("compare-open").disabled = selected.size < 2;
+  document.getElementById("compare-clear").disabled = !selected.size;
 }
+
+function displayValue(key, value) {
+  if (key === "width") return value.map(cm).join(" + ") + " ס״מ";
+  if (key === "height" || key === "depth") return cm(value) + " ס״מ";
+  if (key === "material") return materials.find(m => m.code === value)?.name || value;
+  if (key === "doors") return LABELS.doors[value] || value;
+  if (key === "price") return value ? money(value[0], value[1]) : "מחיר לא זמין";
+  return String(value);
+}
+
+async function showComparison() {
+  const chosen = models.filter(m => selected.has(m.id));
+  if (chosen.length < 2 || chosen.length > 3) return;
+  const rows = comparisonRows(chosen);
+  const heads = chosen.map(m => `<th scope="col"><div class="compare-thumb">${elevationSVG(m.template, { width: 150 })}</div>
+    ${esc(m.title)}<br><a class="btn sm" href="designer.html?model=${m.id}">המשך עיצוב</a></th>`).join("");
+  const body = rows.map(r => `<tr class="${r.different ? "changed" : ""}"><th scope="row">${esc(r.label)}
+    ${r.different ? '<span class="diff-label">שונה</span>' : ""}</th>
+    ${r.values.map(v => `<td>${esc(displayValue(r.key, v))}</td>`).join("")}</tr>`).join("");
+  await modal(`<h2>השוואת דגמים</h2><p class="small">השורות המודגשות מציגות הבדלים בין הדגמים.</p>
+    <div class="compare-scroll"><table class="spec"><thead><tr><th scope="col">פרט</th>${heads}</tr></thead>
+    <tbody>${body}</tbody></table></div><button type="button" class="btn" data-close>סגירה</button>`, (el, close) => {
+    el.classList.add("catalog-compare-modal");
+    el.querySelector("[data-close]").onclick = () => close(null);
+  });
+}
+
+document.getElementById("results").addEventListener("click", e => {
+  const button = e.target.closest("[data-compare-id]");
+  if (!button) return;
+  const id = Number(button.dataset.compareId);
+  selected = toggleSelection(selected, id);
+  render();
+  document.querySelector(`[data-compare-id="${id}"]`)?.focus();
+});
+document.getElementById("compare-open").onclick = showComparison;
+document.getElementById("compare-clear").onclick = () => { selected = new Set(); render(); };
 
 document.getElementById("filters").addEventListener("click", (e) => {
   const b = e.target.closest("button");
