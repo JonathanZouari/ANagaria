@@ -1,0 +1,317 @@
+[
+  {
+    "id": 1,
+    "calls": [
+      {
+        "name": "set_dimensions",
+        "args": {
+          "height_cm": 240
+        }
+      }
+    ],
+    "reply": "הבנתי."
+  },
+  {
+    "id": 2,
+    "calls": [
+      {
+        "name": "set_dimensions",
+        "args": {
+          "width_cm": 180
+        }
+      }
+    ],
+    "reply": "הבנתי."
+  },
+  {
+    "id": 3,
+    "calls": [
+      {
+        "name": "set_dimensions",
+        "args": {
+          "depth_cm": 60
+        }
+      }
+    ],
+    "reply": "הבנתי."
+  },
+  {
+    "id": 4,
+    "calls": [
+      {
+        "name": "set_dimensions",
+        "args": {
+          "height_cm": 250,
+          "depth_cm": 65
+        }
+      }
+    ],
+    "reply": "הבנתי."
+  },
+  {
+    "id": 5,
+    "calls": [
+      {
+        "name": "set_dimensions",
+        "args": {
+          "width_cm": 200,
+          "wall": 2
+        }
+      }
+    ],
+    "reply": "הבנתי."
+  },
+  {
+    "id": 6,
+    "calls": [
+      {
+        "name": "set_appearance",
+        "args": {
+          "doors": "sliding"
+        }
+      }
+    ],
+    "reply": "הבנתי."
+  },
+  {
+    "id": 7,
+    "calls": [
+      {
+        "name": "set_appearance",
+        "args": {
+          "doors": "none"
+        }
+      }
+    ],
+    "reply": "הבנתי."
+  },
+  {
+    "id": 8,
+    "calls": [
+      {
+        "name": "set_appearance",
+        "args": {
+          "doors": "hinged"
+        }
+      }
+    ],
+    "reply": "הבנתי."
+  },
+  {
+    "id": 9,
+    "calls": [
+      {
+        "name": "set_appearance",
+        "args": {
+          "material": "walnut"
+        }
+      }
+    ],
+    "reply": "הבנתי."
+  },
+  {
+    "id": 10,
+    "calls": [
+      {
+        "name": "set_appearance",
+        "args": {
+          "mirror": true
+        }
+      }
+    ],
+    "reply": "הבנתי."
+  },
+  {
+    "id": 11,
+    "calls": [
+      {
+        "name": "update_cell",
+        "args": {
+          "cell": 2,
+          "drawers": 3
+        }
+      }
+    ],
+    "reply": "הבנתי."
+  },
+  {
+    "id": 12,
+    "calls": [
+      {
+        "name": "update_cell",
+        "args": {
+          "cell": 1,
+          "shelves": 2
+        }
+      }
+    ],
+    "reply": "הבנתי."
+  },
+  {
+    "id": 13,
+    "calls": [
+      {
+        "name": "update_cell",
+        "args": {
+          "cell": 3,
+          "kind": "hang"
+        }
+      }
+    ],
+    "reply": "הבנתי."
+  },
+  {
+    "id": 14,
+    "calls": [
+      {
+        "name": "update_cell",
+        "args": {
+          "wall": 2,
+          "cell": 1,
+          "shelves": 4
+        }
+      }
+    ],
+    "reply": "הבנתי."
+  },
+  {
+    "id": 15,
+    "calls": [
+      {
+        "name": "update_cell",
+        "args": {
+          "wall": 1,
+          "cell": 2,
+          "drawers": 1
+        }
+      }
+    ],
+    "reply": "הבנתי."
+  },
+  {
+    "id": 16,
+    "calls": [
+      {
+        "name": "apply_template",
+        "args": {
+          "name": "mixed"
+        }
+      }
+    ],
+    "reply": "הבנתי."
+  },
+  {
+    "id": 17,
+    "calls": [
+      {
+        "name": "apply_template",
+        "args": {
+          "name": "shelves"
+        }
+      }
+    ],
+    "reply": "הבנתי."
+  },
+  {
+    "id": 18,
+    "calls": [
+      {
+        "name": "apply_template",
+        "args": {
+          "name": "drawers"
+        }
+      }
+    ],
+    "reply": "הבנתי."
+  },
+  {
+    "id": 19,
+    "calls": [
+      {
+        "name": "set_category",
+        "args": {
+          "category": "walkin",
+          "walls": 3
+        }
+      }
+    ],
+    "reply": "הבנתי."
+  },
+  {
+    "id": 20,
+    "calls": [
+      {
+        "name": "set_category",
+        "args": {
+          "category": "wardrobe"
+        }
+      }
+    ],
+    "reply": "הבנתי."
+  },
+  {
+    "id": 21,
+    "calls": [
+      {
+        "name": "get_options",
+        "args": {}
+      }
+    ],
+    "reply": "הבנתי."
+  },
+  {
+    "id": 22,
+    "calls": [
+      {
+        "name": "get_options",
+        "args": {}
+      }
+    ],
+    "reply": "הבנתי."
+  },
+  {
+    "id": 23,
+    "calls": [
+      {
+        "name": "get_order_status",
+        "args": {}
+      }
+    ],
+    "reply": "הבנתי."
+  },
+  {
+    "id": 24,
+    "calls": [],
+    "reply": "איזה ערך תרצו?"
+  },
+  {
+    "id": 25,
+    "calls": [],
+    "reply": "איזה ערך תרצו?"
+  },
+  {
+    "id": 26,
+    "calls": [],
+    "reply": "איזה ערך תרצו?"
+  },
+  {
+    "id": 27,
+    "calls": [],
+    "reply": "איזה ערך תרצו?"
+  },
+  {
+    "id": 28,
+    "calls": [],
+    "reply": "איזה ערך תרצו?"
+  },
+  {
+    "id": 29,
+    "calls": [],
+    "reply": "הבנתי."
+  },
+  {
+    "id": 30,
+    "calls": [],
+    "reply": "הבנתי."
+  }
+]
