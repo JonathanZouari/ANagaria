@@ -80,6 +80,26 @@ def view(db: Session, conf: Configuration, guest_token: bool = False) -> dict:
     return out
 
 
+def compare(db: Session, conf: Configuration, alternatives: list[dict]) -> dict:
+    """Evaluate two independent copies. No configuration or version is written."""
+    if len(alternatives) != 2:
+        raise error(422, "invalid_comparison", "נדרשות שתי חלופות")
+    c = active_rules(db, "constraints").data
+    base = domain.parse(conf.data)
+    options = []
+    for alternative in alternatives:
+        op, args = alternative["op"], alternative["args"]
+        if op not in {"set_appearance", "update_cell", "set_dimensions", "apply_template"}:
+            raise error(422, "invalid_comparison", "סוג שינוי לא נתמך")
+        try:
+            data = domain.dump(domain.apply_op(base, op, args, c, material_codes(db)))
+        except domain.OpError as exc:
+            raise error(422, "invalid_change", str(exc)) from exc
+        options.append({"label": alternative["label"], "op": op, "args": args,
+                        "data": data, **evaluate(db, data)})
+    return {"version": conf.version, "options": options}
+
+
 def mutate(db: Session, conf: Configuration, expected_version: int, op: str, args: dict,
            actor: User | None, source: str) -> Configuration:
     if expected_version != conf.version:

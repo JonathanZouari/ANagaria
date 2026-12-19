@@ -2,7 +2,7 @@
 import { api, auth, guest } from "./api.js";
 import { createChat } from "./chat.js";
 import { renderPrice, renderStep, STEPS } from "./panel.js";
-import { authModal, esc, LOGO, modal, toast } from "./ui.js";
+import { authModal, esc, LOGO, modal, money, elevationSVG, specRows, toast } from "./ui.js";
 import { Viewer } from "./viewer3d.js";
 
 const params = new URLSearchParams(location.search);
@@ -57,9 +57,54 @@ async function start() {
   S = { ...S, options, view, visited, materials: Object.fromEntries(options.materials.map((m) => [m.code, m.name])) };
   chat = createChat($("#chat"), {
     getConfig: () => S.view, beforeSend: () => queue, onConfig: (view) => set({ view }), reload,
-    selected: () => S.selected, suggestions,
+    selected: () => S.selected, suggestions, onComparison: showComparison, previewDoors,
   });
   render();
+}
+
+async function previewDoors() {
+  await queue;
+  try {
+    const comparison = await api(`/configurations/${S.view.id}/compare`, { method: "POST", configId: S.view.id,
+      body: { alternatives: [
+        { label: "דלתות הזזה", op: "set_appearance", args: { doors: "sliding" } },
+        { label: "ללא דלתות", op: "set_appearance", args: { doors: "none" } },
+      ] } });
+    await showComparison(comparison);
+  } catch (err) { toast(err.message); }
+}
+
+async function showComparison(comparison) {
+  const [a, b] = comparison.options;
+  const priced = a.quote.available && b.quote.available;
+  const diff = priced ? Math.abs(a.quote.total - b.quote.total) : null;
+  const cards = comparison.options.map((o, i) => {
+    const doors = o.data.doors;
+    const panels = doors === "none" ? "" : `<div class="compare-doors ${doors}" aria-hidden="true">
+      ${Array.from({ length: o.data.walls.reduce((n, w) => n + w.cells.length, 0) }, () => "<i></i>").join("")}</div>`;
+    return `<article class="compare-card"><h3>${esc(o.label)}</h3>
+      <div class="compare-image">${elevationSVG(o.data, { width: 300 })}${panels}</div>
+      <p class="price">${o.quote.available ? esc(money(o.quote.total, o.quote.currency)) : "מחיר לא זמין"}</p>
+      <dl>${specRows(o.data, S.materials).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(String(v))}</dd>`).join("")}</dl>
+      ${o.issues.length ? `<p class="alert">${esc(o.issues.map(x => x.message).join(" · "))}</p>` : ""}
+      <button class="btn primary" data-choice="${i}" ${o.issues.length ? "disabled" : ""}>בחירת חלופה</button></article>`;
+  }).join("");
+  const choice = await modal(`<h2>השוואת עיצובים</h2><p>העיצוב הנוכחי יישאר כפי שהוא עד לבחירה.</p>
+    <p>${priced ? `הפרש מחיר: ${esc(money(diff, a.quote.currency))}` : "לא ניתן לחשב הפרש מחיר כרגע"}</p>
+    <div class="compare-grid">${cards}</div><button class="btn" data-cancel>ביטול</button>`, (el, close) => {
+    el.classList.add("compare-modal");
+    el.querySelector("[data-cancel]").onclick = () => close(null);
+    el.querySelectorAll("[data-choice]").forEach(btn => { btn.onclick = () => close(comparison.options[Number(btn.dataset.choice)]); });
+  });
+  if (!choice) return;
+  await queue;
+  try {
+    const view = await api(`/configurations/${S.view.id}`, { method: "PATCH", configId: S.view.id,
+      body: { expected_version: comparison.version, expected_pricing_version: choice.quote.pricing_version,
+        op: choice.op, args: choice.args } });
+    set({ view });
+    toast("החלופה שנבחרה הוחלה על העיצוב");
+  } catch (err) { toast(err.message); await reload(); }
 }
 
 // ---------- rendering ----------
