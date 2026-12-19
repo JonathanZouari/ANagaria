@@ -4,6 +4,7 @@ import { createChat } from "./chat.js";
 import { renderPrice, renderStep, STEPS } from "./panel.js";
 import { authModal, esc, LOGO, modal, toast } from "./ui.js";
 import { Viewer } from "./viewer3d.js";
+import { startRoomPlacement } from "./room-placement.js";
 
 const params = new URLSearchParams(location.search);
 const $ = (sel) => document.querySelector(sel);
@@ -244,6 +245,71 @@ for (const id of ["light-color", "light-shape", "light-size", "light-intensity",
   $(`#${id}`).addEventListener(id === "light-color" || id === "light-shape" ? "change" : "input", updateLampStyle);
 }
 $("#fit-btn").addEventListener("click", () => viewer.fit());
+
+async function exportWardrobe(format, button) {
+  if (!viewer || !S.view) return;
+  button.disabled = true;
+  let model;
+  try {
+    await queue;
+    model = viewer.exportModel();
+    const exporter = format === "glb"
+      ? new (await import("three/addons/exporters/GLTFExporter.js")).GLTFExporter()
+      : new (await import("three/addons/exporters/USDZExporter.js")).USDZExporter();
+    const bytes = await exporter.parseAsync(model, format === "glb" ? { binary: true } : {});
+    const url = URL.createObjectURL(new Blob([bytes], { type: format === "glb" ? "model/gltf-binary" : "model/vnd.usdz+zip" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `wardrobe.${format}`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  } catch (error) {
+    toast("לא ניתן לייצא את הדגם. נסו שוב.");
+    console.error("Wardrobe export failed", error);
+  } finally {
+    model?.traverse((part) => { if (part.isMesh) part.material.dispose(); });
+    button.disabled = false;
+  }
+}
+
+for (const format of ["glb", "usdz"]) {
+  $(`#export-${format}`).addEventListener("click", (event) => exportWardrobe(format, event.currentTarget));
+}
+
+let quickLookUrl;
+$("#ar-start").addEventListener("click", async () => {
+  const button = $("#ar-start"), status = $("#ar-status"), link = $("#ar-quicklook");
+  if (!viewer || !S.view) return;
+  button.disabled = true;
+  let model;
+  try {
+    await queue;
+    if (quickLookUrl) URL.revokeObjectURL(quickLookUrl);
+    link.hidden = true;
+    model = viewer.exportModel();
+    const apple = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+      (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+    if (apple && document.createElement("a").relList.supports?.("ar")) {
+      const { USDZExporter } = await import("three/addons/exporters/USDZExporter.js");
+      const bytes = await new USDZExporter().parseAsync(model);
+      quickLookUrl = URL.createObjectURL(new Blob([bytes], { type: "model/vnd.usdz+zip" }));
+      link.href = `${quickLookUrl}#allowsContentScaling=0`;
+      link.hidden = false;
+      status.textContent = "לחצו על הסמל לפתיחת Quick Look.";
+    } else if (navigator.xr && await navigator.xr.isSessionSupported("immersive-ar")) {
+      // Placement owns the model until the session ends.
+      await startRoomPlacement(model, (message) => { status.textContent = message; });
+    } else {
+      status.textContent = "הדפדפן אינו תומך בהצבה בחדר. אפשר לסובב את הדגם בתצוגת התלת־ממד או לייצא GLB.";
+    }
+  } catch (error) {
+    status.textContent = "לא ניתן לפתוח הצבה כרגע. אפשר להמשיך בתצוגת התלת־ממד.";
+    console.error("Room placement failed", error);
+  } finally {
+    model?.traverse((part) => { if (part.isMesh) part.material.dispose(); });
+    button.disabled = false;
+  }
+});
 
 start().catch((err) => {
   $("#panel").innerHTML = `<div class="alert" role="alert">${esc(err.message)}</div><p><a href="index.html">חזרה לדף הבית</a></p>`;

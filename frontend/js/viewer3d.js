@@ -185,6 +185,26 @@ export class Viewer {
 
   setMode(mode) { this.mode = mode; this._applyMode(); }
 
+  // Export only physical parts, leaving selection volumes, labels and dimension lines behind.
+  exportModel() {
+    const copy = (object) => {
+      if (object.isMesh && !object.userData.solid) return null;
+      if (!object.isGroup && !object.isMesh) return null;
+      const result = object.clone(false);
+      result.visible = true;
+      if (object.isMesh) {
+        result.material = object.material.clone();
+        result.material.visible = true;
+      }
+      object.children.forEach((child) => {
+        const part = copy(child);
+        if (part) result.add(part);
+      });
+      return result;
+    };
+    return copy(this.root);
+  }
+
   fit() {
     const box = new THREE.Box3().setFromObject(this.root);
     const size = box.getSize(new THREE.Vector3()), center = box.getCenter(new THREE.Vector3());
