@@ -79,6 +79,7 @@ export class Viewer {
     this.controls.maxPolarAngle = Math.PI * 0.55;
     this.ambient = new THREE.HemisphereLight(0xffffff, 0x8a7a66, 1.6);
     this.scene.add(this.ambient);
+    this.controls.addEventListener("start", () => this.finishAssembly());
     const sun = new THREE.DirectionalLight(0xffffff, 1.6);
     sun.position.set(2, 4, 5);
     this.scene.add(sun);
@@ -129,6 +130,7 @@ export class Viewer {
   }
 
   update(data, c, { selected = null, badCells = [], mode = this.mode, doorsOpen = true, samples = false } = {}) {
+    this.finishAssembly();
     this.data = data;
     this.mode = mode;
     this.samples = samples && mode !== "lines";
@@ -238,11 +240,13 @@ export class Viewer {
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material);
     mesh.position.set(x, y, z);
     mesh.userData.solid = solid;
+    mesh.userData.assemblyPhase = this.buildPhase || "body";
     parent.add(mesh);
     return mesh;
   }
 
   _wall(data, wall, wi, c, mat, selected, badCells) {
+    this.buildPhase = "body";
     const g = new THREE.Group();
     const W = M(wall.width), H = M(data.height), D = M(data.depth), p = M(c.panel);
     const W0 = M(data.walls[0].width);
@@ -259,7 +263,9 @@ export class Viewer {
     wall.cells.forEach((cell, ci) => {
       const x0 = ci * cw + (ci === 0 ? p : p / 2), x1 = (ci + 1) * cw - (ci === n - 1 ? p : p / 2);
       const iw = x1 - x0, cx = (x0 + x1) / 2, top = H - p;
+      this.buildPhase = "partitions";
       if (ci) this._box(p, H - 2 * p, D - 0.006, mat.body, ci * cw, H / 2, D / 2 + 0.003, g);
+      this.buildPhase = "drawers";
       let y = p;
       for (let d = 0; d < cell.drawers; d++) {
         const dh = M(c.drawer_height);
@@ -268,6 +274,7 @@ export class Viewer {
         y += dh;
       }
       const shelfTop = hasRail(cell) ? top - M(c.hang_height) : top;
+      this.buildPhase = "shelves";
       for (let s = 1; s <= cell.shelves; s++) {
         const lampId = `${wi}:${ci}:${s}`;
         const firstLampMesh = this.ledMeshes.length;
@@ -331,6 +338,7 @@ export class Viewer {
         rail.rotation.z = Math.PI / 2;
         rail.position.set(cx, top - 0.08, D / 2);
         rail.userData.solid = true;
+        rail.userData.assemblyPhase = "shelves";
         g.add(rail);
         if (this.samples) this._dressRail(g, wi + ":" + ci, cx, top - 0.08, D / 2, iw, M(c.hang_height));
       }
@@ -346,6 +354,7 @@ export class Viewer {
         g.add(outline);
       }
     });
+    this.buildPhase = "doors";
     this._doors(data, wall, wi, c, mat, g, W, H, D, p);
     return g;
   }
@@ -416,6 +425,154 @@ export class Viewer {
     hanger(0, 0, -w * 0.22, -0.065);
     hanger(0, 0, w * 0.22, -0.065);
     hanger(-w * 0.22, -0.065, w * 0.22, -0.065);
+  }
+
+  playAssembly(onFinish = () => {}) {
+    this.finishAssembly();
+    if (REDUCED) { onFinish(); return false; }
+    const phases = ["body", "partitions", "shelves", "drawers", "doors"];
+    const parts = [];
+    this.root.traverse((object) => {
+      if (!object.isMesh || !object.userData.solid) return;
+      for (let p = object.parent; p && p !== this.root; p = p.parent) {
+        if (p.isMesh && p.userData.solid) return;
+      }
+      const phase = phases.indexOf(object.userData.assemblyPhase);
+      if (phase >= 0) parts.push({ object, phase, position: object.position.clone(), visible: object.visible });
+    });
+    if (!parts.length) { onFinish(); return false; }
+    const bounds = new THREE.Box3().setFromObject(this.root);
+    this.assembly = { parts, start: performance.now(), onFinish,
+      cameraPosition: this.camera.position.clone(), target: this.controls.target.clone() };
+    this._createWand();
+    const size = bounds.getSize(new THREE.Vector3()), center = bounds.getCenter(new THREE.Vector3());
+    const outline = new THREE.LineSegments(
+      new THREE.EdgesGeometry(new THREE.BoxGeometry(size.x, size.y, size.z)),
+      new THREE.LineBasicMaterial({ color: 0xffdc83, transparent: true, opacity: 0, depthWrite: false })
+    );
+    outline.position.copy(center);
+    this.scene.add(outline);
+    this.assembly.outline = outline;
+    this._assemblyFrame(this.assembly.start);
+    return true;
+  }
+
+  _assemblyFrame(now) {
+    if (!this.assembly) return;
+    const progress = (now - this.assembly.start) / 3200;
+    if (progress >= 1) { this.finishAssembly(); return; }
+    const orbit = new THREE.Vector3().subVectors(this.assembly.cameraPosition, this.assembly.target);
+    orbit.applyAxisAngle(new THREE.Vector3(0, 1, 0), 0.20 * Math.sin(progress * Math.PI));
+    this.camera.position.copy(this.assembly.target).add(orbit);
+    this.camera.lookAt(this.assembly.target);
+    this.assembly.outline.material.opacity = progress > 0.9
+      ? 0.85 * Math.sin((progress - 0.9) * Math.PI / 0.1) : 0;
+    const phaseParts = this.assembly.parts.filter((part) => part.phase === Math.min(4, Math.floor(progress * 5)));
+    this.assembly.focus = phaseParts[Math.min(phaseParts.length - 1, Math.floor((progress * 5 % 1) * phaseParts.length))];
+    const counts = [0, 0, 0, 0, 0], totals = [0, 0, 0, 0, 0];
+    for (const part of this.assembly.parts) totals[part.phase]++;
+    for (const part of this.assembly.parts) {
+      const delay = 0.3 * counts[part.phase]++ / Math.max(1, totals[part.phase] - 1);
+      const t = Math.max(0, Math.min(1, (progress * 5 - part.phase - delay) / 0.7));
+      const amount = ease(t);
+      part.object.visible = part.visible && t > 0;
+      part.object.position.copy(part.position);
+      if (part.phase === 4) part.object.position.z += (1 - amount) * 0.35;
+      else part.object.position.y += (1 - amount) * 0.3;
+    }
+  }
+
+  finishAssembly() {
+    if (!this.assembly) return;
+    const { parts, onFinish, cameraPosition, target, outline } = this.assembly;
+    this.assembly = null;
+    this._removeWand();
+    this.camera.position.copy(cameraPosition);
+    this.controls.target.copy(target);
+    this.camera.lookAt(target);
+    if (outline) {
+      this.scene.remove(outline);
+      outline.geometry.dispose();
+      outline.material.dispose();
+    }
+    for (const part of parts) {
+      part.object.position.copy(part.position);
+      part.object.visible = part.visible;
+    }
+    onFinish();
+  }
+
+  _createWand() {
+    const wand = new THREE.Group();
+    const wood = new THREE.MeshStandardMaterial({ color: 0x61351f, roughness: 0.55 });
+    const gold = new THREE.MeshStandardMaterial({ color: 0xe3b65d, metalness: 0.65, roughness: 0.3 });
+    const glow = new THREE.MeshBasicMaterial({ color: 0xffe7a0 });
+    const piece = (geometry, material, y) => {
+      const mesh = new THREE.Mesh(geometry, material);
+      mesh.position.y = y;
+      wand.add(mesh);
+    };
+    piece(new THREE.CylinderGeometry(0.007, 0.025, 0.72, 12), wood, 0.36);
+    piece(new THREE.CylinderGeometry(0.029, 0.035, 0.17, 12), wood, 0.085);
+    for (const y of [0.025, 0.15, 0.19]) {
+      piece(new THREE.CylinderGeometry(0.032, 0.032, 0.012, 12), gold, y);
+    }
+    piece(new THREE.SphereGeometry(0.022, 12, 8), glow, 0.72);
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("position", new THREE.BufferAttribute(new Float32Array(48 * 3), 3));
+    const sparks = new THREE.Points(geometry, new THREE.PointsMaterial({
+      color: 0xffdf86, size: 0.035, transparent: true, opacity: 0.9,
+      blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false
+    }));
+    sparks.frustumCulled = false;
+    this.scene.add(wand, sparks);
+    this.magic = { wand, sparks };
+  }
+
+  _magicFrame(now) {
+    if (!this.magic || !this.assembly) return;
+    const { wand, sparks } = this.magic;
+    const progress = Math.min(1, (now - this.assembly.start) / 3200);
+    const halfHeight = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) * 1.5;
+    const halfWidth = halfHeight * this.camera.aspect;
+    const local = new THREE.Vector3(halfWidth * 0.75, -halfHeight * 0.85, -1.5);
+    wand.position.copy(local.applyQuaternion(this.camera.quaternion).add(this.camera.position));
+    const part = this.assembly.focus;
+    const target = part ? part.object.getWorldPosition(new THREE.Vector3()) : this.controls.target;
+    this.camera.updateMatrixWorld();
+    const projected = target.clone().project(this.camera);
+    const aim = Math.atan2(0.75 * halfWidth - projected.x * halfWidth,
+      projected.y * halfHeight + halfHeight * 0.85);
+    const tilt = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.08, 0,
+      Math.max(0.15, Math.min(1.3, aim)) + 0.06 * Math.sin(progress * Math.PI * 10)));
+    wand.quaternion.copy(this.camera.quaternion).multiply(tilt);
+    wand.scale.setScalar(halfHeight * 1.25);
+    wand.updateMatrixWorld(true);
+    const tip = wand.localToWorld(new THREE.Vector3(0, 0.72, 0));
+    const positions = sparks.geometry.attributes.position;
+    for (let i = 0; i < positions.count; i++) {
+      const t = (i / positions.count + progress * 7) % 1;
+      const p = tip.clone().lerp(target, t);
+      const spread = Math.sin(t * Math.PI) * 0.12;
+      p.x += Math.sin(i * 4.7 + now * 0.009) * spread;
+      p.y += Math.cos(i * 2.3 + now * 0.008) * spread;
+      p.z += Math.sin(i * 3.1) * spread;
+      positions.setXYZ(i, p.x, p.y, p.z);
+    }
+    positions.needsUpdate = true;
+  }
+
+  _removeWand() {
+    if (!this.magic) return;
+    const { wand, sparks } = this.magic;
+    this.scene.remove(wand, sparks);
+    const materials = new Set();
+    for (const object of [wand, sparks]) object.traverse((part) => {
+      part.geometry?.dispose();
+      if (part.material) materials.add(part.material);
+    });
+    materials.forEach((material) => material.dispose());
+    this.magic = null;
   }
 
   _doors(data, wall, wi, c, mat, g, W, H, D, p) {
@@ -602,6 +759,7 @@ export class Viewer {
         info.angle += info.velocity * step;
         group.rotation.z = info.angle;
       }
+      this._assemblyFrame(now);
       if (this.doorT !== this.doorTarget) {
         const step = dt / 0.7;
         this.doorT = this.doorTarget > this.doorT ? Math.min(1, this.doorT + step) : Math.max(0, this.doorT - step);
@@ -609,6 +767,7 @@ export class Viewer {
         this._updateLighting();
       }
       this.controls.update();
+      this._magicFrame(now);
       this.renderer.render(this.scene, this.camera);
       this.labels.render(this.scene, this.camera);
       requestAnimationFrame(tick);

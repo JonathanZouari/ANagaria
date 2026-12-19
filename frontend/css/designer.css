@@ -102,3 +102,4 @@ body.designer { height: 100vh; overflow: hidden; display: grid; grid-template-ro
   .chat { min-height: 360px; border-top: 1px solid var(--ln); }
   .chat.collapsed { width: 100%; min-height: 64px; }
 }
+#assembly-skip[hidden] { display: none; }
