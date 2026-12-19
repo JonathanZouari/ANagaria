@@ -1,0 +1,29 @@
+.cut-list { margin-top: 16px; }
+.cut-table-wrap { overflow-x: auto; }
+.cut-warning { border-inline-start: 3px solid #ad7625; padding-inline-start: 10px; }
+@media print {
+  body.printing-cut-list * { visibility: hidden; }
+  body.printing-cut-list #cut-list-print, body.printing-cut-list #cut-list-print * { visibility: visible; }
+  body.printing-cut-list #cut-list-print { position: absolute; inset: 0; margin: 0; border: 0; color: #000; background: #fff; }
+  body.printing-cut-list [data-print-cut] { display: none; }
+  body.printing-cut-list .cut-table-wrap { overflow: visible; }
+  .cut-list tr { break-inside: avoid; }
+}
+.nest-panel { margin-top: 16px; }
+.nest-form { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; }
+.nest-form label { display: grid; gap: 4px; }
+.nest-form input[type="number"] { width: 125px; min-height: 44px; padding: 6px; border: 1px solid var(--ln); border-radius: 8px; font: inherit; }
+.nest-form .nest-check { display: flex; align-items: center; min-height: 44px; }
+.nest-sheet { margin-top: 20px; border-top: 1px solid var(--ln); padding-top: 12px; }
+.nest-diagram { display: block; width: 100%; max-width: 800px; height: auto; margin: 12px 0; }
+.board-filter { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; margin-block: 12px; }
+.board-filter label { display: grid; gap: 4px; }
+.board-filter input { min-height: 44px; padding: 6px; border: 1px solid var(--ln); border-radius: 8px; }
+.order-board { display: grid; grid-template-columns: repeat(4, minmax(200px, 1fr)); gap: 12px; overflow-x: auto; }
+.board-column { background: var(--surface, #f1f1ec); border: 1px solid var(--ln); border-radius: 12px; padding: 12px; }
+.board-column h3 { margin: 0 0 12px; font-size: 1rem; }
+.board-count { display: inline-block; border-radius: 20px; padding: 2px 8px; background: #d7e4da; }
+.board-card { background: white; border: 1px solid var(--ln); border-radius: 9px; padding: 12px; margin-bottom: 8px; color: #26352d; }
+.board-card p { margin: 5px 0; }
+.board-card a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 700; }
+@media (max-width: 600px) { .order-board { grid-template-columns: 1fr; overflow: visible; } }

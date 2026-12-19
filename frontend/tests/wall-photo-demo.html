@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>הדגמת ניתוח גומחה</title>
+<link rel="stylesheet" href="../css/style.css">
+<link rel="stylesheet" href="../css/designer.css">
+<main style="max-width:650px;margin:24px auto;padding:16px">
+  <h1>הדגמת תמונת גומחה</h1>
+  <p>סביבת בדיקה מקומית עם תשובה מדומה. לא נשלחת תמונה ל־Claude.</p>
+  <button class="btn" id="load">טעינת תמונת גומחה לדוגמה</button>
+  <section class="wall-photo" id="demo"></section>
+  <p role="status" id="result"></p>
+</main>
+<script type="module">
+  import { createWallPhoto } from "../js/wall-photo.js";
+  window.fetch = async () => new Response(JSON.stringify({
+    estimate: { width_cm: 240, height_cm: 250, depth_cm: 60 },
+    material: "walnut", reason: "הדגמה בלבד של הצעת עץ בגוון חם."
+  }), { status: 200, headers: { "Content-Type": "application/json" } });
+  const photo = createWallPhoto({
+    beforeSend: async () => {}, getConfig: () => ({ id: "demo" }),
+    constraints: () => ({ width: [600,4000], height: [1800,2800], depth: [350,700] }),
+    materials: () => [{ code: "walnut", name: "אגוז" }],
+    applyPhoto: async (values) => {
+      document.querySelector("#result").textContent = "אושרו בהדגמה: " + JSON.stringify(values);
+    }
+  });
+  const root = document.querySelector("#demo");
+  photo.mount(root);
+  document.querySelector("#load").onclick = async () => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 800; canvas.height = 520;
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = "#d7c9b8"; ctx.fillRect(0,0,800,520);
+    ctx.fillStyle = "#9d8b77"; ctx.fillRect(130,50,540,400);
+    ctx.fillStyle = "#b9aa98"; ctx.fillRect(150,65,500,365);
+    ctx.fillStyle = "#a18e79"; ctx.fillRect(0,450,800,70);
+    const blob = await new Promise(resolve => canvas.toBlob(resolve, "image/jpeg"));
+    const transfer = new DataTransfer();
+    transfer.items.add(new File([blob], "niche-demo.jpg", { type: "image/jpeg" }));
+    const input = root.querySelector("input[type=file]");
+    input.files = transfer.files;
+    input.dispatchEvent(new Event("change"));
+  };
+</script>
+</html>

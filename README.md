@@ -19,6 +19,11 @@ python -m http.server 5173          # open http://localhost:5173 (use "localhost
 ```
 
 Noa (the AI agent) needs Claude credentials on the backend: `ant auth login`, or set `ANTHROPIC_API_KEY`.
+
+For a local wall-photo walkthrough without Claude, start the backend with
+`WALL_PHOTO_DEMO=true` in development. The photo endpoint returns a clearly
+labelled fixed example and never calls Claude in this mode. Disable the flag
+to use real vision analysis. The flag is ignored outside development.
 Without them, the designer works manually and Noa reports that she is unavailable.
 
 Tests: `cd backend && .venv/Scripts/python -m pytest -q` (domain rules, pricing, permissions, order/revision/payment flow, agent gateway with a fake Claude).
@@ -57,3 +62,44 @@ See `backend/.env.example`. Nothing has been deployed yet.
 - **T15:** no reject/cancel/refund flow.
 - **U04:** UI strings are Hebrew in place, not yet extracted for translation.
 - **Not built:** image upload for catalog (Supabase Storage), DB migrations (uses `create_all`), mobile designer layout (U19).
+
+## Database migrations and browser tests
+
+Run commands from `backend` with the configured `DATABASE_URL`.
+
+```bash
+python -m app.migrate upgrade
+python -m app.migrate check
+```
+
+A new database is migrated automatically in development. Production runs the
+upgrade as a pre-deploy command and checks the revision at startup. Existing
+unversioned databases are deliberately rejected. Back up the database first,
+verify the target URL, then run `python -m app.migrate adopt` once to compare
+the legacy schema with the initial revision and stamp it. Adoption refuses
+schema differences. Review any differences with the database owner before
+making changes. Run `upgrade` and `check` afterwards. Do not downgrade a live
+database without a tested backup.
+
+To create a migration, run `alembic revision --autogenerate -m "description"`
+from `backend`, inspect the generated revision and test it on a disposable
+database before deployment.
+
+From the repository root, install the backend and browser-test requirements
+in the same virtual environment, then run
+
+```bash
+pip install -r backend/requirements.txt -r e2e/requirements.txt
+python -m playwright install chromium
+python e2e/run.py
+node --test frontend/tests/*.test.*
+```
+
+The browser test starts isolated local services with a temporary SQLite database,
+uses synthetic accounts, and exercises the sandbox payment flow. CI runs it
+on pull requests to dev and main.
+
+Frontend text is stored in `frontend/js/strings.he.js`. HTML uses
+`data-i18n` and `data-i18n-attrs`, and JavaScript uses `he(key)`. Keep keys
+stable when editing translations. Server validation messages remain owned by
+the API.
