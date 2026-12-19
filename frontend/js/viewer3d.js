@@ -5,6 +5,7 @@ import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { CSS2DObject, CSS2DRenderer } from "three/addons/renderers/CSS2DRenderer.js";
 import { cellWidth, doorCount, hasRail } from "./geometry.js";
+import { buildBackdrop } from "./backdrop.js";
 
 const M = (mm) => mm / 1000;
 const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim() || "#888";
@@ -98,6 +99,9 @@ export class Viewer {
     this.scene.add(this.grid);
     this.root = new THREE.Group();
     this.scene.add(this.root);
+    this.backdrop = buildBackdrop(THREE);
+    this.backdropOn = true;
+    this.scene.add(this.backdrop.group);
 
     this.lineMat = new THREE.LineBasicMaterial({ color: css("--ink") });
     this.dashMat = new THREE.LineDashedMaterial({ color: css("--ink"), dashSize: 0.03, gapSize: 0.02 });
@@ -235,6 +239,7 @@ export class Viewer {
     const size = box.getSize(new THREE.Vector3()), center = box.getCenter(new THREE.Vector3());
     const r = Math.max(size.x, size.y, size.z);
     this.controls.target.copy(center);
+    if (this.backdrop) this.backdrop.group.position.x = center.x;
     const walkin = this.data?.category === "walkin";
     // Distance that fits the largest side in the narrower field of view, plus margin for labels.
     const fov = THREE.MathUtils.degToRad(this.camera.fov) * Math.min(1, this.camera.aspect);
@@ -310,6 +315,7 @@ export class Viewer {
         helpers.push([object, object.visible]); object.visible = false;
       }
     });
+    if (this.backdrop) { helpers.push([this.backdrop.group, this.backdrop.group.visible]); this.backdrop.group.visible = false; }
     const gridVisible = this.grid.visible;
     this.grid.visible = false;
     try {
@@ -760,11 +766,17 @@ export class Viewer {
     });
   }
 
+  setBackdrop(on) {
+    this.backdropOn = on;
+    this._applyMode();
+  }
+
   _applyMode() {
     const lines = this.mode === "lines";
     this.scene.background = new THREE.Color(css(lines ? "--bg" : "--stage"));
     if (this.lighting && !lines) this.scene.background.multiplyScalar(0.55);
     this.grid.visible = lines;
+    if (this.backdrop) this.backdrop.group.visible = this.backdropOn && !lines;
     this.root.traverse((o) => {
       if (o.userData.edges) o.visible = lines;
       if (!o.isMesh || !o.userData.solid) return;
@@ -907,6 +919,7 @@ export class Viewer {
       }
       this.controls.update();
       this._magicFrame(now);
+      if (!reducedMotion.matches && this.backdrop.group.visible) this.backdrop.float(now);
       this.renderer.render(this.scene, this.camera);
       this.labels.render(this.scene, this.camera);
       requestAnimationFrame(tick);

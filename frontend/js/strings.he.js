@@ -455,6 +455,7 @@ export const strings = {
   "html_0452": "קווים ומידות",
   "html_0453": "✦ תאורה",
   "html_0454": "מרכוז",
+  "backdrop_toggle": "רקע קסום",
   "html_0455": "ייצוא GLB",
   "html_0456": "ייצוא USDZ לאייפון",
   "html_0457": "הצבה בחדר (AR)",

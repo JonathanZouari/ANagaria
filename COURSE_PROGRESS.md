@@ -86,6 +86,9 @@ Fixed, with regression tests in `backend/tests/test_review_fixes.py` where the s
 Added after comparing with other wardrobe configurators: undo / redo (also Cmd/Ctrl+Z) and a short measuring guide.
 Lead time, delivery price and payment provider are business decisions and were not invented.
 
+The 3D stage has an original "enchanted hall" backdrop (`frontend/js/backdrop.js`) with an on/off button. It is
+scenery only: hidden in the lines view and left out of exports and the share image.
+
 Verified locally: 61 backend tests, 19 frontend tests, the Playwright order journey, a browser check of the new
 behaviour, and the accessibility walkthrough.
 

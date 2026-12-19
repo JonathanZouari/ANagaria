@@ -94,6 +94,10 @@ async function start() {
     },
     onSampleSelect: () => { $("#sample-status").textContent = (he("designer_js_0182")); }
   });
+  if (localStorage.getItem("backdrop") === "off") {
+    $("#backdrop-btn").setAttribute("aria-pressed", "false");
+    viewer.setBackdrop(false);
+  }
   viewer.setMaterials(options.materials);
   S = { ...S, options, view, visited, materials: Object.fromEntries(options.materials.map((m) => [m.code, m.name])) };
   chat = createChat($("#chat"), {
@@ -393,6 +397,12 @@ document.addEventListener("keydown", (e) => {
 });
 
 $("#doors-btn").addEventListener("click", () => { S = { ...S, doorsOpen: !S.doorsOpen }; viewer.setDoors(S.doorsOpen); render(); });
+$("#backdrop-btn").addEventListener("click", (e) => {
+  const on = e.currentTarget.getAttribute("aria-pressed") !== "true";
+  e.currentTarget.setAttribute("aria-pressed", String(on));
+  localStorage.setItem("backdrop", on ? "on" : "off");
+  viewer.setBackdrop(on);
+});
 $("#lighting-btn").addEventListener("click", () => {
   S = { ...S, lighting: !S.lighting };
   $("#lighting-btn").setAttribute("aria-pressed", String(S.lighting));
