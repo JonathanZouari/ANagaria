@@ -139,7 +139,7 @@ async function catalog() {
     <table class="spec"><tr><th scope="col">${he("admin_js_0108")}</th><th scope="col">${he("admin_js_0097")}</th><th scope="col">${he("admin_js_0102")}</th><th scope="col">${he("admin_js_0104")}</th><th scope="col"><span class="sr-only">${he("a11y_actions")}</span></th></tr>
     ${list.map((m) => `<tr data-id="${m.id}"><td><div class="thumb" style="width:110px">${elevationSVG(m.template, { width: 90 })}</div></td>
       <td><div class="field" style="margin:0"><label class="sr-only" for="t${m.id}">${he("admin_js_0097")}</label><input id="t${m.id}" name="title" value="${esc(m.title)}"></div></td>
-      <td><div class="field" style="margin:0"><label class="sr-only" for="p${m.id}">${he("admin_js_0102")}</label><input id="p${m.id}" name="price" type="number" min="0" dir="ltr"
+      <td><div class="field" style="margin:0"><label class="sr-only" for="p${m.id}">${he("admin_js_0102")}</label><input id="p${m.id}" name="price" type="number" min="1" dir="ltr"
         value="${m.fixed_price ?? ""}" placeholder="${he("admin_js_0103")}"></div></td>
       <td><label class="switch"><input type="checkbox" name="active" ${m.active ? "checked" : ""}><span class="sr-only">${he("admin_js_0104")}</span></label></td>
       <td><button class="btn sm" data-save>${he("admin_js_0105")}</button></td></tr>`).join("")}</table>`;
@@ -179,12 +179,12 @@ function fields(obj, path = []) {
     const p = [...path, k], id = p.join(".");
     if (Array.isArray(v)) {
       return `<div class="field"><span style="font-weight:500">${esc(id)}</span><div style="display:flex;gap:8px">
-        ${v.map((x, i) => `<input aria-label="${esc(id)} ${i ? (he("admin_js_0117")) : (he("admin_js_0118"))}" type="number" data-path="${esc(id)}" data-index="${i}" value="${x}" dir="ltr">`).join("")}</div></div>`;
+        ${v.map((x, i) => `<input aria-label="${esc(id)} ${i ? (he("admin_js_0117")) : (he("admin_js_0118"))}" type="number" min="0" required data-path="${esc(id)}" data-index="${i}" value="${x}" dir="ltr">`).join("")}</div></div>`;
     }
     if (v && typeof v === "object") return `<fieldset class="card" style="margin-bottom:14px"><legend>${esc(id)}</legend>${fields(v, p)}</fieldset>`;
     if (typeof v === "boolean") return `<label class="switch"><input type="checkbox" data-path="${esc(id)}" ${v ? "checked" : ""}> ${esc(id)}</label>`;
     return `<div class="field"><label for="f-${esc(id)}">${esc(id)}</label><input id="f-${esc(id)}" data-path="${esc(id)}" dir="ltr"
-      ${typeof v === "number" ? 'type="number"' : ""} value="${esc(v)}"></div>`;
+      ${v === null ? 'type="number" min="0"' : typeof v === "number" ? 'type="number" min="0" required' : ""} value="${esc(v)}"></div>`;
   }).join("");
 }
 
@@ -195,6 +195,7 @@ function collect(original) {
     const parent = keys.reduce((o, k) => o[k], out);
     if (el.dataset.index != null) parent[last][Number(el.dataset.index)] = Number(el.value);
     else if (el.type === "checkbox") parent[last] = el.checked;
+    else if (el.type === "number" && el.value === "") delete parent[last];  // still unpriced, never 0
     else parent[last] = el.type === "number" ? Number(el.value) : el.value;
   });
   return out;
@@ -202,14 +203,19 @@ function collect(original) {
 
 async function rules(kind) {
   const r = await api(`/admin/rules/${kind}`);
+  const data = structuredClone(r.data);
+  if (kind === "pricing") {
+    // A material added later has no percentage yet: give it an empty field.
+    for (const m of await api("/admin/materials")) if (m.active && !(m.code in data.material_pct)) data.material_pct[m.code] = null;
+  }
   const note = kind === "pricing" ? (he("admin_js_0119"))
                                    : (he("admin_js_0120"));
   view.innerHTML = `<p>${he("admin_js_0121")}<strong>${r.version}</strong> · ${new Date(r.created_at).toLocaleString("he-IL")}</p>
     <p class="small">${note} ${he("admin_js_0122")}</p>
-    <form>${fields(r.data)}<button class="btn primary">${he("admin_js_0123")}</button></form>`;
+    <form>${fields(data)}<button class="btn primary">${he("admin_js_0123")}</button></form>`;
   view.querySelector("form").addEventListener("submit", async (e) => {
     e.preventDefault();
-    try { const res = await api(`/admin/rules/${kind}`, { method: "PUT", body: collect(r.data) }); toast(`${he("admin_js_0124")}${res.version}`); rules(kind); }
+    try { const res = await api(`/admin/rules/${kind}`, { method: "PUT", body: collect(data) }); toast(`${he("admin_js_0124")}${res.version}`); rules(kind); }
     catch (err) { toast(err.message); }
   });
 }

@@ -146,3 +146,8 @@ body.designer { height: 100vh; overflow: hidden; display: grid; grid-template-ro
 .stage-extras { position: absolute; bottom: 40px; inset-inline-end: 14px; z-index: 2; background: var(--paper, #fff); padding: 8px; border-radius: 8px; max-height: 45%; overflow: auto; }
 .stage-extras summary { cursor: pointer; }
 .stage-extras[open] .btn { margin: 4px; }
+
+.history { display: inline-flex; gap: 6px; }
+.measure-guide summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 500; }
+.measure-guide ul { margin: 0 0 8px; padding-inline-start: 20px; }
+.measure-guide li { margin-bottom: 4px; }

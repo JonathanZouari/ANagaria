@@ -1,3 +1,8 @@
+import os
+import subprocess
+import sys
+from pathlib import Path
+
 import pytest
 from fastapi import HTTPException
 from starlette.requests import Request
@@ -50,3 +55,20 @@ def test_sandbox_payment_is_blocked_outside_development(client, monkeypatch):
     assert client.get(f"{API}/payments/sandbox/sbx_any").status_code == 503
     done = client.post(f"{API}/payments/sandbox/sbx_any/complete", data={"outcome": "succeeded"})
     assert done.status_code == 503
+
+
+def test_customer_gets_no_payment_link_outside_development(client, customer, admin_headers, monkeypatch):
+    conf = client.post(f"{API}/configurations", json={"category": "wardrobe"}, headers=customer).json()
+    order = client.post(f"{API}/configurations/{conf['id']}/submit", headers=customer).json()
+    client.post(f"{API}/admin/orders/{order['id']}/review", json={}, headers=admin_headers)
+    monkeypatch.setattr(settings, "IS_DEV", False)
+    seen = client.get(f"{API}/orders/{order['id']}", headers=customer).json()["payment"]
+    assert seen["url"] is None and seen["online"] is False
+    assert client.post(f"{API}/orders/{order['id']}/payment-link", headers=customer).status_code == 503
+
+
+def test_unset_app_env_means_production():
+    env = {k: v for k, v in os.environ.items() if k not in ("APP_ENV", "SECRET_KEY", "PAYMENT_WEBHOOK_SECRET")}
+    run = subprocess.run([sys.executable, "-c", "import app.settings"], cwd=Path(__file__).parents[1], env=env,
+                         capture_output=True, text=True)
+    assert run.returncode != 0 and "SECRET_KEY must be set" in run.stderr

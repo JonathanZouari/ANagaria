@@ -112,7 +112,7 @@ class ModelIn(BaseModel):
     config_id: str = Field(max_length=40)
     title: str = Field(min_length=2, max_length=120)
     description: str = Field(default="", max_length=2000)
-    fixed_price: int | None = Field(default=None, ge=0, le=10_000_000)
+    fixed_price: int | None = Field(default=None, ge=1, le=10_000_000)  # 0 is never a price
 
 
 @router.post("/catalog/models")
@@ -133,7 +133,7 @@ def create_model(body: ModelIn, admin: User = Depends(require_admin), db: Sessio
 class ModelPatch(BaseModel):
     title: str | None = Field(default=None, min_length=2, max_length=120)
     description: str | None = Field(default=None, max_length=2000)
-    fixed_price: int | None = Field(default=None, ge=0, le=10_000_000)
+    fixed_price: int | None = Field(default=None, ge=1, le=10_000_000)  # 0 is never a price
     clear_fixed_price: bool = False
     active: bool | None = None
     sort: int | None = Field(default=None, ge=0, le=10000)

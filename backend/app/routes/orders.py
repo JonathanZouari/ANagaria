@@ -49,6 +49,7 @@ def accept(order_id: int, body: AcceptIn, user: User = Depends(require_user), db
 def payment_link(order_id: int, user: User = Depends(require_user), db: Session = Depends(get_db)):
     """Idempotent: returns the eligible link, or re-issues one after a failed attempt."""
     order = _own_order(db, order_id, user)
+    development_only()
     if order.status != workflow.PAYMENT_PENDING:
         raise error(409, "not_eligible", "התשלום יתאפשר רק אחרי אישור הנגר ואישורכם")
     payment = workflow.issue_payment_if_eligible(db, order)

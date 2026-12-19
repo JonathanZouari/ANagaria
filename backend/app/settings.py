@@ -7,7 +7,8 @@ def _env(name: str, default: str = "") -> str:
     return os.environ.get(name) or default
 
 
-APP_ENV = _env("APP_ENV", "development")
+# Unset means production: a deployment that forgets this must not open development shortcuts.
+APP_ENV = _env("APP_ENV", "production")
 IS_DEV = APP_ENV == "development"
 
 DATABASE_URL = _env("DATABASE_URL", "sqlite:///./dev.db")
@@ -18,7 +19,7 @@ if DATABASE_URL.startswith("postgres://") or DATABASE_URL.startswith("postgresql
 SECRET_KEY = _env("SECRET_KEY")
 if not SECRET_KEY:
     if not IS_DEV:
-        raise RuntimeError("SECRET_KEY must be set outside development")
+        raise RuntimeError("SECRET_KEY must be set outside development (for a local run set APP_ENV=development)")
     SECRET_KEY = secrets.token_hex(32)  # dev only: tokens reset on restart
 
 TOKEN_TTL_SECONDS = int(_env("TOKEN_TTL_SECONDS", str(7 * 24 * 3600)))

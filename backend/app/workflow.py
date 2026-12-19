@@ -11,7 +11,7 @@ import hmac
 import json
 import secrets
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -29,10 +29,17 @@ def submit(db: Session, user: User, conf: Configuration) -> Order:
         raise error(403, "forbidden", "אפשר לשלוח רק עיצוב ששמור אצלכם")
     if conf.locked:
         raise error(409, "already_submitted", "העיצוב כבר נשלח לבדיקה")
+    # Claim the design in one statement: two requests at once must not create two orders.
+    claimed = db.execute(update(Configuration)
+                         .where(Configuration.id == conf.id, Configuration.locked.is_(False),
+                                Configuration.version == conf.version)
+                         .values(locked=True, saved=True))
+    if claimed.rowcount != 1:  # type: ignore[attr-defined]
+        db.rollback()
+        raise error(409, "already_submitted", "העיצוב כבר נשלח או השתנה בינתיים. רעננו את הדף.")
     quote = store_quote(db, conf.id, conf.version)
     order = Order(customer_id=user.id, config_id=conf.id, submitted_version=conf.version,
                   current_version=conf.version, current_quote_id=quote.id, status=SUBMITTED)
-    conf.locked = conf.saved = True
     db.add(order)
     db.flush()
     # Submitting is the customer's acceptance of exactly this version and quote.
@@ -121,7 +128,7 @@ def sign(body: bytes) -> str:
 
 
 def verify_signature(body: bytes, signature: str | None) -> bool:
-    return bool(signature) and hmac.compare_digest(sign(body), signature or "")
+    return bool(signature) and hmac.compare_digest(sign(body).encode(), (signature or "").encode())
 
 
 def process_event(db: Session, body: bytes) -> str:
@@ -174,7 +181,9 @@ def order_view(db: Session, order: Order, admin: bool = False) -> dict:
         "current": {"version": order.current_version, "data": version_data(db, order.config_id, order.current_version),
                     "quote": quote_view(cur_quote) if cur_quote else None},
         "payment": {"status": payment.status, "amount": payment.amount, "currency": payment.currency,
-                    "url": payment.url if payment.status == "pending" else None,
+                    "url": payment.url if payment.status == "pending" and settings.IS_DEV else None,
+                    # Only the development sandbox can take a payment until a provider exists (T06).
+                    "online": settings.IS_DEV,
                     "version": payment.config_version} if payment else None,
     }
     if admin:

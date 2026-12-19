@@ -131,7 +131,7 @@ export function keepFocus(root, redraw) {
   if (!selector) return pending.delete(root);
   const next = root.querySelector(selector);
   // A stepper that reached its limit hands focus to its other button.
-  const target = next?.disabled ? next.closest(".stepper, .counter")?.querySelector("button:not(:disabled)") : next;
+  const target = next?.disabled ? next.closest(".stepper, .counter, .history")?.querySelector("button:not(:disabled)") : next;
   if (target && !target.disabled) {
     target.focus({ preventScroll: true });
     pending.delete(root);

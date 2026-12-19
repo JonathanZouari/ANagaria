@@ -43,7 +43,7 @@ def read_token(token: str) -> int | None:
         uid, exp, sig = token.split(".")
     except ValueError:
         return None
-    if not hmac.compare_digest(sig, _sign(f"{uid}.{exp}")) or int(exp) < time.time():
+    if not hmac.compare_digest(sig.encode(), _sign(f"{uid}.{exp}").encode()) or int(exp) < time.time():
         return None
     return int(uid)
 
@@ -77,7 +77,10 @@ def optional_user(authorization: str | None = Header(default=None), db: Session 
     if not authorization or not authorization.startswith("Bearer "):
         return None
     uid = read_token(authorization[7:])
-    return db.get(User, uid) if uid else None
+    user = db.get(User, uid) if uid else None
+    if user is None:  # say so, instead of treating an expired login as a stranger ("not found")
+        raise error(401, "session_expired", "ההתחברות פגה. התחברו שוב.")
+    return user
 
 
 def require_user(user: User | None = Depends(optional_user)) -> User:

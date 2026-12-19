@@ -53,7 +53,7 @@ See the migration instructions in README.md.
 
 ## Integration of tasks 1–18 with accessibility (19.12.2026)
 
-Branch `review/tasks-1-18` (local, not pushed, not merged into `dev` or `main`): `feat/course-infrastructure`
+Branch `review/tasks-1-18` (draft PR https://github.com/matanshaul-arch/ANagaria/pull/1, not merged into `dev` or `main`): `feat/course-infrastructure`
 (tasks 1–18) plus `feat/accessibility`. It replaces the "continuing with task 14" steps above.
 
 Upstream pull requests for tasks 13, 14, 15 and 16–18 are #28, #29, #30 and #31, as recorded in
@@ -70,7 +70,24 @@ cancellation and refunds (T15), notifications (T10), business details for the ac
 `TRUSTED_PROXY_HOPS` verification on the first deploy, and no production migration was run.
 `accessibility.html` and `sitemap.html` hold their text in the page, not in `strings.he.js`.
 
-Security findings left open (low or needing a decision): `APP_ENV` defaults to development when unset, so every
-deployment must set it; approval still creates a sandbox link in production, which shows a raw 503 page; no rate
-limit on creating designs and no request size cap; account enumeration at registration; non-ASCII signatures
-return 500; no CSP; `/docs` is public; `frontend/tests/` is published by the Docker image.
+## Code review and fixes (19.12.2026)
+
+Fixed, with regression tests in `backend/tests/test_review_fixes.py` where the server is involved:
+
+- `APP_ENV` unset now means production; outside development the customer gets no payment link or pay button.
+- Wall-photo analysis forced a `tool_choice` that the model rejects, so it could not work with a real key. It now
+  uses structured output. **Not verified against the live API.**
+- Noa's design comparisons read centimetres and 1-based cell numbers as millimetres and 0-based.
+- An emptied price was published as 0, and a material added by the admin could not be priced.
+- Two simultaneous submissions could create two orders.
+- An expired login showed "design not found"; non-ASCII credentials returned 500.
+- A reply cut off during a tool call broke the rest of the conversation.
+
+Added after comparing with other wardrobe configurators: undo / redo (also Cmd/Ctrl+Z) and a short measuring guide.
+Lead time, delivery price and payment provider are business decisions and were not invented.
+
+Verified locally: 61 backend tests, 19 frontend tests, the Playwright order journey, a browser check of the new
+behaviour, and the accessibility walkthrough.
+
+Security findings left open (low or needing a decision): no rate limit on creating designs and no request size cap;
+account enumeration at registration; no CSP; `/docs` is public; `frontend/tests/` is published by the Docker image.
