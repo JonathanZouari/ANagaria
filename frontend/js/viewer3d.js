@@ -33,10 +33,15 @@ function woodTexture(color, edge) {
 }
 
 export class Viewer {
-  constructor(container, { onCellClick }) {
+  constructor(container, { onCellClick, onSampleSelect = () => {} }) {
     this.container = container;
     this.onCellClick = onCellClick;
+    this.onSampleSelect = onSampleSelect;
     this.materials = {};
+    this.sampleLayouts = new Map();
+    this.sampleSelection = null;
+    this.sampleRails = new Map();
+    this.garments = [];
     this.mode = "wood";
     this.doorT = 1;
     this.doorTarget = 1;
@@ -72,6 +77,9 @@ export class Viewer {
     this.black = new THREE.MeshStandardMaterial({ color: 0x1b1b1b, roughness: 0.5 });
     this.brass = new THREE.MeshStandardMaterial({ color: 0xb08d57, metalness: 0.8, roughness: 0.35 });
     this.mirror = new THREE.MeshStandardMaterial({ color: 0xdfe7ea, metalness: 1, roughness: 0.06 });
+    this.sampleMats = [0x527e9b, 0xb96a50, 0x70937a, 0xe0c89e].map(
+      (color) => new THREE.MeshStandardMaterial({ color, roughness: 0.9 })
+    );
     this.hitMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false });
     this.badMat = new THREE.MeshBasicMaterial({ color: css("--bad"), transparent: true, opacity: 0.22, depthWrite: false });
     this.selMat = new THREE.LineBasicMaterial({ color: css("--gr") });
@@ -92,15 +100,20 @@ export class Viewer {
     }));
   }
 
-  update(data, c, { selected = null, badCells = [], mode = this.mode, doorsOpen = true } = {}) {
+  update(data, c, { selected = null, badCells = [], mode = this.mode, doorsOpen = true, samples = false } = {}) {
     this.data = data;
     this.mode = mode;
+    this.samples = samples && mode !== "lines";
+    this.sampleInteractive = this.samples && doorsOpen;
     this.doorTarget = doorsOpen ? 1 : 0;
     this._dispose();
+    this.sampleRails.clear();
+    this.garments = [];
     this.doors = [];
     this.hits = [];
     const mat = this.materials[data.material] || Object.values(this.materials)[0];
     data.walls.forEach((wall, wi) => this.root.add(this._wall(data, wall, wi, c, mat, selected, badCells)));
+    if (this.sampleSelection && !this.sampleRails.has(this.sampleSelection.key)) this.sampleSelection = null;
     this._dims(data);
     this._applyMode();
     const key = `${data.category}:${data.walls.length}`;
@@ -165,6 +178,7 @@ export class Viewer {
       for (let s = 1; s <= cell.shelves; s++) {
         const sy = y + ((shelfTop - y) * s) / (cell.shelves + 1);
         this._box(iw, p, D - 0.04, mat.body, cx, sy, D / 2, g);
+        if (this.samples) this._towels(g, cx, sy + p / 2, D / 2, iw, D, Math.min(0.18, (shelfTop - y) / (cell.shelves + 1) - p));
       }
       if (hasRail(cell)) {
         const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, iw, 16), this.metal);
@@ -172,6 +186,7 @@ export class Viewer {
         rail.position.set(cx, top - 0.08, D / 2);
         rail.userData.solid = true;
         g.add(rail);
+        if (this.samples) this._dressRail(g, wi + ":" + ci, cx, top - 0.08, D / 2, iw, M(c.hang_height));
       }
       const bad = badCells.some((b) => b[0] === wi && b[1] === ci);
       const isSel = selected && selected.wall === wi && selected.cell === ci;
@@ -187,6 +202,74 @@ export class Viewer {
     });
     this._doors(data, wall, wi, c, mat, g, W, H, D, p);
     return g;
+  }
+
+  // Decorative samples are deliberately excluded from the physical model export.
+  _towels(parent, x, y, z, width, depth, clearance) {
+    if (clearance < 0.045 || width < 0.08) return;
+    const w = Math.min(width * 0.72, 0.42), d = Math.min(depth * 0.62, 0.34);
+    const h = Math.min(0.045, clearance / 3);
+    for (let i = 0; i < 2; i++) {
+      this._box(w, h, d, this.sampleMats[2 + i], x, y + h * (i + 0.5), z, parent, false);
+    }
+  }
+
+  _dressRail(parent, key, x, y, z, width, space) {
+    if (!this.sampleLayouts.has(key)) this.sampleLayouts.set(key, [{ type: "shirt", offset: 0.5 }]);
+    const items = this.sampleLayouts.get(key);
+    this.sampleRails.set(key, { width });
+    const garmentWidth = Math.min(0.52, width / Math.max(1, items.length) * 0.84);
+    items.forEach((item, index) => {
+      const group = new THREE.Group();
+      const travel = width - garmentWidth;
+      group.position.set(x - travel / 2 + item.offset * travel, y, z + index * 0.002);
+      group.userData.garment = { key, index, center: x, travel, angle: 0, velocity: 0 };
+      this._shirt(group, 0, 0, 0, garmentWidth, space, item.type);
+      parent.add(group);
+      this.garments.push(group);
+    });
+  }
+
+  addSample(type) {
+    const key = this.sampleSelection?.key || this.sampleRails.keys().next().value;
+    const rail = this.sampleRails.get(key), items = this.sampleLayouts.get(key);
+    if (!rail || !items || items.length >= Math.min(5, Math.floor(rail.width / 0.26))) return false;
+    items.push({ type: type === "coat" ? "coat" : "shirt", offset: 0.5 });
+    items.forEach((item, i) => { item.offset = items.length === 1 ? 0.5 : i / (items.length - 1); });
+    this.sampleSelection = { key, index: items.length - 1 };
+    return true;
+  }
+
+  removeSample() {
+    const selected = this.sampleSelection, items = this.sampleLayouts.get(selected?.key);
+    if (!items || !items[selected.index]) return false;
+    items.splice(selected.index, 1);
+    this.sampleSelection = null;
+    return true;
+  }
+
+  _shirt(parent, x, railY, z, width, space, type) {
+    const w = width, h = Math.min(space * 0.78, type === "coat" ? 0.82 : 0.68);
+    if (w < 0.06 || h < 0.08) return;
+    const shape = new THREE.Shape();
+    const points = type === "coat"
+      ? [[-0.2, 0], [0.2, 0], [0.48, -0.2], [0.5, -0.72], [0.34, -0.74], [0.26, -0.32], [0.34, -1], [-0.34, -1], [-0.26, -0.32], [-0.34, -0.74], [-0.5, -0.72], [-0.48, -0.2]]
+      : [[-0.22, 0], [0.22, 0], [0.5, -0.22], [0.36, -0.4],
+        [0.25, -0.29], [0.25, -1], [-0.25, -1], [-0.25, -0.29], [-0.36, -0.4], [-0.5, -0.22]];
+    points.forEach(([px, py], i) => i ? shape.lineTo(px * w, py * h) : shape.moveTo(px * w, py * h));
+    shape.closePath();
+    const shirt = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth: 0.018, bevelEnabled: false }), this.sampleMats[type === "coat" ? 1 : 0]);
+    shirt.position.set(x, railY - 0.065, z);
+    parent.add(shirt);
+    const hanger = (ax, ay, bx, by) => {
+      const dx = bx - ax, dy = by - ay;
+      const bar = this._box(Math.hypot(dx, dy), 0.009, 0.009, this.sampleMats[3],
+        x + (ax + bx) / 2, railY + (ay + by) / 2, z + 0.01, parent, false);
+      bar.rotation.z = Math.atan2(dy, dx);
+    };
+    hanger(0, 0, -w * 0.22, -0.065);
+    hanger(0, 0, w * 0.22, -0.065);
+    hanger(-w * 0.22, -0.065, w * 0.22, -0.065);
   }
 
   _doors(data, wall, wi, c, mat, g, W, H, D, p) {
@@ -291,13 +374,57 @@ export class Viewer {
 
   _bindPointer() {
     const el = this.renderer.domElement, ray = new THREE.Raycaster(), v = new THREE.Vector2();
-    let down = null;
-    el.addEventListener("pointerdown", (e) => { down = [e.clientX, e.clientY]; });
-    el.addEventListener("pointerup", (e) => {
-      if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 5) return;
+    let down = null, drag = null;
+    const aim = (e) => {
       const r = el.getBoundingClientRect();
       v.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
       ray.setFromCamera(v, this.camera);
+    };
+    el.addEventListener("pointerdown", (e) => {
+      if (!this.sampleInteractive || e.button !== 0) return;
+      aim(e);
+      const hit = ray.intersectObjects(this.garments, true)[0];
+      if (!hit) return;
+      let group = hit.object;
+      while (group && !group.userData.garment) group = group.parent;
+      if (!group) return;
+      const info = group.userData.garment;
+      this.sampleSelection = { key: info.key, index: info.index };
+      this.onSampleSelect();
+      const normal = new THREE.Vector3(0, 0, 1).transformDirection(group.parent.matrixWorld);
+      const point = group.getWorldPosition(new THREE.Vector3());
+      drag = { group, pointer: e.pointerId, plane: new THREE.Plane().setFromNormalAndCoplanarPoint(normal, point),
+        lastX: e.clientX };
+      el.setPointerCapture(e.pointerId);
+      e.stopImmediatePropagation();
+    }, true);
+    el.addEventListener("pointermove", (e) => {
+      if (!drag || e.pointerId !== drag.pointer) return;
+      aim(e);
+      const point = ray.ray.intersectPlane(drag.plane, new THREE.Vector3());
+      if (point) {
+        drag.group.parent.worldToLocal(point);
+        const info = drag.group.userData.garment;
+        const offset = Math.max(0, Math.min(1, (point.x - info.center) / info.travel + 0.5));
+        this.sampleLayouts.get(info.key)[info.index].offset = offset;
+        drag.group.position.x = info.center + (offset - 0.5) * info.travel;
+        if (!REDUCED) info.velocity = Math.max(-3, Math.min(3, (e.clientX - drag.lastX) * 0.12));
+        drag.lastX = e.clientX;
+      }
+      e.stopImmediatePropagation();
+    }, true);
+    const finishDrag = (e) => {
+      if (!drag || e.pointerId !== drag.pointer) return;
+      drag = null;
+      if (el.hasPointerCapture(e.pointerId)) el.releasePointerCapture(e.pointerId);
+      e.stopImmediatePropagation();
+    };
+    el.addEventListener("pointerup", finishDrag, true);
+    el.addEventListener("pointercancel", finishDrag, true);
+    el.addEventListener("pointerdown", (e) => { down = [e.clientX, e.clientY]; });
+    el.addEventListener("pointerup", (e) => {
+      if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 5) return;
+      aim(e);
       const hit = ray.intersectObjects(this.hits || [], false)[0];
       if (hit) this.onCellClick(hit.object.userData.cell);
     });
@@ -322,6 +449,12 @@ export class Viewer {
     const tick = (now) => {
       const dt = (now - last) / 1000;
       last = now;
+      if (!REDUCED) for (const group of this.garments) {
+        const info = group.userData.garment, step = Math.min(dt, 0.05);
+        info.velocity += (-35 * info.angle - 7 * info.velocity) * step;
+        info.angle += info.velocity * step;
+        group.rotation.z = info.angle;
+      }
       if (this.doorT !== this.doorTarget) {
         const step = dt / 0.7;
         this.doorT = this.doorTarget > this.doorT ? Math.min(1, this.doorT + step) : Math.max(0, this.doorT - step);

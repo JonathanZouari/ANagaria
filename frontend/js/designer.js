@@ -3,14 +3,14 @@ import { api, auth, guest } from "./api.js";
 import { createChat } from "./chat.js";
 import { renderPrice, renderStep, STEPS } from "./panel.js";
 import { authModal, esc, LOGO, modal, toast } from "./ui.js";
-import { Viewer } from "./viewer3d.js";
+import { Viewer } from "./viewer3d.js?samples=2";
 
 const params = new URLSearchParams(location.search);
 const $ = (sel) => document.querySelector(sel);
 const orderMode = auth.user?.role === "admin" && params.get("order") ? Number(params.get("order")) : null;
 
 let S = { view: null, options: null, step: Number(params.get("step")) || 1, visited: new Set([1]), selected: null,
-          mode: "wood", doorsOpen: true, order: null, materials: {} };
+          mode: "wood", doorsOpen: true, samples: false, order: null, materials: {} };
 const set = (patch) => { S = { ...S, ...patch }; render(); };
 
 let viewer, chat, queue = Promise.resolve();
@@ -52,7 +52,10 @@ async function start() {
     history.replaceState(null, "", `?${next}`);
   }
   const visited = new Set(view.version > 1 || params.get("step") ? [1, 2, 3, 4] : [1]);
-  viewer = new Viewer($(".stage"), { onCellClick: (cell) => set({ selected: cell, step: 2, visited: new Set([...S.visited, 2]) }) });
+  viewer = new Viewer($(".stage"), {
+    onCellClick: (cell) => set({ selected: cell, step: 2, visited: new Set([...S.visited, 2]) }),
+    onSampleSelect: () => { $("#sample-status").textContent = "הבגד נבחר. גררו לצדדים על המוט."; }
+  });
   viewer.setMaterials(options.materials);
   S = { ...S, options, view, visited, materials: Object.fromEntries(options.materials.map((m) => [m.code, m.name])) };
   chat = createChat($("#chat"), {
@@ -94,7 +97,11 @@ function render() {
       ${iss.fix && !locked ? `<button class="btn primary sm" data-fix="${i}">${esc(iss.fix.label)}</button>` : ""}</div>`).join("");
   document.querySelectorAll("[data-mode]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.mode === S.mode)));
   $("#doors-btn").textContent = S.doorsOpen ? "סגירת דלתות" : "פתיחת דלתות";
-  viewer.update(view.data, S.options.constraints, { selected: S.selected, mode: S.mode, doorsOpen: S.doorsOpen,
+  $("#samples-btn").textContent = S.samples ? "הסתר בגדים לדוגמה" : "הצג בגדים לדוגמה";
+  $("#samples-btn").setAttribute("aria-pressed", String(S.samples));
+  for (const id of ["sample-type", "sample-add", "sample-remove"]) $("#" + id).hidden = !S.samples;
+  if (!S.samples) $("#sample-status").textContent = "";
+  viewer.update(view.data, S.options.constraints, { selected: S.selected, mode: S.mode, doorsOpen: S.doorsOpen, samples: S.samples,
     badCells: view.issues.filter((i) => i.cell != null).map((i) => [i.wall, i.cell]) });
   chat.refresh();
 }
@@ -203,6 +210,15 @@ document.addEventListener("change", (e) => {
 
 $("#doors-btn").addEventListener("click", () => { S = { ...S, doorsOpen: !S.doorsOpen }; viewer.setDoors(S.doorsOpen); render(); });
 $("#fit-btn").addEventListener("click", () => viewer.fit());
+$("#samples-btn").addEventListener("click", () => set({ samples: !S.samples }));
+$("#sample-add").addEventListener("click", () => {
+  $("#sample-status").textContent = viewer.addSample($("#sample-type").value) ? "הבגד נוסף. גררו אותו על המוט." : "אין מקום נוסף במוט שנבחר.";
+  render();
+});
+$("#sample-remove").addEventListener("click", () => {
+  $("#sample-status").textContent = viewer.removeSample() ? "הבגד הוסר." : "בחרו בגד בתצוגה להסרה.";
+  render();
+});
 
 start().catch((err) => {
   $("#panel").innerHTML = `<div class="alert" role="alert">${esc(err.message)}</div><p><a href="index.html">חזרה לדף הבית</a></p>`;

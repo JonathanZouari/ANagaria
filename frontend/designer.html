@@ -34,12 +34,19 @@
         </div>
         <button class="btn sm" type="button" id="doors-btn" style="background:var(--bg)">סגירת דלתות</button>
         <button class="btn sm" type="button" id="fit-btn" style="background:var(--bg)">מרכוז</button>
+        <button class="btn sm" type="button" id="samples-btn" aria-pressed="false">הצג בגדים לדוגמה</button>
+        <select id="sample-type" aria-label="סוג בגד לדוגמה">
+          <option value="shirt">חולצה</option><option value="coat">מעיל</option>
+        </select>
+        <button class="btn sm" type="button" id="sample-add">הוסף בגד למוט</button>
+        <button class="btn sm" type="button" id="sample-remove">הסר בגד נבחר</button>
+        <span id="sample-status" role="status"></span>
       </div>
       <div class="issues" id="issues" role="alert"></div>
       <p class="hint">גררו לסיבוב · גלגלת לזום · לחצו על תא לעריכה · התצוגה להמחשה בלבד, לא שרטוט ייצור</p>
     </section>
     <aside class="chat" id="chat" aria-label="נועה, העוזרת הדיגיטלית"></aside>
   </main>
-  <script type="module" src="js/designer.js"></script>
+  <script type="module" src="js/designer.js?samples=2"></script>
 </body>
 </html>
