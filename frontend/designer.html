@@ -23,7 +23,8 @@
     <span id="head-actions"></span>
   </header>
   <main class="d-main">
-    <section class="panel" aria-label="שליטה">
+    <section class="panel" id="designer-panel" aria-label="שליטה">
+      <div class="mobile-sheet-head"><strong>הגדרות הארון</strong><button type="button" class="btn" id="mobile-panel-close">סגירה</button></div>
       <div class="panel-body" id="panel"><p class="muted">טוען…</p></div>
       <div class="panel-foot" id="price" aria-live="polite"></div>
     </section>
@@ -72,6 +73,10 @@
     </section>
     <aside class="chat" id="chat" aria-label="נועה, העוזרת הדיגיטלית"></aside>
   </main>
+  <div class="mobile-actions" aria-label="כלי מעצב בטלפון">
+    <button type="button" class="btn primary" id="mobile-panel-toggle" aria-controls="designer-panel" aria-expanded="false">הגדרות הארון</button>
+    <button type="button" class="btn" id="mobile-chat-toggle" aria-controls="chat" aria-expanded="false">נועה</button>
+  </div>
   <dialog id="share-preview" aria-labelledby="share-title">
     <h2 id="share-title">תצוגה מקדימה לשיתוף</h2>
     <img id="share-img" alt="תמונת קטלוג של הארון עם מידות ומחיר">
@@ -81,5 +86,6 @@
     </div>
   </dialog>
   <script type="module" src="js/designer.js"></script>
+  <script type="module" src="js/mobile-designer.js"></script>
 </body>
 </html>

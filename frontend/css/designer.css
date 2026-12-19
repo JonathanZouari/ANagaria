@@ -99,21 +99,36 @@ body.designer { height: 100vh; overflow: hidden; display: grid; grid-template-ro
 .composer { display: flex; gap: 8px; padding: 10px 14px 14px; border-top: 1px solid var(--ln); align-items: center; }
 .composer input { flex: 1; min-height: 44px; border: 1.5px solid var(--ln); border-radius: 22px; padding: 0 14px; font: inherit; background: var(--bg); color: var(--ink); }
 
-/* Keep the 3D view and export controls reachable on a phone. */
+/* Mobile sheets leave the desktop layout unchanged. */
+.mobile-actions, .mobile-sheet-head { display: none; }
 @media (max-width: 760px) {
-  body.designer { height: auto; min-height: 100vh; overflow: auto; display: block; }
-  .d-head { flex-wrap: wrap; gap: 8px; padding: 10px 12px; }
-  .stepper { order: 3; flex: 1 0 100%; justify-content: flex-start; overflow-x: auto; }
-  .stepper button { flex: none; min-height: 44px; }
-  .d-main { flex-direction: column; }
-  .stage { order: -1; flex: none; width: 100%; height: 440px; }
-  .stage .tools { inset-inline: 10px; top: 10px; gap: 6px; }
-  .stage .tools .btn, .stage .tools .seg button { min-height: 44px; }
-  .stage .hint { padding-inline: 8px; }
-  .panel, .chat { width: 100%; border: 0; }
-  .panel-body { overflow: visible; }
-  .chat { min-height: 360px; border-top: 1px solid var(--ln); }
-  .chat.collapsed { width: 100%; min-height: 64px; }
+  body.designer { height: 100dvh; min-height: 0; overflow: hidden; display: grid; grid-template-rows: auto minmax(0, 1fr); }
+  .d-head { flex-wrap: wrap; gap: 6px; padding: 6px 10px; }
+  .d-head .save-state { font-size: 12px; }
+  .stepper { order: 3; flex: 1 0 100%; justify-content: space-between; flex-wrap: wrap; gap: 4px; }
+  .stepper button { flex: none; min-height: 44px; padding: 0 7px; gap: 4px; }
+  .d-main { display: block; min-height: 0; overflow: auto; padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); }
+  .stage { width: 100%; height: max(320px, calc(100dvh - 225px)); overflow: hidden; }
+  .stage .tools { inset-inline: 8px; top: 8px; gap: 4px; }
+  .stage .hint { padding-inline: 8px; font-size: 11px; }
+  .panel, .chat { display: none; position: fixed; z-index: 6; inset-inline: 0; bottom: calc(60px + env(safe-area-inset-bottom, 0px));
+    width: 100%; height: min(65dvh, 580px); min-height: 0; background: var(--bg); border: 1px solid var(--ln);
+    border-radius: 18px 18px 0 0; box-shadow: 0 -8px 24px rgb(0 0 0 / .18); overflow: hidden; }
+  .mobile-panel-open .panel, .mobile-chat-open .chat { display: flex; }
+  .mobile-chat-open .chat.collapsed { width: 100%; min-height: 0; align-items: stretch; }
+  .mobile-sheet-head { display: flex; align-items: center; justify-content: space-between; padding: 8px 14px; border-bottom: 1px solid var(--ln); }
+  .panel-body { overflow: auto; padding: 14px; }
+  .panel-foot { padding: 10px 14px; }
+  .panel-foot .lines { max-height: 72px; }
+  .mobile-actions { display: flex; position: fixed; z-index: 7; inset-inline: 0; bottom: 0; gap: 8px;
+    padding: 8px 12px calc(8px + env(safe-area-inset-bottom, 0px)); background: var(--bg); border-top: 1px solid var(--ln); }
+  .mobile-actions .btn { flex: 1; }
+  .designer :is(button, .btn, summary, select, input:not([type="range"]), .icon-btn, .chip, .tile) { min-height: 46px; min-width: 46px; }
+  .designer input[type="range"] { min-height: 46px; }
+  .d-head .logo { min-height: 46px; }
+  .lighting-panel { top: 104px; max-height: calc(100% - 115px); width: min(260px, calc(100% - 20px)); }
+  .stage-extras { bottom: 28px; }
+  .chat .chat-head [data-collapse] { display: none; }
 }
 #assembly-skip[hidden] { display: none; }
 

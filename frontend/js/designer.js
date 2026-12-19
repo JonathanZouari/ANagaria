@@ -57,7 +57,10 @@ async function start() {
   }
   const visited = new Set(view.version > 1 || params.get("step") ? [1, 2, 3, 4] : [1]);
   viewer = new Viewer($(".stage"), {
-    onCellClick: (cell) => set({ selected: cell, step: 2, visited: new Set([...S.visited, 2]) }),
+    onCellClick: (cell) => {
+      set({ selected: cell, step: 2, visited: new Set([...S.visited, 2]) });
+      document.dispatchEvent(new Event("designer-cell-selected"));
+    },
     onSampleSelect: () => { $("#sample-status").textContent = "הבגד נבחר. גררו לצדדים על המוט."; }
   });
   viewer.setMaterials(options.materials);
