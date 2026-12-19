@@ -3,6 +3,7 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { CSS2DObject, CSS2DRenderer } from "three/addons/renderers/CSS2DRenderer.js";
+import { shirtLength, shirtXs, TOWEL_H, TOWEL_W, towelStacks } from "./clothes.js";
 import { cellWidth, doorCount, hasRail } from "./geometry.js";
 
 const M = (mm) => mm / 1000;
@@ -40,6 +41,7 @@ export class Viewer {
     this.mode = "wood";
     this.doorT = 1;
     this.doorTarget = 1;
+    this.clothesOn = true;
     this.structureKey = null;
 
     this.renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -77,6 +79,9 @@ export class Viewer {
     this.selMat = new THREE.LineBasicMaterial({ color: css("--gr") });
     this.selFill = new THREE.MeshBasicMaterial({ color: css("--gr"), transparent: true, opacity: 0.22, depthWrite: false });
     this.badLine = new THREE.LineBasicMaterial({ color: css("--bad") });
+    // Sample clothes (task 3): fixed soft colors, so a rebuild looks the same.
+    this.cloth = [0xf4f1ea, 0xb9d3e6, 0x9ea5ab, 0xd9c3a0].map((color) => new THREE.MeshStandardMaterial({ color, roughness: 0.95 }));
+    this.hanger = new THREE.MeshStandardMaterial({ color: 0x6b6f75, roughness: 0.6 });
 
     this._bindPointer();
     new ResizeObserver(() => this._resize()).observe(container);
@@ -92,9 +97,10 @@ export class Viewer {
     }));
   }
 
-  update(data, c, { selected = null, badCells = [], mode = this.mode, doorsOpen = true } = {}) {
+  update(data, c, { selected = null, badCells = [], mode = this.mode, doorsOpen = true, clothes = this.clothesOn } = {}) {
     this.data = data;
     this.mode = mode;
+    this.clothesOn = clothes;
     this.doorTarget = doorsOpen ? 1 : 0;
     this._dispose();
     this.doors = [];
@@ -111,6 +117,8 @@ export class Viewer {
   setDoors(open) { this.doorTarget = open ? 1 : 0; if (REDUCED) this.doorT = this.doorTarget; }
 
   setMode(mode) { this.mode = mode; this._applyMode(); }
+
+  setClothes(on) { this.clothesOn = on; this._applyClothes(); }
 
   fit() {
     const box = new THREE.Box3().setFromObject(this.root);
@@ -162,10 +170,13 @@ export class Viewer {
         y += dh;
       }
       const shelfTop = hasRail(cell) ? top - M(c.hang_height) : top;
+      const floors = cell.drawers || (hasRail(cell) && !cell.shelves) ? [] : [y];  // surfaces towels may sit on
       for (let s = 1; s <= cell.shelves; s++) {
         const sy = y + ((shelfTop - y) * s) / (cell.shelves + 1);
         this._box(iw, p, D - 0.04, mat.body, cx, sy, D / 2, g);
+        floors.push(sy + p / 2);
       }
+      this._clothes(g, cell, iw, cx, D, floors, hasRail(cell) ? shelfTop : top, top - 0.08, cell.shelves ? shelfTop + p / 2 : y);
       if (hasRail(cell)) {
         const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, iw, 16), this.metal);
         rail.rotation.z = Math.PI / 2;
@@ -187,6 +198,42 @@ export class Viewer {
     });
     this._doors(data, wall, wi, c, mat, g, W, H, D, p);
     return g;
+  }
+
+  // Sample clothes (task 3): shirts on the rail, folded towels on the shelves. Display only,
+  // never solid (no edges in line mode) and never in this.hits, so a click still selects the cell.
+  _clothes(g, cell, iw, cx, D, floors, ceiling, railY, hangBottom) {
+    const grp = new THREE.Group();
+    grp.userData.clothes = true;
+    const add = (geo, m, x, y, z) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); grp.add(o); };
+    const len = hasRail(cell) ? shirtLength(railY - hangBottom) : 0;
+    if (len) {
+      const w = Math.min(0.42, D - 0.08);
+      shirtXs(iw).forEach((x, i) => {
+        const sx = cx + x;
+        add(new THREE.BoxGeometry(0.004, 0.035, 0.004), this.hanger, sx, railY + 0.005, D / 2);
+        add(new THREE.BoxGeometry(0.008, 0.012, w * 0.92), this.hanger, sx, railY - 0.03, D / 2);
+        // Four-sided frustum = low-poly shirt: wide at the shoulders, a little narrower at the hem.
+        const shirt = new THREE.CylinderGeometry(1, 0.85, len, 4, 1).rotateY(Math.PI / 4).scale(0.014 / 0.707, 1, (w / 2) / 0.707);
+        add(shirt, this.cloth[i % this.cloth.length], sx, railY - 0.036 - len / 2, D / 2);
+      });
+    }
+    floors.forEach((fy, k) => {
+      const above = floors[k + 1] ?? ceiling;
+      const { xs, layers } = towelStacks(iw, above - fy);
+      const d = Math.min(0.25, D - 0.08);
+      xs.forEach((x, j) => {
+        for (let l = 0; l < layers; l++) {
+          add(new THREE.BoxGeometry(TOWEL_W, TOWEL_H, d), this.cloth[(j + l + k) % this.cloth.length], cx + x, fy + TOWEL_H * (l + 0.5) + 0.002 * l, D / 2);
+        }
+      });
+    });
+    if (grp.children.length) g.add(grp);
+  }
+
+  _applyClothes() {
+    const show = this.clothesOn && this.mode !== "lines";
+    this.root.traverse((o) => { if (o.userData.clothes) o.visible = show; });
   }
 
   _doors(data, wall, wi, c, mat, g, W, H, D, p) {
@@ -277,6 +324,7 @@ export class Viewer {
     // Shared materials: restore visibility for the wood view.
     if (!lines) Object.values(this.materials).forEach((m) => { m.body.visible = m.dark.visible = true; });
     [this.metal, this.black, this.brass, this.mirror].forEach((m) => { m.visible = !lines; });
+    this._applyClothes();
   }
 
   _dispose() {
