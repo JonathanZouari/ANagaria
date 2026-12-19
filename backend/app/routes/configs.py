@@ -22,6 +22,17 @@ class ChangeIn(BaseModel):
     expected_version: int = Field(ge=1)
     op: str = Field(max_length=40)
     args: dict[str, Any] = Field(default_factory=dict)
+    expected_pricing_version: int | None = Field(default=None, ge=1)
+
+
+class Alternative(BaseModel):
+    label: str = Field(min_length=1, max_length=100)
+    op: Literal["set_appearance", "update_cell", "set_dimensions", "apply_template"]
+    args: dict[str, Any]
+
+
+class CompareIn(BaseModel):
+    alternatives: list[Alternative] = Field(min_length=2, max_length=2)
 
 
 @router.post("/configurations")
@@ -48,9 +59,21 @@ def read(config_id: str, user: User | None = Depends(optional_user), x_guest_tok
 def change(config_id: str, body: ChangeIn, user: User | None = Depends(optional_user),
            x_guest_token: str | None = Header(default=None), db: Session = Depends(get_db)):
     conf = services.load_config(db, config_id, user, x_guest_token, write=True)
+    if body.expected_pricing_version is not None:
+        from ..rules import active_rules
+        from ..security import error
+        if active_rules(db, "pricing").version != body.expected_pricing_version:
+            raise error(409, "stale_pricing", "המחיר השתנה. יש לבצע השוואה מחדש.")
     source = "admin" if user and user.role == "admin" and conf.owner_id != user.id else "manual"
     conf = services.mutate(db, conf, body.expected_version, body.op, body.args, user, source)
     return services.view(db, conf)
+
+
+@router.post("/configurations/{config_id}/compare")
+def compare(config_id: str, body: CompareIn, user: User | None = Depends(optional_user),
+            x_guest_token: str | None = Header(default=None), db: Session = Depends(get_db)):
+    conf = services.load_config(db, config_id, user, x_guest_token, write=True)
+    return services.compare(db, conf, [a.model_dump() for a in body.alternatives])
 
 
 @router.post("/configurations/{config_id}/validate")
