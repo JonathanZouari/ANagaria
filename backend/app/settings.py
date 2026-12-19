@@ -38,6 +38,11 @@ AI_MAX_TOOL_ROUNDS = int(_env("AI_MAX_TOOL_ROUNDS", "6"))
 # Requests per minute per client IP on the agent endpoint. Real quota is TBD (T16).
 AI_RATE_PER_MINUTE = int(_env("AI_RATE_PER_MINUTE", "12"))
 
+# Login and registration attempts per minute per client IP.
+AUTH_RATE_PER_MINUTE = int(_env("AUTH_RATE_PER_MINUTE", "10"))
+# Proxies in front of the app that append to X-Forwarded-For. 0 means this app does not read the header itself (uvicorn still applies it from 127.0.0.1).
+TRUSTED_PROXY_HOPS = int(_env("TRUSTED_PROXY_HOPS", "0" if IS_DEV else "1"))
+
 # Payment provider is TBD (T06): only the built-in sandbox exists. Live payments are blocked.
 PAYMENT_MODE = _env("PAYMENT_MODE", "sandbox")
 PAYMENT_WEBHOOK_SECRET = _env("PAYMENT_WEBHOOK_SECRET")

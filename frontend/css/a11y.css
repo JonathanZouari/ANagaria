@@ -67,3 +67,4 @@ summary { display: list-item; align-content: center; cursor: pointer; }
 .a11y-panel a, .logo { min-height: 44px; display: inline-flex; align-items: center; }
 /* The page style left this box white in dark themes, hiding its light text. */
 .stage-extras { background: var(--bg); color: var(--ink); }
+main input:not([type="checkbox"]):not([type="range"]):not([type="color"]):not([type="file"]) { min-height: 44px; }

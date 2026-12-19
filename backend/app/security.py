@@ -108,6 +108,17 @@ class RateLimiter:
         q.append(now)
 
 
+def limit_ai(limiter: RateLimiter, request: Request, user: User | None) -> None:
+    """Per IP, and also per account, so that new accounts do not buy a new quota."""
+    limiter.check(client_ip(request))
+    if user:
+        limiter.check(f"user:{user.id}")
+
+
 def client_ip(request: Request) -> str:
-    forwarded = request.headers.get("x-forwarded-for")
-    return forwarded.split(",")[0].strip() if forwarded else (request.client.host if request.client else "unknown")
+    # Only the entries our own proxies appended (counted from the right) can be trusted.
+    hops = settings.TRUSTED_PROXY_HOPS
+    forwarded = [part.strip() for part in ",".join(request.headers.getlist("x-forwarded-for")).split(",") if part.strip()]
+    if hops and len(forwarded) >= hops:
+        return forwarded[-hops]
+    return request.client.host if request.client else "unknown"

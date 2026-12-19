@@ -50,6 +50,10 @@ One project, two environments (`development` ← `dev` branch, `production` ← 
 | backend | `backend` | `railway.json` (uvicorn, `/health`) | `APP_ENV=production`, `DATABASE_URL`, `SECRET_KEY`, `PAYMENT_WEBHOOK_SECRET`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `CORS_ORIGINS`, `PUBLIC_API_URL`, `FRONTEND_URL`, `ANTHROPIC_API_KEY` |
 | frontend | `frontend` | `Dockerfile` (nginx) | `API_URL` (backend URL of the same environment) |
 
+The sandbox payment page works only with `APP_ENV=development`; elsewhere it answers 503 until a real provider exists (T06).
+`TRUSTED_PROXY_HOPS` (default 1 outside development) sets which `X-Forwarded-For` entry rate limits use; verify it after the first deploy.
+`AUTH_RATE_PER_MINUTE` (default 10) limits login and registration per IP.
+
 See `backend/.env.example`. Nothing has been deployed yet.
 
 ## Still open (PRD TBDs: placeholders are labeled in the UI, not silently decided)

@@ -21,7 +21,7 @@ from . import services, settings
 from .db import Configuration, Conversation, Material, Order, User, get_db, now
 from .pricing import DOOR_LABELS, HANDLE_LABELS
 from .rules import active_rules
-from .security import RateLimiter, client_ip, error, optional_user
+from .security import RateLimiter, limit_ai, error, optional_user
 
 log = logging.getLogger("agent")
 router = APIRouter()
@@ -235,7 +235,7 @@ def analyze_wall_photo(body: WallPhotoIn, request: Request, user: User | None = 
     """Analyze a JPEG without mutating the design or storing the image in the conversation."""
     if not settings.AI_ENABLED:
         raise error(503, "agent_unavailable", "נועה לא זמינה כרגע.")
-    limiter.check(f"{client_ip(request)}:{user.id if user else 'guest'}")
+    limit_ai(limiter, request, user)
     services.load_config(db, body.config_id, user, x_guest_token)
     try:
         image = base64.b64decode(body.image, validate=True)
@@ -299,7 +299,7 @@ def chat(body: ChatIn, request: Request, user: User | None = Depends(optional_us
          x_guest_token: str | None = Header(default=None), db: Session = Depends(get_db)):
     if not settings.AI_ENABLED:
         raise error(503, "agent_unavailable", "נועה לא זמינה כרגע. אפשר להמשיך לעצב ידנית.")
-    limiter.check(f"{client_ip(request)}:{user.id if user else 'guest'}")
+    limit_ai(limiter, request, user)
     conf = services.load_config(db, body.config_id, user, x_guest_token)
 
     convo = db.get(Conversation, body.conversation_id) if body.conversation_id else None
