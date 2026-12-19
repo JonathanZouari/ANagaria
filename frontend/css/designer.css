@@ -108,3 +108,9 @@ body.designer { height: 100vh; overflow: hidden; display: grid; grid-template-ro
 #share-preview::backdrop { background: #101827aa; }
 #share-img { display: block; width: 100%; height: auto; border-radius: 8px; }
 .share-actions { display: flex; gap: 10px; margin-top: 14px; }
+
+.wall-photo { padding: 0 14px 8px; max-height: 45%; overflow: auto; flex-shrink: 0; }
+.wall-preview { display: block; max-width: 100%; max-height: 140px; object-fit: contain; margin: 8px 0; border-radius: 8px; }
+.photo-proposal { display: grid; gap: 8px; padding: 10px; border: 1px solid var(--ln); border-radius: 10px; }
+.photo-proposal label { display: grid; gap: 4px; }
+.photo-proposal input, .photo-proposal select { min-height: 36px; min-width: 0; color: var(--ink); background: var(--bg); border: 1px solid var(--ln); border-radius: 6px; padding: 4px 8px; font: inherit; }
