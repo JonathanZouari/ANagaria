@@ -175,6 +175,18 @@ class AuditEvent(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
 
 
+class AccessibilityRequest(Base):
+    """A report about an accessibility problem, from the form on accessibility.html. Retention policy is open (ask the owner)."""
+    __tablename__ = "accessibility_requests"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(120))
+    contact: Mapped[str] = mapped_column(String(200))
+    page: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    message: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(String(20), default="open")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
 class Conversation(Base):
     """Agent conversation bound to one configuration. Content retention policy is TBD (T14)."""
     __tablename__ = "conversations"

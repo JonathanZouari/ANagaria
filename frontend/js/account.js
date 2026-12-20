@@ -57,7 +57,7 @@ function orderDetail(o) {
 
   main.innerHTML = `<a class="small" href="account.html">→ חזרה לאזור האישי</a>
     <h1>הזמנה ${o.id}</h1>
-    ${o.status === "REVISION_PENDING_CUSTOMER" ? `<p style="font-size:18px">הנגר שלח גרסה מתוקנת לאישורכם</p>` : ""}
+    ${o.status === "REVISION_PENDING_CUSTOMER" ? `<p style="font-size:1.125rem">הנגר שלח גרסה מתוקנת לאישורכם</p>` : ""}
     ${statusBar(o.status)}
     ${o.carpenter_note ? `<div class="card" style="margin:16px 0"><strong>הערה מהנגר</strong><p style="margin:4px 0 0">${esc(o.carpenter_note)}</p></div>` : ""}
     <div style="display:flex;gap:20px;flex-wrap:wrap;margin:20px 0">
@@ -71,10 +71,10 @@ function orderDetail(o) {
       const res = await api(`/orders/${o.id}/accept`, { method: "POST", body: { version: o.current.version, quote_id: o.current.quote.id } });
       toast("אישרתם את הגרסה. נשלח אליכם קישור לתשלום.");
       orderDetail(res);
-    } catch (err) { toast(err.message); load(); }
+    } catch (err) { toast(err.message, undefined, { error: true }); load(); }
   });
   main.querySelector("[data-retry]")?.addEventListener("click", async () => {
-    try { const r = await api(`/orders/${o.id}/payment-link`, { method: "POST" }); location.href = r.url; } catch (err) { toast(err.message); }
+    try { const r = await api(`/orders/${o.id}/payment-link`, { method: "POST" }); location.href = r.url; } catch (err) { toast(err.message, undefined, { error: true }); }
   });
 }
 
