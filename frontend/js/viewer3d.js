@@ -41,6 +41,7 @@ export class Viewer {
     this.doorT = 1;
     this.doorTarget = 1;
     this.structureKey = null;
+    this.showClothes = true;
 
     this.renderer = new THREE.WebGLRenderer({ antialias: true });
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
@@ -77,6 +78,15 @@ export class Viewer {
     this.selMat = new THREE.LineBasicMaterial({ color: css("--gr") });
     this.selFill = new THREE.MeshBasicMaterial({ color: css("--gr"), transparent: true, opacity: 0.22, depthWrite: false });
     this.badLine = new THREE.LineBasicMaterial({ color: css("--bad") });
+    // Sample clothes for scale (not part of the design). Flat shading keeps the low-poly look.
+    const cloth = (color) => new THREE.MeshStandardMaterial({ color, roughness: 0.95, flatShading: true });
+    this.shirtMats = [0xf4f1ea, 0x9db7d0, 0x2f3d55, 0x7d8a5a, 0xc27a5a].map(cloth);
+    this.towelMats = [0xfbfaf6, 0xd9cbb2, 0xa9b8a3, 0x8fa1b5].map(cloth);
+    this.sweaterMats = [0x3e4a61, 0xb5835f, 0x8b956b, 0xd8cfc0].map(cloth);
+    this.hangerMat = new THREE.MeshStandardMaterial({ color: 0x6b4f36, roughness: 0.6, flatShading: true });
+    this.personMat = cloth(0x9a958c);
+    this.clothMats = [...this.shirtMats, ...this.towelMats, ...this.sweaterMats, this.hangerMat, this.personMat];
+    this.clothLine = new THREE.LineBasicMaterial({ color: css("--mut") });
 
     this._bindPointer();
     new ResizeObserver(() => this._resize()).observe(container);
@@ -92,15 +102,17 @@ export class Viewer {
     }));
   }
 
-  update(data, c, { selected = null, badCells = [], mode = this.mode, doorsOpen = true } = {}) {
+  update(data, c, { selected = null, badCells = [], mode = this.mode, doorsOpen = true, clothes = this.showClothes } = {}) {
     this.data = data;
     this.mode = mode;
+    this.showClothes = clothes;
     this.doorTarget = doorsOpen ? 1 : 0;
     this._dispose();
     this.doors = [];
     this.hits = [];
     const mat = this.materials[data.material] || Object.values(this.materials)[0];
     data.walls.forEach((wall, wi) => this.root.add(this._wall(data, wall, wi, c, mat, selected, badCells)));
+    this.root.add(this._person(data));
     this._dims(data);
     this._applyMode();
     const key = `${data.category}:${data.walls.length}`;
@@ -111,6 +123,8 @@ export class Viewer {
   setDoors(open) { this.doorTarget = open ? 1 : 0; if (REDUCED) this.doorT = this.doorTarget; }
 
   setMode(mode) { this.mode = mode; this._applyMode(); }
+
+  setClothes(show) { this.showClothes = show; this._applyClothes(); }
 
   fit() {
     const box = new THREE.Box3().setFromObject(this.root);
@@ -150,6 +164,9 @@ export class Viewer {
     this._box(W, p, D, mat.body, W / 2, H - p / 2, D / 2, g);
 
     const cw = M(cellWidth(wall)), n = wall.cells.length;
+    const clothes = new THREE.Group();
+    clothes.userData.clothes = true;
+    g.add(clothes);
     wall.cells.forEach((cell, ci) => {
       const x0 = ci * cw + (ci === 0 ? p : p / 2), x1 = (ci + 1) * cw - (ci === n - 1 ? p : p / 2);
       const iw = x1 - x0, cx = (x0 + x1) / 2, top = H - p;
@@ -162,9 +179,14 @@ export class Viewer {
         y += dh;
       }
       const shelfTop = hasRail(cell) ? top - M(c.hang_height) : top;
+      const seed = wi * 97 + ci * 13;
+      let below = y;  // highest surface under the rail: drawers, the cell floor or the top shelf
       for (let s = 1; s <= cell.shelves; s++) {
         const sy = y + ((shelfTop - y) * s) / (cell.shelves + 1);
         this._box(iw, p, D - 0.04, mat.body, cx, sy, D / 2, g);
+        below = sy + p / 2;
+        const ceiling = s < cell.shelves ? y + ((shelfTop - y) * (s + 1)) / (cell.shelves + 1) - p / 2 : shelfTop - (hasRail(cell) ? 0 : p / 2);
+        this._towels(clothes, cx, iw, sy + p / 2, ceiling, D, seed + s);
       }
       if (hasRail(cell)) {
         const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, iw, 16), this.metal);
@@ -172,6 +194,7 @@ export class Viewer {
         rail.position.set(cx, top - 0.08, D / 2);
         rail.userData.solid = true;
         g.add(rail);
+        this._shirts(clothes, cx, iw, top - 0.08, below, D, seed);
       }
       const bad = badCells.some((b) => b[0] === wi && b[1] === ci);
       const isSel = selected && selected.wall === wi && selected.cell === ci;
@@ -186,6 +209,92 @@ export class Viewer {
       }
     });
     this._doors(data, wall, wi, c, mat, g, W, H, D, p);
+    return g;
+  }
+
+  _cloth(geo, mat) {
+    const m = new THREE.Mesh(geo, mat);
+    m.userData.cloth = true;
+    return m;
+  }
+
+  // Hangers on the rail, one every 12 cm. Mostly T-shirts, plus a coat or dress to show the hanging height.
+  // Count follows the cell width; shoulder width follows the depth; length never reaches what is below.
+  _shirts(parent, cx, iw, railY, floorY, D, seed) {
+    const pitch = 0.12, n = Math.floor((iw - 0.06) / pitch) + 1;
+    if (iw < 0.18) return;
+    const k = Math.min(1, (D - 0.08) / 0.44);          // shoulder width 44 cm, narrower in shallow cabinets
+    const room = railY - 0.05 - floorY - 0.04;          // free drop below the hanger
+    if (room < 0.3) return;
+    // Half outline (right side, top to hem) in meters; mirrored, then closed through the neckline dip.
+    const shape = (half, dip) => {
+      const pts = [...half, ...half.slice().reverse().map(([u, v]) => [-u, v]), [0, dip]], sh = new THREE.Shape();
+      pts.forEach(([u, v], i) => (i ? sh.lineTo(u * k, v) : sh.moveTo(u * k, v)));
+      return new THREE.ExtrudeGeometry(sh, { depth: 0.022, bevelEnabled: false }).translate(0, 0, -0.011);
+    };
+    const tl = Math.min(0.72, room), cl = Math.min(1.05, room), dl = Math.min(0.95, room);
+    const geos = {
+      tee: shape([[0.07, 0], [0.21, -0.04], [0.27, -0.2], [0.2, -0.24], [0.18, -0.2], [0.18, -tl]], -0.06),
+      coat: shape([[0.08, 0], [0.23, -0.04], [0.27, -Math.min(0.62, cl - 0.05)], [0.2, -Math.min(0.63, cl - 0.04)], [0.2, -0.3], [0.22, -cl]], -0.14),
+      dress: shape([[0.06, 0], [0.15, -0.02], [0.14, -0.22], [0.13, -0.36], [0.25, -dl]], -0.08),
+    };
+    const longs = room < 0.8 || n < 3 ? 0 : n < 6 ? 1 : 2;
+    const span = (n - 1) * pitch;
+    for (let i = 0; i < n; i++) {
+      const fromEnd = n - 1 - i;
+      const kind = fromEnd < longs ? ((seed + fromEnd) % 2 ? "dress" : "coat") : "tee";
+      const h = new THREE.Group();
+      h.position.set(cx - span / 2 + i * pitch, railY, D / 2);
+      h.rotation.y = Math.PI / 2 + (((seed + i * 7) % 5) - 2) * 0.03;
+      const hook = this._cloth(new THREE.TorusGeometry(0.018, 0.0025, 4, 8, Math.PI), this.hangerMat);
+      const stem = this._cloth(new THREE.CylinderGeometry(0.0025, 0.0025, 0.05, 4), this.hangerMat);
+      stem.position.set(0.018, -0.025, 0);
+      const bar = this._cloth(new THREE.BoxGeometry(0.42 * k, 0.012, 0.012), this.hangerMat);
+      bar.position.y = -0.055;
+      const mat = kind === "coat" ? this.shirtMats[2] : kind === "dress" ? this.shirtMats[4] : this.shirtMats[(seed + i * 3) % 4 === 2 ? 0 : (seed + i * 3) % 4];
+      const item = this._cloth(geos[kind].clone(), mat);
+      item.position.y = -0.05;
+      h.add(hook, stem, bar, item);
+      parent.add(h);
+    }
+    Object.values(geos).forEach((g) => g.dispose());
+  }
+
+  // Stacks on a shelf, alternating folded towels and thicker sweaters. Stack count follows the cell width;
+  // height follows the free space above, so a stack never touches the shelf over it.
+  _towels(parent, cx, iw, y, ceiling, D, seed) {
+    const stacks = Math.max(1, Math.floor((iw - 0.02) / 0.36));
+    for (let j = 0; j < stacks; j++) {
+      const sweater = (seed + j) % 2 === 1;
+      const w = Math.min(sweater ? 0.3 : 0.32, iw - 0.04), d = Math.min(sweater ? 0.3 : 0.24, D - 0.1), th = sweater ? 0.05 : 0.032;
+      if (w < 0.12 || d < 0.1) return;
+      const levels = Math.min(Math.floor((ceiling - y - 0.03) / th), sweater ? 2 + ((seed + j) % 3 === 0) : 3 + ((seed + j) % 2));
+      const mats = sweater ? this.sweaterMats : this.towelMats;
+      const x = cx + (j - (stacks - 1) / 2) * (iw / stacks);
+      for (let l = 0; l < levels; l++) {
+        const t = this._cloth(new THREE.BoxGeometry(w, th - 0.002, d), mats[(seed + j + (sweater ? l : 0)) % mats.length]);
+        t.position.set(x + ((l % 2) - 0.5) * 0.008, y + th * (l + 0.5), D / 2 + 0.02);
+        parent.add(t);
+      }
+    }
+  }
+
+  // A 175 cm low-poly figure beside the wardrobe (inside the room for a walk-in), hidden with the clothes.
+  _person(data) {
+    const g = new THREE.Group(), m = this.personMat, D = M(data.depth), W0 = M(data.walls[0].width);
+    g.userData.clothes = true;
+    const part = (geo, x, y) => { const o = this._cloth(geo, m); o.position.set(x, y, 0); g.add(o); };
+    [-0.08, 0.08].forEach((x) => part(new THREE.BoxGeometry(0.12, 0.84, 0.14), x, 0.42));      // legs
+    part(new THREE.BoxGeometry(0.38, 0.62, 0.2), 0, 1.15);                                     // torso
+    [-0.235, 0.235].forEach((x) => part(new THREE.BoxGeometry(0.08, 0.62, 0.1), x, 1.13));    // arms
+    part(new THREE.CylinderGeometry(0.045, 0.05, 0.08, 6), 0, 1.5);                            // neck
+    part(new THREE.IcosahedronGeometry(0.11, 0), 0, 1.64);                                     // head, top at 175 cm
+    if (data.walls.length > 1) {
+      const depthRoom = Math.min(...data.walls.slice(1).map((w) => M(w.width)));
+      g.position.set(W0 / 2, 0, D + depthRoom / 2);
+    } else {
+      g.position.set(W0 + 0.8, 0, D * 0.6);  // clear of the height dimension label
+    }
     return g;
   }
 
@@ -277,6 +386,22 @@ export class Viewer {
     // Shared materials: restore visibility for the wood view.
     if (!lines) Object.values(this.materials).forEach((m) => { m.body.visible = m.dark.visible = true; });
     [this.metal, this.black, this.brass, this.mirror].forEach((m) => { m.visible = !lines; });
+    this._applyClothes();
+  }
+
+  // Clothes are a scale reference. In the line drawing they show as thin muted outlines only.
+  _applyClothes() {
+    const lines = this.mode === "lines";
+    this.clothMats.forEach((m) => { m.visible = !lines; });
+    this.root.traverse((o) => {
+      if (o.userData.clothes) o.visible = this.showClothes;
+      if (lines && o.userData.cloth && !o.userData.hasEdges) {
+        const edges = new THREE.LineSegments(new THREE.EdgesGeometry(o.geometry, 20), this.clothLine);
+        edges.userData.edges = true;  // _applyMode hides these outside the line view
+        o.add(edges);
+        o.userData.hasEdges = true;
+      }
+    });
   }
 
   _dispose() {

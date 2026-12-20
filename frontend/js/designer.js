@@ -9,8 +9,10 @@ const params = new URLSearchParams(location.search);
 const $ = (sel) => document.querySelector(sel);
 const orderMode = auth.user?.role === "admin" && params.get("order") ? Number(params.get("order")) : null;
 
+// Sample clothes are a viewing preference, not part of the design: kept in this browser only.
+function loadClothes() { try { return localStorage.getItem("nagaria.clothes") !== "0"; } catch { return true; } }
 let S = { view: null, options: null, step: Number(params.get("step")) || 1, visited: new Set([1]), selected: null,
-          mode: "wood", doorsOpen: true, order: null, materials: {} };
+          mode: "wood", doorsOpen: true, clothes: loadClothes(), order: null, materials: {} };
 const set = (patch) => { S = { ...S, ...patch }; render(); };
 
 let viewer, chat, queue = Promise.resolve();
@@ -94,7 +96,9 @@ function render() {
       ${iss.fix && !locked ? `<button class="btn primary sm" data-fix="${i}">${esc(iss.fix.label)}</button>` : ""}</div>`).join("");
   document.querySelectorAll("[data-mode]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.mode === S.mode)));
   $("#doors-btn").textContent = S.doorsOpen ? "סגירת דלתות" : "פתיחת דלתות";
-  viewer.update(view.data, S.options.constraints, { selected: S.selected, mode: S.mode, doorsOpen: S.doorsOpen,
+  $("#clothes-btn").textContent = S.clothes ? "הסתרת בגדים" : "הצגת בגדים";
+  $("#clothes-btn").setAttribute("aria-pressed", String(S.clothes));
+  viewer.update(view.data, S.options.constraints, { selected: S.selected, mode: S.mode, doorsOpen: S.doorsOpen, clothes: S.clothes,
     badCells: view.issues.filter((i) => i.cell != null).map((i) => [i.wall, i.cell]) });
   chat.refresh();
 }
@@ -202,6 +206,12 @@ document.addEventListener("change", (e) => {
 });
 
 $("#doors-btn").addEventListener("click", () => { S = { ...S, doorsOpen: !S.doorsOpen }; viewer.setDoors(S.doorsOpen); render(); });
+$("#clothes-btn").addEventListener("click", () => {
+  S = { ...S, clothes: !S.clothes };
+  try { localStorage.setItem("nagaria.clothes", S.clothes ? "1" : "0"); } catch { /* storage blocked: keep for this visit */ }
+  viewer.setClothes(S.clothes);
+  render();
+});
 $("#fit-btn").addEventListener("click", () => viewer.fit());
 
 start().catch((err) => {
