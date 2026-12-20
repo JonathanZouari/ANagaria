@@ -4,5 +4,9 @@ server {
   index index.html;
   add_header X-Content-Type-Options nosniff;
   add_header Referrer-Policy same-origin;
+  location ~ \.mjs$ {
+    default_type application/javascript;
+    try_files $uri =404;
+  }
   location / { try_files $uri $uri/ =404; }
 }

@@ -6,9 +6,9 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from . import domain, settings
-from .db import Base, CatalogModel, Material, RuleSet, SessionLocal, User, engine
+from .db import CatalogModel, Material, RuleSet, SessionLocal, User
 from .rules import DEFAULTS
-from .security import hash_password
+from .security import hash_password, verify_password
 
 log = logging.getLogger("seed")
 
@@ -57,14 +57,21 @@ def _ensure_admin(db: Session) -> None:
         email, password = "admin@example.com", secrets.token_urlsafe(9)
         log.warning("DEV admin created: %s / %s (set ADMIN_EMAIL / ADMIN_PASSWORD to choose)", email, password)
     email = email.lower()
-    if db.scalars(select(User).where(User.email == email)).first() is None:
+    user = db.scalars(select(User).where(User.email == email)).first()
+    if user is None:
         if not password:
             raise RuntimeError("ADMIN_PASSWORD must be set with ADMIN_EMAIL")
         db.add(User(email=email, name="הנגר", phone="", password_hash=hash_password(password), role="admin"))
+    elif user.role != "admin":
+        log.error("ADMIN_EMAIL is registered as a customer account, so no admin was created")
+    elif password and not verify_password(password, user.password_hash):
+        user.password_hash = hash_password(password)  # rotating ADMIN_PASSWORD and restarting is enough
+        log.warning("admin password updated from ADMIN_PASSWORD; earlier logins are no longer valid")
 
 
 def bootstrap() -> None:
-    # shortcut: create_all instead of migrations; switch to Alembic before the first production schema change
-    Base.metadata.create_all(engine)
+    from .migrate import manage
+    # Production migrations run before deployment.
+    manage("upgrade" if settings.IS_DEV else "check")
     with SessionLocal() as db:
         run(db)

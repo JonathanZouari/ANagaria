@@ -19,7 +19,7 @@ def can_read(conf: Configuration, user: User | None, guest_token: str | None) ->
     if user is not None and (user.role == "admin" or conf.owner_id == user.id):
         return True
     return conf.owner_id is None and bool(guest_token) and conf.guest_token is not None and \
-        hmac.compare_digest(conf.guest_token, guest_token or "")
+        hmac.compare_digest(conf.guest_token.encode(), (guest_token or "").encode())
 
 
 def load_config(db: Session, config_id: str, user: User | None, guest_token: str | None, write: bool = False) -> Configuration:
@@ -80,10 +80,35 @@ def view(db: Session, conf: Configuration, guest_token: bool = False) -> dict:
     return out
 
 
+def compare(db: Session, conf: Configuration, alternatives: list[dict]) -> dict:
+    """Evaluate two independent copies. No configuration or version is written."""
+    if len(alternatives) != 2:
+        raise error(422, "invalid_comparison", "נדרשות שתי חלופות")
+    c = active_rules(db, "constraints").data
+    base = domain.parse(conf.data)
+    options = []
+    for alternative in alternatives:
+        op, args = alternative["op"], alternative["args"]
+        if op not in {"set_appearance", "update_cell", "set_dimensions", "apply_template"}:
+            raise error(422, "invalid_comparison", "סוג שינוי לא נתמך")
+        try:
+            data = domain.dump(domain.apply_op(base, op, args, c, material_codes(db)))
+        except domain.OpError as exc:
+            raise error(422, "invalid_change", str(exc)) from exc
+        options.append({"label": alternative["label"], "op": op, "args": args,
+                        "data": data, **evaluate(db, data)})
+    return {"version": conf.version, "options": options}
+
+
 def mutate(db: Session, conf: Configuration, expected_version: int, op: str, args: dict,
            actor: User | None, source: str) -> Configuration:
     if expected_version != conf.version:
         raise error(409, "stale_version", "העיצוב השתנה בינתיים. מרעננים לגרסה העדכנית.", version=conf.version)
+    if op == "restore":
+        version = args.get("version")
+        if type(version) is not int or not 1 <= version <= conf.version:
+            raise error(422, "invalid_change", "אין גרסה כזו לשחזור")
+        args = {"data": version_data(db, conf.id, version)}
     c = active_rules(db, "constraints").data
     try:
         new = domain.apply_op(domain.parse(conf.data), op, args, c, material_codes(db))
@@ -91,7 +116,8 @@ def mutate(db: Session, conf: Configuration, expected_version: int, op: str, arg
         raise error(422, "invalid_change", str(exc)) from exc
     data = domain.dump(new)
     result = db.execute(update(Configuration)
-                        .where(Configuration.id == conf.id, Configuration.version == expected_version)
+                        .where(Configuration.id == conf.id, Configuration.version == expected_version,
+                               Configuration.locked == conf.locked)  # not submitted in the meantime
                         .values(version=expected_version + 1, data=data, updated_at=now()))
     if result.rowcount != 1:  # type: ignore[attr-defined]
         db.rollback()

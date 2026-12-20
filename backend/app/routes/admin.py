@@ -1,14 +1,15 @@
 """Business administration (D14): orders/review, customers, catalog, materials, price lists, dimension limits."""
 from typing import Literal
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from .. import workflow
-from ..db import CatalogModel, Configuration, Material, Order, RuleSet, User, audit, get_db
+from .. import cutlist, domain, nesting, workflow
+from ..db import CatalogModel, Configuration, Material, Order, ProfessionalReview, Quote, RuleSet, User, audit, get_db
 from ..rules import active_rules
+from ..services import version_data
 from ..security import error, require_admin
 from .public import model_view, user_view
 
@@ -35,6 +36,49 @@ def orders(status: str | None = None, admin: User = Depends(require_admin), db: 
 @router.get("/orders/{order_id}")
 def order(order_id: int, admin: User = Depends(require_admin), db: Session = Depends(get_db)):
     return workflow.order_view(db, _order(db, order_id), admin=True)
+
+
+def _approved_cut_list(order_id: int, db: Session):
+    order = _order(db, order_id)
+    # A revision is the carpenter's approval of that version too; the status shows the customer accepted it.
+    approval = db.scalars(select(ProfessionalReview).where(
+        ProfessionalReview.order_id == order.id,
+        ProfessionalReview.config_version == order.current_version,
+        ProfessionalReview.quote_id == order.current_quote_id,
+    ).order_by(ProfessionalReview.id)).first()
+    if order.status not in (workflow.PAYMENT_PENDING, workflow.PAID) or approval is None:
+        raise error(409, "not_approved", "רשימת חיתוך זמינה לאחר אישור הנגר לגרסה הנוכחית")
+    cfg = domain.parse(version_data(db, order.config_id, order.current_version))
+    # The workshop cuts by the rules that were in force when the carpenter approved, not by today's.
+    constraints = db.scalars(select(RuleSet).where(RuleSet.kind == "constraints", RuleSet.created_at <= approval.created_at)
+                             .order_by(RuleSet.version.desc())).first() or active_rules(db, "constraints")
+    try:
+        result = cutlist.calculate(cfg, constraints.data)
+    except ValueError as exc:
+        raise error(422, "invalid_cut_list", str(exc)) from exc
+    quote = db.get(Quote, order.current_quote_id)
+    fixed = bool(quote and any(line.get("key") == "fixed" for line in quote.lines))
+    return {**result, "order_id": order.id, "version": order.current_version,
+            "constraints_version": constraints.version, "pricing_mode": "fixed" if fixed else "custom",
+            "pricing_version": quote.pricing_version if quote else None}
+
+
+@router.get("/orders/{order_id}/cut-list")
+def order_cut_list(order_id: int, admin: User = Depends(require_admin), db: Session = Depends(get_db)):
+    return _approved_cut_list(order_id, db)
+
+
+@router.get("/orders/{order_id}/nesting")
+def order_nesting(order_id: int, length: int = Query(2440, ge=100, le=10000),
+                  width: int = Query(1220, ge=100, le=10000), kerf: int = Query(3, ge=0, le=20),
+                  allow_rotation: bool = False, admin: User = Depends(require_admin), db: Session = Depends(get_db)):
+    listing = _approved_cut_list(order_id, db)
+    try:
+        result = nesting.optimize(listing["rows"], length, width, kerf, allow_rotation)
+    except ValueError as exc:
+        raise error(422, "invalid_nesting", str(exc)) from exc
+    return {**result, "order_id": order_id, "version": listing["version"],
+            "constraints_version": listing["constraints_version"]}
 
 
 class ReviewIn(BaseModel):
@@ -70,7 +114,7 @@ class ModelIn(BaseModel):
     config_id: str = Field(max_length=40)
     title: str = Field(min_length=2, max_length=120)
     description: str = Field(default="", max_length=2000)
-    fixed_price: int | None = Field(default=None, ge=0, le=10_000_000)
+    fixed_price: int | None = Field(default=None, ge=1, le=10_000_000)  # 0 is never a price
 
 
 @router.post("/catalog/models")
@@ -91,7 +135,7 @@ def create_model(body: ModelIn, admin: User = Depends(require_admin), db: Sessio
 class ModelPatch(BaseModel):
     title: str | None = Field(default=None, min_length=2, max_length=120)
     description: str | None = Field(default=None, max_length=2000)
-    fixed_price: int | None = Field(default=None, ge=0, le=10_000_000)
+    fixed_price: int | None = Field(default=None, ge=1, le=10_000_000)  # 0 is never a price
     clear_fixed_price: bool = False
     active: bool | None = None
     sort: int | None = Field(default=None, ge=0, le=10000)
