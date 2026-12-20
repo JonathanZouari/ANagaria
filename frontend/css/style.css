@@ -23,6 +23,10 @@ a { color: var(--grt); font-weight: 500; }
 .small { font-size: 14px; color: var(--mut); }
 .muted { color: var(--mut); }
 .wrap { max-width: 1240px; margin: 0 auto; padding: 0 5vw; }
+.skip-link { position: absolute; inset-inline-start: 12px; top: -80px; z-index: 100; background: var(--ink); color: var(--bg);
+             padding: 10px 16px; border-radius: var(--r-btn); text-decoration: none; }
+.skip-link:focus { top: 12px; }
+main:focus { outline: none; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 :focus-visible { outline: 3px solid var(--oak); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }

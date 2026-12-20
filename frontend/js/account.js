@@ -71,10 +71,10 @@ function orderDetail(o) {
       const res = await api(`/orders/${o.id}/accept`, { method: "POST", body: { version: o.current.version, quote_id: o.current.quote.id } });
       toast("אישרתם את הגרסה. נשלח אליכם קישור לתשלום.");
       orderDetail(res);
-    } catch (err) { toast(err.message); load(); }
+    } catch (err) { toast(err.message, undefined, { error: true }); load(); }
   });
   main.querySelector("[data-retry]")?.addEventListener("click", async () => {
-    try { const r = await api(`/orders/${o.id}/payment-link`, { method: "POST" }); location.href = r.url; } catch (err) { toast(err.message); }
+    try { const r = await api(`/orders/${o.id}/payment-link`, { method: "POST" }); location.href = r.url; } catch (err) { toast(err.message, undefined, { error: true }); }
   });
 }
 

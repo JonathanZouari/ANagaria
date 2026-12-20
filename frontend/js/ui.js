@@ -22,13 +22,46 @@ export const LOGO = `<svg width="28" height="28" viewBox="0 0 28 28" fill="none"
   <rect x="4" y="3" width="20" height="22" rx="1.5"/><line x1="14" y1="3" x2="14" y2="25"/>
   <line x1="11" y1="12" x2="11" y2="16" stroke="var(--oak)"/><line x1="17" y1="12" x2="17" y2="16" stroke="var(--oak)"/></svg>`;
 
-export function toast(message, ms = 3500) {
+/** One visually hidden live region per page. Cleared first so the same text is announced again. */
+function liveRegion() {
+  let el = document.getElementById("a11y-live");
+  if (!el) {
+    el = document.createElement("div");
+    el.id = "a11y-live";
+    el.className = "sr-only";
+    el.setAttribute("aria-live", "polite");
+    el.setAttribute("aria-atomic", "true");
+    document.body.append(el);
+  }
+  return el;
+}
+
+export function announce(text, politeness = "polite") {
+  if (!text) return;
+  const el = liveRegion();
+  el.setAttribute("aria-live", politeness);
+  el.textContent = "";
+  setTimeout(() => { el.textContent = text; }, 50);
+}
+
+export function toast(message, ms = 3500, { error = false } = {}) {
   const el = document.createElement("div");
   el.className = "toast";
-  el.setAttribute("role", "status");
+  el.setAttribute("aria-hidden", "true");  // announced once through the live region
   el.textContent = message;
   document.body.append(el);
+  announce(message, error ? "assertive" : "polite");
   setTimeout(() => el.remove(), ms);
+}
+
+/** "Skip to content" link, first in the tab order. */
+export function skipLink() {
+  if (document.querySelector(".skip-link")) return;
+  const a = document.createElement("a");
+  a.className = "skip-link";
+  a.href = "#main";
+  a.textContent = "דלג לתוכן";
+  document.body.prepend(a);
 }
 
 export function header(active) {
@@ -46,14 +79,19 @@ export function header(active) {
   el.querySelector("[data-logout]")?.addEventListener("click", () => { auth.clear(); location.reload(); });
   el.querySelector("[data-login]")?.addEventListener("click", async () => { if (await authModal("login")) location.reload(); });
   document.body.prepend(el);
+  skipLink();
+  liveRegion();
 }
 
 export function footer() {
   const el = document.createElement("footer");
   el.className = "site-foot";
-  el.innerHTML = `<div class="wrap">הנגריה · [שם העסק, טלפון וכתובת ייקבעו בהמשך] · המחירים באתר לדוגמה בלבד</div>`;
+  el.innerHTML = `<div class="wrap">הנגריה · [שם העסק, טלפון וכתובת ייקבעו בהמשך] · המחירים באתר לדוגמה בלבד · <a href="accessibility.html">הצהרת נגישות</a></div>`;
   document.body.append(el);
 }
+
+const FOCUSABLE = 'a[href], button, input, select, textarea, [tabindex]:not([tabindex="-1"])';
+let modalSeq = 0;
 
 /** Opens a dialog. build(el, close) wires it; resolves with the value passed to close(). */
 export function modal(html, build) {
@@ -61,10 +99,24 @@ export function modal(html, build) {
     const back = document.createElement("div");
     back.className = "modal-back";
     back.innerHTML = `<div class="modal" role="dialog" aria-modal="true">${html}</div>`;
+    const box = back.querySelector(".modal");
+    const title = box.querySelector("h2, h1");
+    if (title) {
+      title.id ||= `modal-title-${++modalSeq}`;
+      box.setAttribute("aria-labelledby", title.id);
+    }
     const opener = document.activeElement;
     const close = (value) => { back.remove(); opener?.focus?.(); resolve(value); };
     back.addEventListener("click", (e) => { if (e.target === back) close(null); });
-    back.addEventListener("keydown", (e) => { if (e.key === "Escape") close(null); });
+    back.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") return close(null);
+      if (e.key !== "Tab") return;
+      const items = [...box.querySelectorAll(FOCUSABLE)].filter((n) => !n.disabled && n.offsetParent !== null);
+      if (!items.length) return;
+      const first = items[0], last = items[items.length - 1];
+      if (e.shiftKey && (document.activeElement === first || !box.contains(document.activeElement))) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && (document.activeElement === last || !box.contains(document.activeElement))) { e.preventDefault(); first.focus(); }
+    });
     document.body.append(back);
     build?.(back.querySelector(".modal"), close);
     back.querySelector("input, textarea, button")?.focus();

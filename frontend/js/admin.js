@@ -59,7 +59,7 @@ async function orderDetail(id) {
       await api(`/admin/orders/${o.id}/review`, { method: "POST", body: { notes: view.querySelector("#notes").value } });
       toast("ההזמנה אושרה. קישור לתשלום נשלח ללקוח.");
       orderDetail(id);
-    } catch (err) { toast(err.message); e.target.disabled = false; }
+    } catch (err) { toast(err.message, undefined, { error: true }); e.target.disabled = false; }
   });
 }
 
@@ -88,7 +88,7 @@ async function catalog() {
       await api(`/admin/catalog/models/${tr.dataset.id}`, { method: "PATCH", body: { title: tr.querySelector('[name="title"]').value,
         active: tr.querySelector('[name="active"]').checked, ...(price === "" ? { clear_fixed_price: true } : { fixed_price: Number(price) }) } });
       toast("נשמר");
-    } catch (err) { toast(err.message); }
+    } catch (err) { toast(err.message, undefined, { error: true }); }
   }));
 }
 
@@ -107,7 +107,7 @@ async function materials() {
     const body = { code: v("code").value.trim(), name: v("name").value, color: v("color").value, edge: v("edge").value,
                    sort: Number(v("sort").value), active: v("active").checked };
     try { await api(`/admin/materials/${encodeURIComponent(body.code)}`, { method: "PUT", body }); toast("נשמר"); materials(); }
-    catch (err) { toast(err.message); }
+    catch (err) { toast(err.message, undefined, { error: true }); }
   }));
 }
 
@@ -149,7 +149,7 @@ async function rules(kind) {
   view.querySelector("form").addEventListener("submit", async (e) => {
     e.preventDefault();
     try { const res = await api(`/admin/rules/${kind}`, { method: "PUT", body: collect(r.data) }); toast(`פורסמה גרסה ${res.version}`); rules(kind); }
-    catch (err) { toast(err.message); }
+    catch (err) { toast(err.message, undefined, { error: true }); }
   });
 }
 

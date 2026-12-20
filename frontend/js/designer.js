@@ -25,7 +25,7 @@ function change(op, args) {
         body: { expected_version: S.view.version, op, args } });
       set({ view });
     } catch (err) {
-      toast(err.message);
+      toast(err.message, undefined, { error: true });
       if (err.status === 409) await reload();
       else render();  // restore inputs to the server's values
     }
@@ -34,7 +34,7 @@ function change(op, args) {
 }
 
 async function reload() {
-  try { set({ view: await api(`/configurations/${S.view.id}`, { configId: S.view.id }) }); } catch (err) { toast(err.message); }
+  try { set({ view: await api(`/configurations/${S.view.id}`, { configId: S.view.id }) }); } catch (err) { toast(err.message, undefined, { error: true }); }
 }
 
 async function start() {
@@ -115,7 +115,7 @@ async function save() {
     set({ view: await api(`/configurations/${S.view.id}/save`, { method: "POST", configId: S.view.id }) });
     guest.drop(S.view.id);
     toast("העיצוב נשמר באזור האישי");
-  } catch (err) { toast(err.message); }
+  } catch (err) { toast(err.message, undefined, { error: true }); }
 }
 
 async function submit() {
@@ -127,7 +127,7 @@ async function submit() {
     S = { ...S, order };
     await reload();
   } catch (err) {
-    toast(err.message);
+    toast(err.message, undefined, { error: true });
     await reload();
   }
 }
@@ -137,7 +137,7 @@ async function revise() {
   try {
     await api(`/admin/orders/${orderMode}/revision`, { method: "POST", body: { notes: $("#rev-note")?.value || "" } });
     location.href = `admin.html?order=${orderMode}`;
-  } catch (err) { toast(err.message); }
+  } catch (err) { toast(err.message, undefined, { error: true }); }
 }
 
 async function saveToCatalog() {
@@ -156,7 +156,7 @@ async function saveToCatalog() {
     await api("/admin/catalog/models", { method: "POST", body: { config_id: S.view.id, title: result.title,
       description: result.description, fixed_price: result.price === "" ? null : Number(result.price) } });
     toast("הדגם נוסף לקטלוג");
-  } catch (err) { toast(err.message); }
+  } catch (err) { toast(err.message, undefined, { error: true }); }
 }
 
 function onDimension(input) {
