@@ -10,6 +10,7 @@ from starlette.requests import Request
 from app import security, settings
 from app.db import User
 from app.routes import public
+from .test_flow import submit
 
 API = "/api/v1"
 
@@ -59,7 +60,7 @@ def test_sandbox_payment_is_blocked_outside_development(client, monkeypatch):
 
 def test_customer_gets_no_payment_link_outside_development(client, customer, admin_headers, monkeypatch):
     conf = client.post(f"{API}/configurations", json={"category": "wardrobe"}, headers=customer).json()
-    order = client.post(f"{API}/configurations/{conf['id']}/submit", headers=customer).json()
+    order = submit(client, conf, customer).json()
     client.post(f"{API}/admin/orders/{order['id']}/review", json={}, headers=admin_headers)
     monkeypatch.setattr(settings, "IS_DEV", False)
     seen = client.get(f"{API}/orders/{order['id']}", headers=customer).json()["payment"]

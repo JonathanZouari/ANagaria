@@ -40,16 +40,18 @@ def order(order_id: int, admin: User = Depends(require_admin), db: Session = Dep
 
 def _approved_cut_list(order_id: int, db: Session):
     order = _order(db, order_id)
+    # A revision is the carpenter's approval of that version too; the status shows the customer accepted it.
     approval = db.scalars(select(ProfessionalReview).where(
         ProfessionalReview.order_id == order.id,
         ProfessionalReview.config_version == order.current_version,
         ProfessionalReview.quote_id == order.current_quote_id,
-        ProfessionalReview.outcome == "approved",
-    )).first()
+    ).order_by(ProfessionalReview.id)).first()
     if order.status not in (workflow.PAYMENT_PENDING, workflow.PAID) or approval is None:
         raise error(409, "not_approved", "רשימת חיתוך זמינה לאחר אישור הנגר לגרסה הנוכחית")
     cfg = domain.parse(version_data(db, order.config_id, order.current_version))
-    constraints = active_rules(db, "constraints")
+    # The workshop cuts by the rules that were in force when the carpenter approved, not by today's.
+    constraints = db.scalars(select(RuleSet).where(RuleSet.kind == "constraints", RuleSet.created_at <= approval.created_at)
+                             .order_by(RuleSet.version.desc())).first() or active_rules(db, "constraints")
     try:
         result = cutlist.calculate(cfg, constraints.data)
     except ValueError as exc:

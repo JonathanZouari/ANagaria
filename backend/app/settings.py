@@ -38,6 +38,8 @@ WALL_PHOTO_DEMO = IS_DEV and _env("WALL_PHOTO_DEMO", "false") == "true"
 AI_MAX_TOOL_ROUNDS = int(_env("AI_MAX_TOOL_ROUNDS", "6"))
 # Requests per minute per client IP on the agent endpoint. Real quota is TBD (T16).
 AI_RATE_PER_MINUTE = int(_env("AI_RATE_PER_MINUTE", "12"))
+AI_DAILY_LIMIT = int(_env("AI_DAILY_LIMIT", "500"))  # example value: set by budget
+AI_DAILY_PER_IP = int(_env("AI_DAILY_PER_IP", "50"))  # example value
 
 # Login and registration attempts per minute per client IP.
 AUTH_RATE_PER_MINUTE = int(_env("AUTH_RATE_PER_MINUTE", "10"))

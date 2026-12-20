@@ -301,7 +301,8 @@ async function submit() {
   submitting = true;
   await queue;
   try {
-    const order = await api(`/configurations/${S.view.id}/submit`, { method: "POST", configId: S.view.id });
+    const order = await api(`/configurations/${S.view.id}/submit`, { method: "POST", configId: S.view.id,
+      body: { expected_version: S.view.version, expected_total: S.view.quote.total ?? null } });
     guest.drop(S.view.id);
     S = { ...S, order };
     await reload();

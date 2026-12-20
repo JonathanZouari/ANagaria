@@ -21,7 +21,7 @@ from . import services, settings
 from .db import Configuration, Conversation, Material, Order, User, get_db, now
 from .pricing import DOOR_LABELS, HANDLE_LABELS
 from .rules import active_rules
-from .security import RateLimiter, limit_ai, error, optional_user
+from .security import RateLimiter, limit_ai, limit_ai_daily, error, optional_user
 
 log = logging.getLogger("agent")
 router = APIRouter()
@@ -263,6 +263,8 @@ def analyze_wall_photo(body: WallPhotoIn, request: Request, user: User | None = 
                 "materials": materials, "demo": True,
                 "reason": "הדגמה בלבד. ההצעה קבועה ואינה מבוססת על ניתוח התמונה.",
                 "notice": "המידות הן הערכה בלבד. מדדו ואשרו לפני שינוי העיצוב."}
+    limit_ai_daily(request, user)
+
     def nullable(kind: dict) -> dict:
         return {"anyOf": [kind, {"type": "null"}]}
 
@@ -333,6 +335,7 @@ def chat(body: ChatIn, request: Request, user: User | None = Depends(optional_us
         {"type": "text", "text": body.message},
         {"type": "text", "text": f"<current_design>{current}</current_design>"}]}]
 
+    limit_ai_daily(request, user)
     gateway = Gateway(db, conf, user)
     try:
         messages, reply = run_turn(history, gateway)

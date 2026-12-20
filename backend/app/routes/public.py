@@ -45,7 +45,7 @@ def register(body: RegisterIn, db: Session = Depends(get_db)):
     except IntegrityError as exc:
         db.rollback()
         raise error(409, "email_taken", "כבר קיים חשבון עם האימייל הזה. נסו להתחבר.") from exc
-    return {"token": make_token(user.id), "user": user_view(user)}
+    return {"token": make_token(user), "user": user_view(user)}
 
 
 @router.post("/auth/login", dependencies=[Depends(limit_auth)])
@@ -53,7 +53,7 @@ def login(body: LoginIn, db: Session = Depends(get_db)):
     user = db.scalars(select(User).where(User.email == body.email.lower())).first()
     if user is None or not verify_password(body.password, user.password_hash):
         raise error(401, "bad_credentials", "האימייל או הסיסמה שגויים")
-    return {"token": make_token(user.id), "user": user_view(user)}
+    return {"token": make_token(user), "user": user_view(user)}
 
 
 @router.get("/auth/me")
