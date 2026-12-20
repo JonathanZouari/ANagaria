@@ -1,13 +1,14 @@
 /* Design tokens: design-specs.md §3. Light/dark follow the device (U05). */
 :root {
   --bg: #ffffff; --sf: #f6f3ee; --stage: #f1ece4; --ink: #1f1d1a; --mut: #665f55; --ln: #e6e0d6;
-  --oak: #c8955a; --gr: #2f5d50; --grt: #2f5d50; --grs: #e6efe9; --on: #ffffff; --bad: #b8322a; --bads: #fdecea;
+  --oak: #c8955a; --oakt: #8a5a2b; --focus: #8a5a2b; --field: #8c8478; --gr: #2f5d50; --grt: #2f5d50; --grs: #e6efe9; --on: #ffffff; --bad: #b8322a; --bads: #fdecea;
   --r-btn: 6px; --r-tile: 8px; --r-card: 10px; --r-modal: 12px;
   --ease: cubic-bezier(.2,.7,.2,1);
   color-scheme: light dark;
 }
 @media (prefers-color-scheme: dark) {
   :root { --bg: #141311; --sf: #1e1c19; --stage: #24211d; --ink: #efebe4; --mut: #aaa397; --ln: #35312b;
+          --oakt: #d9a86c; --focus: #d9a86c; --field: #7a7368;
           --gr: #3f7a69; --grt: #8cc4b2; --grs: #1f2e29; --bad: #ff8a80; --bads: #3a1d1a; }
 }
 * { box-sizing: border-box; }
@@ -28,7 +29,7 @@ a { color: var(--grt); font-weight: 500; }
 .skip-link:focus { top: 12px; }
 main:focus { outline: none; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-:focus-visible { outline: 3px solid var(--oak); outline-offset: 2px; }
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 
 /* Buttons and controls */
@@ -54,7 +55,7 @@ main:focus { outline: none; }
 .field { display: grid; gap: 4px; margin-bottom: 14px; }
 .field label { font-weight: 500; font-size: 15px; }
 .field .box { position: relative; }
-.field input, .field textarea, .field select { width: 100%; min-height: 46px; border: 1.5px solid var(--ln); border-radius: var(--r-btn);
+.field input, .field textarea, .field select { width: 100%; min-height: 46px; border: 1.5px solid var(--field); border-radius: var(--r-btn);
         padding: 8px 12px; font: inherit; color: var(--ink); background: var(--bg); }
 .field .unit { position: absolute; inset-inline-end: 12px; top: 50%; transform: translateY(-50%); color: var(--mut); font-size: 14px; pointer-events: none; }
 .field .help { font-size: 13px; color: var(--mut); }
@@ -121,7 +122,7 @@ table.spec tr.changed td, table.spec tr.changed th { background: var(--grs); }
 .steps-band h2 { font-size: 32px; }
 .steps { list-style: none; padding: 0; margin: 24px 0 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(200px,1fr)); gap: 22px; counter-reset: s; }
 .steps li { counter-increment: s; display: grid; gap: 4px; border-top: 3px solid var(--oak); padding-top: 14px; }
-.steps li::before { content: counter(s); font-size: 36px; font-weight: 700; color: var(--oak); line-height: 1; }
+.steps li::before { content: counter(s); font-size: 36px; font-weight: 700; color: var(--oakt); line-height: 1; }
 .steps b { font-size: 18px; }
 .steps span { color: var(--mut); }
 main:has(.steps-band) ~ .site-foot { margin-top: 0; }
