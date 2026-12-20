@@ -145,3 +145,22 @@ html.a11y-calm *, html.a11y-calm *::before, html.a11y-calm *::after { transition
 /* Placeholders the business must fill before launch: visible, never silently shipped */
 [data-todo] { background: var(--bads); outline: 1px dashed var(--bad); padding: 0 4px; }
 .statement h2 { margin-top: 28px; }
+
+/* Catalog comparison (task 11) */
+.compare { margin-top: 20px; }
+.compare[hidden], .compare-bar[hidden] { display: none; }
+.cmp-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.cmp-head h2 { margin: 0; }
+.cmp-scroll { overflow-x: auto; margin-top: 10px; border: 1px solid var(--ln); border-radius: var(--r-card); }
+table.cmp { width: 100%; min-width: 560px; border-collapse: collapse; table-layout: fixed; }
+table.cmp th, table.cmp td { text-align: start; vertical-align: top; padding: 12px; border-bottom: 1px solid var(--ln); }
+table.cmp thead th { font-weight: 500; }
+table.cmp thead td, table.cmp tbody th { width: 24%; }
+table.cmp tbody th { color: var(--mut); font-weight: 500; }
+table.cmp tr.diff th, table.cmp tr.diff td { background: var(--grs); }
+table.cmp tr.diff td { font-weight: 700; }
+.cmp-actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+.compare-bar { position: fixed; inset-inline: 0; bottom: 0; z-index: 30; display: flex; gap: 12px; align-items: center; flex-wrap: wrap;
+               padding: 12px 5vw; background: var(--bg); border-top: 2px solid var(--gr); box-shadow: 0 -6px 20px rgba(0,0,0,.12); }
+.compare-bar > span { flex: 1; min-width: 200px; font-weight: 500; }
+body.has-compare-bar { padding-bottom: 84px; }
