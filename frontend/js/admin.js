@@ -18,15 +18,23 @@ function tabs() {
 
 async function orders() {
   const status = params.get("status") || "";
-  const list = await api(`/admin/orders${status ? `?status=${encodeURIComponent(status)}` : ""}`);
-  const filter = [["", "הכול"], ...Object.entries(LABELS.status)].map(([k, l]) =>
-    `<a class="chip soft" style="display:inline-flex;align-items:center;text-decoration:none" href="admin.html?tab=orders&status=${k}" aria-pressed="${k === status}">${l}</a>`).join("");
-  view.innerHTML = `<div class="chips" style="margin-bottom:16px">${filter}</div>${list.length ? `<table class="spec">
-    <tr><th>הזמנה</th><th>לקוח</th><th>מצב</th><th>סכום</th><th>תאריך</th></tr>
-    ${list.map((o) => `<tr><td><a href="admin.html?order=${o.id}">הזמנה ${o.id}</a></td><td>${esc(o.customer?.name)}</td>
-      <td><span class="badge ${o.status === "SUBMITTED" ? "on" : ""}">${LABELS.status[o.status] || esc(o.status)}</span></td>
-      <td class="price">${money(o.current.quote?.total, o.current.quote?.currency)}</td><td>${new Date(o.created_at).toLocaleDateString("he-IL")}</td></tr>`).join("")}</table>`
-    : `<p class="muted">אין הזמנות.</p>`}`;
+  const from = params.get("from") || "", to = params.get("to") || "";
+  const all = await api(`/admin/orders${status ? `?status=${encodeURIComponent(status)}` : ""}`);
+  const list = all.filter((o) => (!from || o.created_at.slice(0, 10) >= from) && (!to || o.created_at.slice(0, 10) <= to));
+  const dateForm = `<form method="get" action="admin.html" style="display:flex;gap:10px;align-items:end;flex-wrap:wrap;margin-bottom:16px">
+    <input type="hidden" name="tab" value="orders">
+    <div class="field"><label for="from">מתאריך</label><input id="from" type="date" name="from" value="${esc(from)}"></div>
+    <div class="field"><label for="to">עד תאריך</label><input id="to" type="date" name="to" value="${esc(to)}"></div>
+    <button class="btn primary" type="submit">סינון</button><a class="btn" href="admin.html?tab=orders">ניקוי</a></form>`;
+  const columns = Object.entries(LABELS.status).map(([k, l]) => {
+    const inCol = list.filter((o) => o.status === k);
+    const cards = inCol.map((o) => `<a class="card" style="display:block;padding:12px;text-decoration:none;color:inherit" href="admin.html?order=${o.id}">
+      <strong>הזמנה ${o.id}</strong><div>${esc(o.customer?.name)}</div>
+      <div class="price">${money(o.current.quote?.total, o.current.quote?.currency)}</div>
+      <div class="muted">${new Date(o.created_at).toLocaleDateString("he-IL")}</div></a>`).join("");
+    return `<div style="flex:1;min-width:200px;display:flex;flex-direction:column;gap:10px"><h3>${l} (${inCol.length})</h3>${cards || `<p class="muted">אין הזמנות.</p>`}</div>`;
+  }).join("");
+  view.innerHTML = `${dateForm}<div style="display:flex;gap:16px;align-items:flex-start;flex-wrap:wrap">${columns}</div>`;
 }
 
 async function orderDetail(id) {
