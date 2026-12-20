@@ -112,6 +112,22 @@ export class Viewer {
 
   setMode(mode) { this.mode = mode; this._applyMode(); }
 
+  /** Keyboard/button alternative to dragging (WCAG 2.5.7): turn the camera around the target. */
+  rotate(deg) {
+    const offset = this.camera.position.clone().sub(this.controls.target);
+    offset.applyAxisAngle(new THREE.Vector3(0, 1, 0), THREE.MathUtils.degToRad(deg));
+    this.camera.position.copy(this.controls.target).add(offset);
+    this.controls.update();
+  }
+
+  /** factor < 1 moves closer, > 1 moves away, within the controls' distance limits. */
+  zoom(factor) {
+    const offset = this.camera.position.clone().sub(this.controls.target);
+    const d = THREE.MathUtils.clamp(offset.length() * factor, this.controls.minDistance, this.controls.maxDistance);
+    this.camera.position.copy(this.controls.target).add(offset.setLength(d));
+    this.controls.update();
+  }
+
   fit() {
     const box = new THREE.Box3().setFromObject(this.root);
     const size = box.getSize(new THREE.Vector3()), center = box.getCenter(new THREE.Vector3());
