@@ -1,9 +1,9 @@
-import { expect, test } from "@playwright/test";
+import { API, expect, test } from "./fixtures.js";
 
 const mockAgent = async (page) => {
   await page.route("**/api/v1/agent/chat", async (route) => {
     const body = route.request().postDataJSON();
-    const view = await (await page.request.get(`http://localhost:8000/api/v1/configurations/${body.config_id}`, {
+    const view = await (await page.request.get(`${API}/api/v1/configurations/${body.config_id}`, {
       headers: { "X-Guest-Token": await page.evaluate((id) => localStorage.getItem(`guest:${id}`), body.config_id) } })).json();
     await route.fulfill({ contentType: "application/json", body: JSON.stringify({ reply: "הוספתי 2 מגירות", conversation_id: "t", config: view }) });
   });

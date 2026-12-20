@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures.js";
 import { expectAccessible } from "./a11y.js";
 
 const openMenu = async (page) => {

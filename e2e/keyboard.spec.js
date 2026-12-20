@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures.js";
 
 test("first Tab focuses skip link", async ({ page }) => {
   await page.goto("/index.html");

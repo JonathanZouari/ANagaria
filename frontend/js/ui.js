@@ -199,10 +199,11 @@ export function authModal(reason) {
     el.querySelectorAll("[data-mode]").forEach((b) => b.addEventListener("click", () => { mode = b.dataset.mode; showFormErrors(form, []); sync(); }));
     el.querySelector("[data-cancel]").addEventListener("click", () => close(null));
     const form = el.querySelector("form");
-    form.addEventListener("focusout", (e) => {
+    // Clear an error while typing (not on blur: removing it then shifts the layout under a click on "submit").
+    form.addEventListener("input", (e) => {
       if (e.target.getAttribute("aria-invalid") !== "true") return;
       const still = authErrors(form, mode).find((x) => x.field === e.target.name);
-      setFieldError(e.target, still ? still.message : null);
+      if (!still) setFieldError(e.target, null);
     });
     form.addEventListener("submit", async (e) => {
       e.preventDefault();

@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures.js";
 
 const TEXT = [["ink", "bg"], ["ink", "sf"], ["mut", "bg"], ["mut", "sf"], ["grt", "bg"], ["grt", "grs"], ["on", "gr"],
               ["bad", "bg"], ["ink", "bads"], ["oakt", "bg"], ["oakt", "sf"]];

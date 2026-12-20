@@ -6,7 +6,7 @@ header("admin");
 footer();
 const params = new URLSearchParams(location.search);
 const view = document.getElementById("view");
-const TABS = { orders: "הזמנות", customers: "לקוחות", catalog: "קטלוג", materials: "חומרים", pricing: "מחירון", constraints: "מגבלות מידות" };
+const TABS = { orders: "הזמנות", customers: "לקוחות", catalog: "קטלוג", materials: "חומרים", pricing: "מחירון", constraints: "מגבלות מידות", a11y: "פניות נגישות" };
 let tab = params.get("tab") || "orders", names = {};
 
 function tabs() {
@@ -153,6 +153,26 @@ async function rules(kind) {
   });
 }
 
+// ---------- accessibility requests ----------
+
+async function a11y() {
+  const list = await api("/admin/accessibility/requests");
+  view.innerHTML = list.length ? `<table class="spec stack">
+    <tr><th>תאריך</th><th>שם</th><th>פרטי קשר</th><th>עמוד</th><th>הפנייה</th><th>מצב</th></tr>
+    ${list.map((r) => `<tr><td>${new Date(r.created_at).toLocaleDateString("he-IL")}</td><td>${esc(r.name)}</td>
+      <td><span dir="ltr">${esc(r.contact)}</span></td><td>${esc(r.page || "")}</td><td style="white-space:pre-wrap">${esc(r.message)}</td>
+      <td><button class="btn sm" data-a11y-id="${r.id}" data-status="${r.status === "open" ? "handled" : "open"}">
+        ${r.status === "open" ? "סימון כטופל" : "פתיחה מחדש"}</button> <span class="badge ${r.status === "open" ? "on" : "done"}">${r.status === "open" ? "פתוחה" : "טופלה"}</span></td></tr>`).join("")}</table>`
+    : `<p class="muted">אין פניות נגישות.</p>`;
+  view.querySelectorAll("[data-a11y-id]").forEach((b) => b.addEventListener("click", async () => {
+    try {
+      await api(`/admin/accessibility/requests/${b.dataset.a11yId}`, { method: "PATCH", body: { status: b.dataset.status } });
+      toast(b.dataset.status === "handled" ? "הפנייה סומנה כטופלה" : "הפנייה נפתחה מחדש");
+      await a11y();
+    } catch (err) { toast(err.message, undefined, { error: true }); }
+  }));
+}
+
 // ---------- boot ----------
 
 async function boot() {
@@ -165,7 +185,7 @@ async function boot() {
   names = await materialNames();
   try {
     if (params.get("order")) return await orderDetail(params.get("order"));
-    await { orders, customers, catalog, materials, pricing: () => rules("pricing"), constraints: () => rules("constraints") }[tab]?.();
+    await { orders, customers, catalog, materials, pricing: () => rules("pricing"), constraints: () => rules("constraints"), a11y }[tab]?.();
   } catch (err) {
     view.innerHTML = `<div class="alert" role="alert">${esc(err.message)}</div>`;
   }
