@@ -57,7 +57,7 @@ function orderDetail(o) {
 
   main.innerHTML = `<a class="small" href="account.html">→ חזרה לאזור האישי</a>
     <h1>הזמנה ${o.id}</h1>
-    ${o.status === "REVISION_PENDING_CUSTOMER" ? `<p style="font-size:18px">הנגר שלח גרסה מתוקנת לאישורכם</p>` : ""}
+    ${o.status === "REVISION_PENDING_CUSTOMER" ? `<p style="font-size:1.125rem">הנגר שלח גרסה מתוקנת לאישורכם</p>` : ""}
     ${statusBar(o.status)}
     ${o.carpenter_note ? `<div class="card" style="margin:16px 0"><strong>הערה מהנגר</strong><p style="margin:4px 0 0">${esc(o.carpenter_note)}</p></div>` : ""}
     <div style="display:flex;gap:20px;flex-wrap:wrap;margin:20px 0">

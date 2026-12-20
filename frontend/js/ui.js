@@ -1,5 +1,6 @@
 // Shared UI: escaping, formatting, header/footer, modal, auth modal, front-elevation drawing and spec rows.
 import { api, auth } from "./api.js";
+import { initA11yMenu } from "./a11y-menu.js";
 
 export const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 // Keeps "W × H × D" in reading order inside RTL text.
@@ -74,8 +75,10 @@ export function header(active) {
     <nav aria-label="ראשי">${link("catalog.html", "catalog", "קטלוג")}${link("designer.html?category=wardrobe", "design", "עיצוב ארון")}
       ${link("index.html#how", "how", "איך זה עובד")}${link("account.html", "account", "האזור האישי")}
       ${user?.role === "admin" ? link("admin.html", "admin", "ניהול") : ""}</nav>
+    <button class="btn sm" type="button" data-a11y>נגישות</button>
     ${user ? `<span class="small">${esc(user.name)}</span><button class="btn sm" data-logout>יציאה</button>`
            : `<button class="btn sm" data-login>כניסה</button>`}</div>`;
+  initA11yMenu(el.querySelector("[data-a11y]"));
   el.querySelector("[data-logout]")?.addEventListener("click", () => { auth.clear(); location.reload(); });
   el.querySelector("[data-login]")?.addEventListener("click", async () => { if (await authModal("login")) location.reload(); });
   document.body.prepend(el);
