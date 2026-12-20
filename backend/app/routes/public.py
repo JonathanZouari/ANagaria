@@ -1,14 +1,14 @@
 """Auth, catalog and option endpoints."""
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from .. import services
-from ..db import CatalogModel, Material, User, get_db
+from .. import services, settings
+from ..db import AccessibilityRequest, CatalogModel, Material, User, audit, get_db
 from ..rules import active_rules
-from ..security import error, hash_password, make_token, require_user, verify_password
+from ..security import RateLimiter, client_ip, error, hash_password, make_token, require_user, verify_password
 
 router = APIRouter()
 
@@ -86,3 +86,32 @@ def options(db: Session = Depends(get_db)):
         "currency": pricing.get("currency"),
         "example_prices": bool(pricing.get("example")),
     }
+
+
+# ---------- accessibility requests (accessibility.html) ----------
+
+a11y_limiter = RateLimiter(settings.A11Y_REQUEST_RATE_PER_MINUTE)
+
+
+class AccessibilityRequestIn(BaseModel):
+    name: str = Field(min_length=2, max_length=120)
+    contact: str = Field(min_length=5, max_length=200)
+    page: str | None = Field(default=None, max_length=200)
+    message: str = Field(min_length=5, max_length=2000)
+
+
+def a11y_request_view(r: AccessibilityRequest) -> dict:
+    return {"id": r.id, "name": r.name, "contact": r.contact, "page": r.page, "message": r.message, "status": r.status,
+            "created_at": r.created_at.isoformat()}
+
+
+@router.post("/accessibility/requests", status_code=201)
+def create_accessibility_request(body: AccessibilityRequestIn, request: Request, db: Session = Depends(get_db)):
+    a11y_limiter.check(f"a11y:{client_ip(request)}")
+    row = AccessibilityRequest(name=body.name.strip(), contact=body.contact.strip(),
+                               page=(body.page or "").strip() or None, message=body.message.strip())
+    db.add(row)
+    db.flush()
+    audit(db, None, "a11y_request", f"a11y:{row.id}")
+    db.commit()
+    return {"id": row.id}

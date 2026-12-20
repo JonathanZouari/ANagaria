@@ -2,8 +2,10 @@
 import { api, auth, guest } from "./api.js";
 import { createChat } from "./chat.js";
 import { renderPrice, renderStep, STEPS } from "./panel.js";
-import { authModal, esc, LOGO, modal, toast } from "./ui.js";
+import { describeChange, describeDesign } from "./describe.js";
+import { announce, authModal, esc, LOGO, modal, setFieldError, toast } from "./ui.js";
 import { Viewer } from "./viewer3d.js";
+import { initA11yMenu } from "./a11y-menu.js";
 
 const params = new URLSearchParams(location.search);
 const $ = (sel) => document.querySelector(sel);
@@ -11,7 +13,13 @@ const orderMode = auth.user?.role === "admin" && params.get("order") ? Number(pa
 
 let S = { view: null, options: null, step: Number(params.get("step")) || 1, visited: new Set([1]), selected: null,
           mode: "wood", doorsOpen: true, order: null, materials: {} };
-const set = (patch) => { S = { ...S, ...patch }; render(); };
+const set = (patch) => {
+  const prev = S.view;
+  S = { ...S, ...patch };
+  // Announce what the server's new state changed, whoever made the change (panel, Noa, reload after an error).
+  if (patch.view && prev && patch.view.version !== prev.version) announce(describeChange(prev.data, patch.view.data, S.materials));
+  render();
+};
 
 let viewer, chat, queue = Promise.resolve();
 
@@ -25,7 +33,7 @@ function change(op, args) {
         body: { expected_version: S.view.version, op, args } });
       set({ view });
     } catch (err) {
-      toast(err.message);
+      toast(err.message, undefined, { error: true });
       if (err.status === 409) await reload();
       else render();  // restore inputs to the server's values
     }
@@ -34,7 +42,7 @@ function change(op, args) {
 }
 
 async function reload() {
-  try { set({ view: await api(`/configurations/${S.view.id}`, { configId: S.view.id }) }); } catch (err) { toast(err.message); }
+  try { set({ view: await api(`/configurations/${S.view.id}`, { configId: S.view.id }) }); } catch (err) { toast(err.message, undefined, { error: true }); }
 }
 
 async function start() {
@@ -54,6 +62,7 @@ async function start() {
   const visited = new Set(view.version > 1 || params.get("step") ? [1, 2, 3, 4] : [1]);
   viewer = new Viewer($(".stage"), { onCellClick: (cell) => set({ selected: cell, step: 2, visited: new Set([...S.visited, 2]) }) });
   viewer.setMaterials(options.materials);
+  if (location.hostname === "localhost") window.__viewer = viewer;  // e2e tests only
   S = { ...S, options, view, visited, materials: Object.fromEntries(options.materials.map((m) => [m.code, m.name])) };
   chat = createChat($("#chat"), {
     getConfig: () => S.view, beforeSend: () => queue, onConfig: (view) => set({ view }), reload,
@@ -96,7 +105,51 @@ function render() {
   $("#doors-btn").textContent = S.doorsOpen ? "סגירת דלתות" : "פתיחת דלתות";
   viewer.update(view.data, S.options.constraints, { selected: S.selected, mode: S.mode, doorsOpen: S.doorsOpen,
     badCells: view.issues.filter((i) => i.cell != null).map((i) => [i.wall, i.cell]) });
+  renderDescription();
   chat.refresh();
+}
+
+function renderDescription() {
+  const { summary, cells } = describeDesign(S.view.data, S.materials);
+  $("#design-summary").textContent = summary;
+  const box = $(".desc-cells");
+  const had = box.contains(document.activeElement) ? document.activeElement.dataset : null;
+  const sel = S.selected;
+  const active = had ? [Number(had.wall), Number(had.cell)] : sel ? [sel.wall, sel.cell] : [0, 0];
+  box.innerHTML = cells.map((c, i) => `${i && c.cell === 0 ? '<span class="wall-break" aria-hidden="true"></span>' : ""}<button type="button"
+      data-act="cell" data-wall="${c.wall}" data-cell="${c.cell}" aria-pressed="${!!sel && sel.wall === c.wall && sel.cell === c.cell}"
+      tabindex="${c.wall === active[0] && c.cell === active[1] ? 0 : -1}">${esc(c.label)}</button>`).join("");
+  if (!box.querySelector('[tabindex="0"]')) box.querySelector("button")?.setAttribute("tabindex", "0");
+  if (had) box.querySelector(`[data-wall="${had.wall}"][data-cell="${had.cell}"]`)?.focus();
+}
+
+/** Roving focus in the cell list. RTL: ArrowLeft is the next cell. Arrows stop at the end of a wall. */
+function onCellKey(e) {
+  const btn = e.target.closest(".desc-cells button");
+  if (!btn) return;
+  const all = [...document.querySelectorAll(".desc-cells button")];
+  const wall = Number(btn.dataset.wall), walls = S.view.data.walls.length;
+  const inWall = all.filter((b) => Number(b.dataset.wall) === wall);
+  const i = inWall.indexOf(btn);
+  let to = null;
+  if (e.key === "ArrowLeft" || e.key === "ArrowDown") {
+    to = inWall[i + 1];
+    if (!to) announce(walls > 1 ? `סוף קיר ${wall + 1}` : "התא האחרון");
+  } else if (e.key === "ArrowRight" || e.key === "ArrowUp") {
+    to = inWall[i - 1];
+    if (!to) announce(walls > 1 ? `תחילת קיר ${wall + 1}` : "התא הראשון");
+  } else if (e.key === "Home") to = inWall[0];
+  else if (e.key === "End") to = inWall[inWall.length - 1];
+  else if (e.key === "PageDown" || e.key === "PageUp") {
+    const w = wall + (e.key === "PageDown" ? 1 : -1);
+    to = all.find((b) => Number(b.dataset.wall) === w);
+    if (!to) announce(e.key === "PageDown" ? "זה הקיר האחרון" : "זה הקיר הראשון");
+  } else return;
+  e.preventDefault();
+  if (!to) return;
+  all.forEach((b) => b.setAttribute("tabindex", "-1"));
+  to.setAttribute("tabindex", "0");
+  to.focus();
 }
 
 // ---------- actions ----------
@@ -115,7 +168,7 @@ async function save() {
     set({ view: await api(`/configurations/${S.view.id}/save`, { method: "POST", configId: S.view.id }) });
     guest.drop(S.view.id);
     toast("העיצוב נשמר באזור האישי");
-  } catch (err) { toast(err.message); }
+  } catch (err) { toast(err.message, undefined, { error: true }); }
 }
 
 async function submit() {
@@ -127,7 +180,7 @@ async function submit() {
     S = { ...S, order };
     await reload();
   } catch (err) {
-    toast(err.message);
+    toast(err.message, undefined, { error: true });
     await reload();
   }
 }
@@ -137,7 +190,7 @@ async function revise() {
   try {
     await api(`/admin/orders/${orderMode}/revision`, { method: "POST", body: { notes: $("#rev-note")?.value || "" } });
     location.href = `admin.html?order=${orderMode}`;
-  } catch (err) { toast(err.message); }
+  } catch (err) { toast(err.message, undefined, { error: true }); }
 }
 
 async function saveToCatalog() {
@@ -156,16 +209,14 @@ async function saveToCatalog() {
     await api("/admin/catalog/models", { method: "POST", body: { config_id: S.view.id, title: result.title,
       description: result.description, fixed_price: result.price === "" ? null : Number(result.price) } });
     toast("הדגם נוסף לקטלוג");
-  } catch (err) { toast(err.message); }
+  } catch (err) { toast(err.message, undefined, { error: true }); }
 }
 
 function onDimension(input) {
-  const field = input.closest(".field");
   const [lo, hi] = [Number(input.min), Number(input.max)];
   const v = Number(input.value);
   const ok = input.value !== "" && Number.isFinite(v) && v >= lo && v <= hi;
-  field.classList.toggle("err", !ok);
-  input.setAttribute("aria-invalid", String(!ok));
+  setFieldError(input, ok ? null : `הערך חייב להיות בין ${lo} ל-${hi} ס״מ`);
   if (!ok) return;  // the 3D keeps the last valid value until the field is fixed
   change("set_dimensions", { [input.dataset.dim]: Math.round(v * 10), wall: Number(input.dataset.wall) });
 }
@@ -181,7 +232,7 @@ document.addEventListener("click", (e) => {
     case "category": return change("set_category", { category: v, walls: v === "walkin" ? 2 : 1 });
     case "walls": return change("set_category", { category: "walkin", walls: Number(v) });
     case "template": return change("apply_template", { name: v });
-    case "cell": return set({ selected: { wall: Number(t.dataset.wall), cell: Number(t.dataset.cell) } });
+    case "cell": return set({ selected: { wall: Number(t.dataset.wall), cell: Number(t.dataset.cell) }, step: 2, visited: new Set([...S.visited, 2]) });
     case "kind": return cell && change("update_cell", { ...S.selected, kind: v });
     case "count": return cell && change("update_cell", { ...S.selected, [t.dataset.field]: cell[t.dataset.field] + Number(t.dataset.delta) });
     case "material": return change("set_appearance", { material: v });
@@ -203,6 +254,11 @@ document.addEventListener("change", (e) => {
 
 $("#doors-btn").addEventListener("click", () => { S = { ...S, doorsOpen: !S.doorsOpen }; viewer.setDoors(S.doorsOpen); render(); });
 $("#fit-btn").addEventListener("click", () => viewer.fit());
+document.querySelectorAll("[data-view]").forEach((b) => b.addEventListener("click", () => {
+  if (b.dataset.view === "rotate") viewer.rotate(Number(b.dataset.v)); else viewer.zoom(Number(b.dataset.v));
+}));
+$(".desc-cells").addEventListener("keydown", onCellKey);
+initA11yMenu($("#a11y-btn"));
 
 start().catch((err) => {
   $("#panel").innerHTML = `<div class="alert" role="alert">${esc(err.message)}</div><p><a href="index.html">חזרה לדף הבית</a></p>`;

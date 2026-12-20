@@ -36,6 +36,7 @@ AI_ENABLED = _env("AI_ENABLED", "true") == "true"
 AI_MAX_TOOL_ROUNDS = int(_env("AI_MAX_TOOL_ROUNDS", "6"))
 # Requests per minute per client IP on the agent endpoint. Real quota is TBD (T16).
 AI_RATE_PER_MINUTE = int(_env("AI_RATE_PER_MINUTE", "12"))
+A11Y_REQUEST_RATE_PER_MINUTE = int(_env("A11Y_REQUEST_RATE_PER_MINUTE", "5"))
 
 # Payment provider is TBD (T06): only the built-in sandbox exists. Live payments are blocked.
 PAYMENT_MODE = _env("PAYMENT_MODE", "sandbox")

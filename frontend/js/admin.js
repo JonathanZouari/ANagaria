@@ -6,7 +6,7 @@ header("admin");
 footer();
 const params = new URLSearchParams(location.search);
 const view = document.getElementById("view");
-const TABS = { orders: "הזמנות", customers: "לקוחות", catalog: "קטלוג", materials: "חומרים", pricing: "מחירון", constraints: "מגבלות מידות" };
+const TABS = { orders: "הזמנות", customers: "לקוחות", catalog: "קטלוג", materials: "חומרים", pricing: "מחירון", constraints: "מגבלות מידות", a11y: "פניות נגישות" };
 let tab = params.get("tab") || "orders", names = {};
 
 function tabs() {
@@ -44,7 +44,7 @@ async function orderDetail(id) {
     actions = `<p class="ok-note"><strong>שולם.</strong> זה המפרט הסופי לייצור (אסמכתת תשלום נשמרה). <button class="btn sm" onclick="print()">הדפסה</button></p>`;
   }
   view.innerHTML = `<a class="small" href="admin.html">→ לכל ההזמנות</a>
-    <h2 style="font-size:28px;margin-top:8px">הזמנה ${o.id} · <span class="badge on">${LABELS.status[o.status] || esc(o.status)}</span></h2>
+    <h2 style="font-size:1.75rem;margin-top:8px">הזמנה ${o.id} · <span class="badge on">${LABELS.status[o.status] || esc(o.status)}</span></h2>
     <p>${esc(o.customer?.name)} · <span dir="ltr">${esc(o.customer?.email)}</span> · <span dir="ltr">${esc(o.customer?.phone)}</span></p>
     ${o.carpenter_note ? `<p class="small">הערה אחרונה: ${esc(o.carpenter_note)}</p>` : ""}
     <div style="display:flex;gap:24px;flex-wrap:wrap;align-items:flex-start;margin:16px 0">
@@ -59,7 +59,7 @@ async function orderDetail(id) {
       await api(`/admin/orders/${o.id}/review`, { method: "POST", body: { notes: view.querySelector("#notes").value } });
       toast("ההזמנה אושרה. קישור לתשלום נשלח ללקוח.");
       orderDetail(id);
-    } catch (err) { toast(err.message); e.target.disabled = false; }
+    } catch (err) { toast(err.message, undefined, { error: true }); e.target.disabled = false; }
   });
 }
 
@@ -88,7 +88,7 @@ async function catalog() {
       await api(`/admin/catalog/models/${tr.dataset.id}`, { method: "PATCH", body: { title: tr.querySelector('[name="title"]').value,
         active: tr.querySelector('[name="active"]').checked, ...(price === "" ? { clear_fixed_price: true } : { fixed_price: Number(price) }) } });
       toast("נשמר");
-    } catch (err) { toast(err.message); }
+    } catch (err) { toast(err.message, undefined, { error: true }); }
   }));
 }
 
@@ -107,7 +107,7 @@ async function materials() {
     const body = { code: v("code").value.trim(), name: v("name").value, color: v("color").value, edge: v("edge").value,
                    sort: Number(v("sort").value), active: v("active").checked };
     try { await api(`/admin/materials/${encodeURIComponent(body.code)}`, { method: "PUT", body }); toast("נשמר"); materials(); }
-    catch (err) { toast(err.message); }
+    catch (err) { toast(err.message, undefined, { error: true }); }
   }));
 }
 
@@ -149,8 +149,28 @@ async function rules(kind) {
   view.querySelector("form").addEventListener("submit", async (e) => {
     e.preventDefault();
     try { const res = await api(`/admin/rules/${kind}`, { method: "PUT", body: collect(r.data) }); toast(`פורסמה גרסה ${res.version}`); rules(kind); }
-    catch (err) { toast(err.message); }
+    catch (err) { toast(err.message, undefined, { error: true }); }
   });
+}
+
+// ---------- accessibility requests ----------
+
+async function a11y() {
+  const list = await api("/admin/accessibility/requests");
+  view.innerHTML = list.length ? `<table class="spec stack">
+    <tr><th>תאריך</th><th>שם</th><th>פרטי קשר</th><th>עמוד</th><th>הפנייה</th><th>מצב</th></tr>
+    ${list.map((r) => `<tr><td>${new Date(r.created_at).toLocaleDateString("he-IL")}</td><td>${esc(r.name)}</td>
+      <td><span dir="ltr">${esc(r.contact)}</span></td><td>${esc(r.page || "")}</td><td style="white-space:pre-wrap">${esc(r.message)}</td>
+      <td><button class="btn sm" data-a11y-id="${r.id}" data-status="${r.status === "open" ? "handled" : "open"}">
+        ${r.status === "open" ? "סימון כטופל" : "פתיחה מחדש"}</button> <span class="badge ${r.status === "open" ? "on" : "done"}">${r.status === "open" ? "פתוחה" : "טופלה"}</span></td></tr>`).join("")}</table>`
+    : `<p class="muted">אין פניות נגישות.</p>`;
+  view.querySelectorAll("[data-a11y-id]").forEach((b) => b.addEventListener("click", async () => {
+    try {
+      await api(`/admin/accessibility/requests/${b.dataset.a11yId}`, { method: "PATCH", body: { status: b.dataset.status } });
+      toast(b.dataset.status === "handled" ? "הפנייה סומנה כטופלה" : "הפנייה נפתחה מחדש");
+      await a11y();
+    } catch (err) { toast(err.message, undefined, { error: true }); }
+  }));
 }
 
 // ---------- boot ----------
@@ -165,7 +185,7 @@ async function boot() {
   names = await materialNames();
   try {
     if (params.get("order")) return await orderDetail(params.get("order"));
-    await { orders, customers, catalog, materials, pricing: () => rules("pricing"), constraints: () => rules("constraints") }[tab]?.();
+    await { orders, customers, catalog, materials, pricing: () => rules("pricing"), constraints: () => rules("constraints"), a11y }[tab]?.();
   } catch (err) {
     view.innerHTML = `<div class="alert" role="alert">${esc(err.message)}</div>`;
   }
