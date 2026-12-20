@@ -72,6 +72,7 @@ main:focus { outline: none; }
 .field .help { font-size: 0.8125rem; color: var(--mut); }
 .field.err input { border-color: var(--bad); }
 .field.err .help { color: var(--bad); }
+.field-error { font-size: 0.8125rem; color: var(--bad); font-weight: 500; }
 .counter { display: inline-flex; align-items: center; gap: 10px; }
 .counter button { width: 40px; height: 40px; border-radius: var(--r-btn); border: 1px solid var(--ln); background: var(--bg); color: var(--ink); font-size: 1.25rem; cursor: pointer; }
 .counter output { min-width: 24px; text-align: center; font-weight: 700; }

@@ -2,7 +2,7 @@
 import { api, auth, guest } from "./api.js";
 import { createChat } from "./chat.js";
 import { renderPrice, renderStep, STEPS } from "./panel.js";
-import { authModal, esc, LOGO, modal, toast } from "./ui.js";
+import { authModal, esc, LOGO, modal, setFieldError, toast } from "./ui.js";
 import { Viewer } from "./viewer3d.js";
 import { initA11yMenu } from "./a11y-menu.js";
 
@@ -161,12 +161,10 @@ async function saveToCatalog() {
 }
 
 function onDimension(input) {
-  const field = input.closest(".field");
   const [lo, hi] = [Number(input.min), Number(input.max)];
   const v = Number(input.value);
   const ok = input.value !== "" && Number.isFinite(v) && v >= lo && v <= hi;
-  field.classList.toggle("err", !ok);
-  input.setAttribute("aria-invalid", String(!ok));
+  setFieldError(input, ok ? null : `הערך חייב להיות בין ${lo} ל-${hi} ס״מ`);
   if (!ok) return;  // the 3D keeps the last valid value until the field is fixed
   change("set_dimensions", { [input.dataset.dim]: Math.round(v * 10), wall: Number(input.dataset.wall) });
 }

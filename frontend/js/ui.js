@@ -93,6 +93,55 @@ export function footer() {
   document.body.append(el);
 }
 
+/** Shows or clears one field's error, linked by aria-describedby next to any help text. */
+export function setFieldError(input, message) {
+  const id = `${input.id}-err`;
+  let el = document.getElementById(id);
+  const ids = (input.getAttribute("aria-describedby") || "").split(/\s+/).filter((x) => x && x !== id);
+  if (message) {
+    if (!el) {
+      el = document.createElement("span");
+      el.id = id;
+      el.className = "field-error";
+      (input.closest(".field") || input.parentElement).append(el);
+    }
+    el.textContent = message;
+    ids.push(id);
+  } else el?.remove();
+  if (ids.length) input.setAttribute("aria-describedby", ids.join(" ")); else input.removeAttribute("aria-describedby");
+  input.setAttribute("aria-invalid", String(Boolean(message)));
+  input.closest(".field")?.classList.toggle("err", Boolean(message));
+}
+
+/** Lists errors in the form's .alert as links to the fields, marks each field, and focuses the first one. */
+export function showFormErrors(form, errors) {
+  const box = form.querySelector(".alert");
+  const found = errors.map((e) => ({ ...e, input: form.querySelector(`[name="${e.field}"]`) })).filter((e) => e.input);
+  form.querySelectorAll("[aria-invalid=true]").forEach((i) => setFieldError(i, null));
+  found.forEach((e) => setFieldError(e.input, e.message));
+  if (box) {
+    box.hidden = !errors.length;
+    box.innerHTML = errors.length ? `<strong>יש לתקן ${errors.length === 1 ? "שדה אחד" : `${errors.length} שדות`}:</strong>
+      <ul style="margin:6px 0 0">${found.map((e) => `<li><a href="#${esc(e.input.id)}">${esc(e.message)}</a></li>`).join("")}</ul>` : "";
+    box.querySelectorAll("a").forEach((a) => a.addEventListener("click", (ev) => { ev.preventDefault(); form.querySelector(a.getAttribute("href"))?.focus(); }));
+  }
+  found[0]?.input.focus();
+}
+
+const FIELD_MESSAGES = {
+  name: "שם של 2 תווים לפחות", email: "אימייל לא תקין", phone: "טלפון במספרים בלבד, 7 ספרות לפחות", password: "סיסמה של 8 תווים לפחות",
+};
+
+function authErrors(form, mode) {
+  const v = (n) => (form.elements[n]?.value || "").trim();
+  const errs = [];
+  if (mode === "register" && v("name").length < 2) errs.push("name");
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v("email"))) errs.push("email");
+  if (mode === "register" && !/^[0-9+\-\s()]{7,20}$/.test(v("phone"))) errs.push("phone");
+  if (mode === "register" ? form.elements.password.value.length < 8 : !form.elements.password.value) errs.push("password");
+  return errs.map((field) => ({ field, message: field === "password" && mode === "login" ? "יש להזין סיסמה" : FIELD_MESSAGES[field] }));
+}
+
 const FOCUSABLE = 'a[href], button, input, select, textarea, [tabindex]:not([tabindex="-1"])';
 let modalSeq = 0;
 
@@ -139,7 +188,7 @@ export function authModal(reason) {
       <div class="field" data-reg><label for="a-phone">טלפון</label><input id="a-phone" name="phone" type="tel" dir="ltr" autocomplete="tel" required></div>
       <div class="field"><label for="a-pass">סיסמה</label><input id="a-pass" name="password" type="password" dir="ltr" autocomplete="current-password" required minlength="8">
         <span class="help" data-reg>לפחות 8 תווים</span></div>
-      <p class="alert" role="alert" hidden></p>
+      <div class="alert" role="alert" tabindex="-1" hidden></div>
       <div style="display:flex;gap:10px"><button class="btn primary" type="submit">${title}</button><button class="btn" type="button" data-cancel>ביטול</button></div>
     </form>`, (el, close) => {
     let mode = reason === "login" ? "login" : "register";
@@ -147,20 +196,34 @@ export function authModal(reason) {
       el.querySelectorAll("[data-mode]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.mode === mode)));
       el.querySelectorAll("[data-reg]").forEach((n) => { n.hidden = mode === "login"; });
     };
-    el.querySelectorAll("[data-mode]").forEach((b) => b.addEventListener("click", () => { mode = b.dataset.mode; sync(); }));
+    el.querySelectorAll("[data-mode]").forEach((b) => b.addEventListener("click", () => { mode = b.dataset.mode; showFormErrors(form, []); sync(); }));
     el.querySelector("[data-cancel]").addEventListener("click", () => close(null));
-    el.querySelector("form").addEventListener("submit", async (e) => {
+    const form = el.querySelector("form");
+    form.addEventListener("focusout", (e) => {
+      if (e.target.getAttribute("aria-invalid") !== "true") return;
+      const still = authErrors(form, mode).find((x) => x.field === e.target.name);
+      setFieldError(e.target, still ? still.message : null);
+    });
+    form.addEventListener("submit", async (e) => {
       e.preventDefault();
       const f = Object.fromEntries(new FormData(e.target));
       const errBox = el.querySelector(".alert");
+      const local = authErrors(form, mode);
+      if (local.length) return showFormErrors(form, local);
+      showFormErrors(form, []);
       try {
         const body = mode === "login" ? { email: f.email, password: f.password } : f;
         const res = await api(`/auth/${mode}`, { method: "POST", body });
         auth.set(res.token, res.user);
         close(res.user);
       } catch (err) {
-        errBox.hidden = false;
-        errBox.textContent = err.body?.fields?.length ? "בדקו את השדות: שם, אימייל תקין, טלפון וסיסמה של 8 תווים לפחות." : err.message;
+        if (err.body?.fields?.length) {
+          showFormErrors(form, err.body.fields.map((x) => ({ field: x.field, message: FIELD_MESSAGES[x.field] || x.message })));
+        } else {
+          errBox.hidden = false;
+          errBox.textContent = err.message;
+          errBox.focus?.();
+        }
       }
     });
     sync();
