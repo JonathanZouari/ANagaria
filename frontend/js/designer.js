@@ -203,6 +203,12 @@ document.addEventListener("change", (e) => {
 
 $("#doors-btn").addEventListener("click", () => { S = { ...S, doorsOpen: !S.doorsOpen }; viewer.setDoors(S.doorsOpen); render(); });
 $("#fit-btn").addEventListener("click", () => viewer.fit());
+$("#build-btn").addEventListener("click", (e) => {
+  const btn = e.currentTarget;
+  if (viewer.buildT !== null) return viewer.skipAssembly();
+  btn.textContent = "דילוג";
+  viewer.assemble(() => { btn.textContent = "איך זה נבנה"; });
+});
 
 start().catch((err) => {
   $("#panel").innerHTML = `<div class="alert" role="alert">${esc(err.message)}</div><p><a href="index.html">חזרה לדף הבית</a></p>`;
