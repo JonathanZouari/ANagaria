@@ -57,3 +57,29 @@ export function sampleItems({ iw, depth, panel, base, shelves: all, top, railY =
   });
   return { shirts, towels };
 }
+
+// ---------- night lighting (display only: never part of the configuration, price or materials) ----------
+
+const STRIP = { height: 0.008, width: 0.014, margin: 0.02, back: 0.3 };  // back: distance from the back, as a share of the depth
+
+/**
+ * LED strips for one cell: one under every shelf and one under the top board. Same units and arguments as sampleItems().
+ * floor: top of the bottom board. Each strip lights the space from its board (top) down to the next surface (bottom).
+ */
+export function lightStrips({ iw, depth, panel, base, floor, shelves, top }) {
+  const ys = shelves.filter((y) => y > base), undersides = [...ys.map((y) => y - panel / 2), top];
+  return undersides.map((under, i) => ({
+    y: under - STRIP.height / 2, z: depth * STRIP.back, length: iw - 2 * STRIP.margin, height: STRIP.height, width: STRIP.width,
+    top: under, bottom: i ? ys[i - 1] + panel / 2 : floor,  // drawers have no lid, so light reaches the bottom board behind them
+  })).filter((s) => s.top - s.bottom > 0.03);  // an invalid design can leave no space between shelves
+}
+
+/** Share of [a, b] that no door covers, 0 to 1. doors: [start, end] pairs, in any order. */
+export function openShare(a, b, doors) {
+  let covered = 0, from = a;
+  for (const [s, e] of [...doors].sort((x, y) => x[0] - y[0])) {
+    const lo = Math.max(from, s), hi = Math.min(b, e);
+    if (hi > lo) { covered += hi - lo; from = hi; }
+  }
+  return 1 - covered / (b - a);
+}

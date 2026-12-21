@@ -96,3 +96,30 @@ test("sample clothes toggle changes only the view", async ({ page }) => {
   await expect(btn).toHaveText("הצגת בגדים");
   expect(writes).toEqual([]);
 });
+
+test("night lighting toggle changes only the view", async ({ page }) => {
+  await open(page);
+  const btn = page.getByRole("button", { name: "תאורה", exact: true });
+  const price = await page.locator("#price .total").textContent();
+  const writes = [], errors = [];
+  page.on("request", (r) => { if (["POST", "PATCH", "PUT"].includes(r.method())) writes.push(r.url()); });
+  page.on("pageerror", (e) => errors.push(e.message));
+  await expect(btn).toHaveAttribute("aria-pressed", "false");
+  await btn.focus();
+  await page.keyboard.press("Enter");
+  await expect(btn).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator(".stage")).toHaveClass(/night/);
+  await expect(btn).toHaveCSS("color", "rgb(255, 255, 255)");  // the button's color transition has ended
+  await expect(btn).toHaveCSS("background-color", "rgb(47, 93, 80)");
+  await expectAccessible(page);
+  await page.locator("#doors-btn").click();
+  await page.locator('[data-mode="lines"]').click();
+  await expect(btn).toBeDisabled();
+  await expect(page.locator(".stage")).not.toHaveClass(/night/);
+  await page.locator('[data-mode="wood"]').click();
+  await btn.click();
+  await expect(btn).toHaveAttribute("aria-pressed", "false");
+  await expect(page.locator("#price .total")).toHaveText(price);
+  expect(writes).toEqual([]);
+  expect(errors).toEqual([]);
+});
