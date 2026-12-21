@@ -49,6 +49,8 @@ Run the backend on it with `DATABASE_URL=postgresql://postgres:postgres@127.0.0.
 Backend tests against it, on a freshly reset database: `TEST_DATABASE_URL=postgresql+psycopg://postgres:postgres@127.0.0.1:54322/postgres python -m pytest -q`.
 
 Hosted project: `supabase link`, check with `supabase db push --remote --dry-run`, then `supabase db push --remote`.
+To run the backend against it from this machine: `python -m app.cloud setup` (once, in a terminal; asks for the database password and the
+secret key without showing them, and saves them in the git-ignored `backend/.env.cloud`), then `python -m app.cloud run --port 8000`.
 Tables are closed to the Supabase Data API (no grants, RLS without policies); only the backend connects, with the database password.
 
 ## Order PDFs (Supabase Storage)
