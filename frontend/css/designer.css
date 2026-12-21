@@ -98,3 +98,9 @@ body.designer { height: 100vh; overflow: hidden; display: grid; grid-template-ro
 }
 .chat, .chat-head .who { min-width: 0; }
 @media (max-width: 400px) { .chat-head { padding-inline: 8px; gap: 8px; } .composer { padding-inline: 8px; } }
+
+/* toggle button (night lighting) */
+.stage .tools .btn[aria-pressed="true"] { border: 2px solid var(--gr); background: var(--grs) !important; }
+/* The canvas is near-black at night in every theme, so this light text is deliberately fixed. */
+.stage .hint { transition: color .4s; }
+.stage[data-light="on"] .hint { color: #ece6db; }

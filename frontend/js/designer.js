@@ -10,7 +10,7 @@ const $ = (sel) => document.querySelector(sel);
 const orderMode = auth.user?.role === "admin" && params.get("order") ? Number(params.get("order")) : null;
 
 let S = { view: null, options: null, step: Number(params.get("step")) || 1, visited: new Set([1]), selected: null,
-          mode: "wood", doorsOpen: true, order: null, materials: {} };
+          mode: "wood", doorsOpen: true, night: false, order: null, materials: {} };
 const set = (patch) => { S = { ...S, ...patch }; render(); };
 
 let viewer, chat, queue = Promise.resolve();
@@ -106,11 +106,12 @@ function render() {
   $("#issues").innerHTML = view.issues.map((iss, i) => `<div class="issue-card"><p><strong>לא ניתן לייצר כך:</strong> ${esc(iss.message)}</p>
       ${iss.fix && !locked ? `<button class="btn primary sm" data-fix="${i}">${esc(iss.fix.label)}</button>` : ""}</div>`).join("");
   document.querySelectorAll("[data-mode]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.mode === S.mode)));
+  $("#light-btn").setAttribute("aria-pressed", String(S.night));
   $("#doors-btn").textContent = S.doorsOpen ? "סגירת דלתות" : "פתיחת דלתות";
   $("#alt-desc").innerHTML = describeDesign(view, S.materials);
   announce(view.issues.length ? `יש ${view.issues.length} בעיות לתיקון: ${view.issues.map((i) => i.message).join(". ")}`
     : quote.available ? `המחיר: ${money(quote.total, quote.currency)}` : "אין מחיר לעיצוב הזה");
-  viewer.update(view.data, S.options.constraints, { selected: S.selected, mode: S.mode, doorsOpen: S.doorsOpen,
+  viewer.update(view.data, S.options.constraints, { selected: S.selected, mode: S.mode, doorsOpen: S.doorsOpen, night: S.night,
     badCells: view.issues.filter((i) => i.cell != null).map((i) => [i.wall, i.cell]) });
   chat.refresh();
   const toHeading = S.focusHeading;
@@ -223,6 +224,12 @@ document.addEventListener("change", (e) => {
   if (e.target.matches('[data-act="mirror"]')) change("set_appearance", { mirror: e.target.checked });
 });
 
+$("#light-btn").addEventListener("click", () => {
+  S = { ...S, night: !S.night };
+  viewer.setNight(S.night);
+  render();
+  announce(!S.night ? "תאורת לילה כובתה" : S.mode === "lines" ? "תאורת הלילה תוצג במבט עץ" : "תאורת לילה הופעלה");
+});
 $("#doors-btn").addEventListener("click", () => { S = { ...S, doorsOpen: !S.doorsOpen }; viewer.setDoors(S.doorsOpen); render(); });
 $("#fit-btn").addEventListener("click", () => viewer.fit());
 const STEP_ROT = Math.PI / 12;
