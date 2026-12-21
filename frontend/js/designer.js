@@ -12,7 +12,7 @@ const $ = (sel) => document.querySelector(sel);
 const orderMode = auth.user?.role === "admin" && params.get("order") ? Number(params.get("order")) : null;
 
 let S = { view: null, options: null, step: Number(params.get("step")) || 1, visited: new Set([1]), selected: null,
-          mode: "wood", doorsOpen: true, order: null, materials: {} };
+          mode: "wood", doorsOpen: true, clothes: true, order: null, materials: {} };
 const set = (patch) => {
   const prev = S.view;
   S = { ...S, ...patch };
@@ -103,6 +103,8 @@ function render() {
       ${iss.fix && !locked ? `<button class="btn primary sm" data-fix="${i}">${esc(iss.fix.label)}</button>` : ""}</div>`).join("");
   document.querySelectorAll("[data-mode]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.mode === S.mode)));
   $("#doors-btn").textContent = S.doorsOpen ? "סגירת דלתות" : "פתיחת דלתות";
+  $("#clothes-btn").textContent = S.clothes ? "הסתרת בגדים" : "הצגת בגדים";
+  $("#clothes-btn").disabled = S.mode === "lines";  // the drawing view never shows clothes
   viewer.update(view.data, S.options.constraints, { selected: S.selected, mode: S.mode, doorsOpen: S.doorsOpen,
     badCells: view.issues.filter((i) => i.cell != null).map((i) => [i.wall, i.cell]) });
   renderDescription();
@@ -253,6 +255,7 @@ document.addEventListener("change", (e) => {
 });
 
 $("#doors-btn").addEventListener("click", () => { S = { ...S, doorsOpen: !S.doorsOpen }; viewer.setDoors(S.doorsOpen); render(); });
+$("#clothes-btn").addEventListener("click", () => { S = { ...S, clothes: !S.clothes }; viewer.setClothes(S.clothes); render(); });
 $("#fit-btn").addEventListener("click", () => viewer.fit());
 document.querySelectorAll("[data-view]").forEach((b) => b.addEventListener("click", () => {
   if (b.dataset.view === "rotate") viewer.rotate(Number(b.dataset.v)); else viewer.zoom(Number(b.dataset.v));

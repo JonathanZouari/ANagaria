@@ -77,3 +77,22 @@ test("designer steps have no axe violations", async ({ page }) => {
     if (step < 4) await page.locator('[data-act="next"]').click();
   }
 });
+
+test("sample clothes toggle changes only the view", async ({ page }) => {
+  await open(page);
+  const btn = page.locator("#clothes-btn");
+  const price = await page.locator("#price .total").textContent();
+  const writes = [];
+  page.on("request", (r) => { if (["POST", "PATCH", "PUT"].includes(r.method())) writes.push(r.url()); });
+  await expect(btn).toHaveText("הסתרת בגדים");
+  await btn.focus();
+  await page.keyboard.press("Enter");
+  await expect(btn).toHaveText("הצגת בגדים");
+  await expect(page.locator("#price .total")).toHaveText(price);
+  await page.locator('[data-mode="lines"]').click();
+  await expect(btn).toBeDisabled();
+  await page.locator('[data-mode="wood"]').click();
+  await expect(btn).toBeEnabled();
+  await expect(btn).toHaveText("הצגת בגדים");
+  expect(writes).toEqual([]);
+});
