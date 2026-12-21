@@ -9,6 +9,7 @@ const M = (mm) => mm / 1000;
 const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim() || "#888";
 const REDUCED = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const ease = (t) => 1 - Math.pow(1 - t, 3); // close to cubic-bezier(.2,.7,.2,1)
+const STAGES = ["body", "partitions", "shelves", "drawers", "rails", "doors"], STAGE_S = 0.5, LIFT = 0.35;
 
 function woodTexture(color, edge) {
   const c = document.createElement("canvas");
@@ -33,9 +34,10 @@ function woodTexture(color, edge) {
 }
 
 export class Viewer {
-  constructor(container, { onCellClick }) {
+  constructor(container, { onCellClick, onAssembled }) {
     this.container = container;
     this.onCellClick = onCellClick;
+    this.onAssembled = onAssembled;
     this.materials = {};
     this.mode = "wood";
     this.doorT = 1;
@@ -93,6 +95,7 @@ export class Viewer {
   }
 
   update(data, c, { selected = null, badCells = [], mode = this.mode, doorsOpen = true } = {}) {
+    if (this.assembly) { this.assembly = null; this.onAssembled?.(); }  // scene is rebuilt below
     this.data = data;
     this.mode = mode;
     this.doorTarget = doorsOpen ? 1 : 0;
@@ -109,6 +112,32 @@ export class Viewer {
   }
 
   setDoors(open) { this.doorTarget = open ? 1 : 0; if (REDUCED) this.doorT = this.doorTarget; }
+
+  get assembling() { return !!this.assembly; }
+
+  assemble() {
+    const parts = [];
+    this.root.traverse((o) => { if (o.userData.stage) parts.push({ o, i: STAGES.indexOf(o.userData.stage), y: o.position.y }); });
+    this.assembly = { t: 0, parts };
+    this._assemblyFrame();
+  }
+
+  skipAssembly() {
+    if (!this.assembly) return;
+    this.assembly.parts.forEach(({ o, y }) => { o.position.y = y; o.visible = true; });
+    this.assembly = null;
+    this.onAssembled?.();
+  }
+
+  _assemblyFrame() {
+    const { t, parts } = this.assembly;
+    parts.forEach(({ o, i, y }) => {
+      const local = Math.min(1, Math.max(0, (t - i * STAGE_S) / STAGE_S));
+      o.visible = local > 0;
+      o.position.y = y + (REDUCED ? 0 : LIFT * (1 - ease(local)));
+    });
+    if (t >= STAGES.length * STAGE_S) this.skipAssembly();
+  }
 
   setMode(mode) { this.mode = mode; this._applyMode(); }
 
@@ -132,6 +161,7 @@ export class Viewer {
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material);
     mesh.position.set(x, y, z);
     mesh.userData.solid = solid;
+    if (solid && this._stage && parent.isGroup) mesh.userData.stage = this._stage;
     parent.add(mesh);
     return mesh;
   }
@@ -143,6 +173,7 @@ export class Viewer {
     if (wi === 1) { g.rotation.y = Math.PI / 2; g.position.set(0, 0, D + W); }
     if (wi === 2) { g.rotation.y = -Math.PI / 2; g.position.set(W0, 0, D); }
 
+    this._stage = "body";
     this._box(W, H, 0.006, mat.dark, W / 2, H / 2, 0.003, g);
     this._box(p, H, D, mat.body, p / 2, H / 2, D / 2, g);
     this._box(p, H, D, mat.body, W - p / 2, H / 2, D / 2, g);
@@ -153,8 +184,10 @@ export class Viewer {
     wall.cells.forEach((cell, ci) => {
       const x0 = ci * cw + (ci === 0 ? p : p / 2), x1 = (ci + 1) * cw - (ci === n - 1 ? p : p / 2);
       const iw = x1 - x0, cx = (x0 + x1) / 2, top = H - p;
+      this._stage = "partitions";
       if (ci) this._box(p, H - 2 * p, D - 0.006, mat.body, ci * cw, H / 2, D / 2 + 0.003, g);
       let y = p;
+      this._stage = "drawers";
       for (let d = 0; d < cell.drawers; d++) {
         const dh = M(c.drawer_height);
         this._box(iw - 0.004, dh - 0.006, p, mat.body, cx, y + dh / 2, D - p / 2 - 0.02, g);
@@ -162,6 +195,7 @@ export class Viewer {
         y += dh;
       }
       const shelfTop = hasRail(cell) ? top - M(c.hang_height) : top;
+      this._stage = "shelves";
       for (let s = 1; s <= cell.shelves; s++) {
         const sy = y + ((shelfTop - y) * s) / (cell.shelves + 1);
         this._box(iw, p, D - 0.04, mat.body, cx, sy, D / 2, g);
@@ -171,6 +205,7 @@ export class Viewer {
         rail.rotation.z = Math.PI / 2;
         rail.position.set(cx, top - 0.08, D / 2);
         rail.userData.solid = true;
+        rail.userData.stage = "rails";
         g.add(rail);
       }
       const bad = badCells.some((b) => b[0] === wi && b[1] === ci);
@@ -186,12 +221,14 @@ export class Viewer {
       }
     });
     this._doors(data, wall, wi, c, mat, g, W, H, D, p);
+    this._stage = null;
     return g;
   }
 
   _doors(data, wall, wi, c, mat, g, W, H, D, p) {
     const count = doorCount(wall, data.doors, c);
     if (!count) return;
+    this._stage = "doors";
     const mirrorAt = data.mirror && wi === 0 ? Math.floor(count / 2) : -1;
     const addHandle = (door, x) => {
       if (data.handle === "bar") this._box(0.014, 0.32, 0.02, this.black, x, 0, p / 2 + 0.012, door);
@@ -320,13 +357,14 @@ export class Viewer {
   _loop() {
     let last = performance.now();
     const tick = (now) => {
-      const dt = (now - last) / 1000;
+      const dt = Math.min((now - last) / 1000, 0.1);  // clamp after a hidden tab
       last = now;
       if (this.doorT !== this.doorTarget) {
         const step = dt / 0.7;
         this.doorT = this.doorTarget > this.doorT ? Math.min(1, this.doorT + step) : Math.max(0, this.doorT - step);
         this._animateDoors(false);
       }
+      if (this.assembly) { this.assembly.t += dt; this._assemblyFrame(); }
       this.controls.update();
       this.renderer.render(this.scene, this.camera);
       this.labels.render(this.scene, this.camera);
