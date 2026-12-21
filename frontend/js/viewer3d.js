@@ -1,9 +1,10 @@
 // Interactive 3D wardrobe (D06/FR-06). Geometry is rebuilt from the configuration state only.
 // Visualization, not a manufacturing drawing.
 import * as THREE from "three";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { CSS2DObject, CSS2DRenderer } from "three/addons/renderers/CSS2DRenderer.js";
-import { cellWidth, doorCount, hasRail, sampleItems } from "./geometry.js";
+import { cellWidth, doorCount, hasRail, lightStrips, openShare, sampleItems } from "./geometry.js";
 
 const M = (mm) => mm / 1000;
 const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim() || "#888";
@@ -63,6 +64,43 @@ function hookGeometry() {
   return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(([z, y]) => new THREE.Vector3(0, y, z))), 18, 0.0022, 5);
 }
 
+// ---------- night lighting ----------
+// Real lamps would cost every pixel once per lamp and shine through the partitions. Instead, each lit space gets four
+// inner faces (back, sides, floor) that add the light of its strip, all in one draw call per wall.
+const DAY = 1.6, NIGHT = 0.42, NIGHT_BG = new THREE.Color(0x1a1613), NIGHT_DIM = new THREE.Color(0x8cc4b2);
+const WARM = new THREE.Color(1, 0.89, 0.72);         // warm white
+const STRIP_COLOR = new THREE.Color(1, 0.94, 0.82);
+const FADE = 0.6, DOOR_SWITCH = 0.12;                // seconds; share of a cell that must be uncovered to switch it on
+
+function spaceGeometry() {  // unit space: x -0.5..0.5, y -1..0 (strip at the top), z 0..1 (back to front)
+  const back = new THREE.PlaneGeometry(1, 1).translate(0, -0.5, 0);
+  const left = new THREE.PlaneGeometry(1, 1).rotateY(Math.PI / 2).translate(-0.5, -0.5, 0.5);
+  const right = new THREE.PlaneGeometry(1, 1).rotateY(-Math.PI / 2).translate(0.5, -0.5, 0.5);
+  const floor = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2).translate(0, -1, 0.5);
+  const parts = [back, left, right, floor], geo = mergeGeometries(parts);
+  parts.forEach((g) => g.dispose());
+  return geo;
+}
+
+const glowMaterial = () => new THREE.ShaderMaterial({
+  uniforms: { warm: { value: WARM } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+  vertexShader: `varying vec3 vPos; varying vec3 vNormal; varying vec3 vTint; varying float vDepth;
+    void main() {
+      vec3 size = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));
+      vPos = position * size; vNormal = normal; vTint = instanceColor; vDepth = size.z;
+      gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0);
+    }`,
+  fragmentShader: `uniform vec3 warm; varying vec3 vPos; varying vec3 vNormal; varying vec3 vTint; varying float vDepth;
+    void main() {
+      vec2 toStrip = vec2(-vPos.y, vDepth * 0.3 - vPos.z);   // up, forward, in meters
+      float r = length(toStrip) + 0.02;
+      float facing = abs(vNormal.x) > 0.5 ? 0.6 : max(dot(vNormal.yz, toStrip) / r, 0.0);
+      float light = facing / (1.0 + pow(r / 0.34, 2.0));
+      gl_FragColor = vec4(vTint * warm * light * (vNormal.z > 0.5 ? 0.95 : 0.8), 1.0);
+      #include <colorspace_fragment>
+    }`,
+});
+
 export class Viewer {
   constructor(container, { onCellClick }) {
     this.container = container;
@@ -73,6 +111,10 @@ export class Viewer {
     this.doorTarget = 1;
     this.clothes = true;
     this.structureKey = null;
+    this.lighting = false;
+    this.lightT = 0;           // 0 day, 1 night; the room and every strip follow it
+    this.cellLight = new Map();  // "wall:cell" -> 0..1, kept across rebuilds so edits don't flicker
+    this.cells = [];
 
     this.renderer = new THREE.WebGLRenderer({ antialias: true });
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
@@ -88,8 +130,10 @@ export class Viewer {
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.enableDamping = !reduced();
     this.controls.maxPolarAngle = Math.PI * 0.55;
-    this.scene.add(new THREE.HemisphereLight(0xffffff, 0x8a7a66, 1.6));
-    const sun = new THREE.DirectionalLight(0xffffff, 1.6);
+    const sky = new THREE.HemisphereLight(0xffffff, 0x8a7a66, DAY);
+    this.scene.add(sky);
+    const sun = new THREE.DirectionalLight(0xffffff, DAY);
+    this.room = [sky, sun];
     sun.position.set(2, 4, 5);
     this.scene.add(sun);
     this.grid = new THREE.GridHelper(12, 60, css("--ln"), css("--ln"));
@@ -105,7 +149,9 @@ export class Viewer {
     this.brass = new THREE.MeshStandardMaterial({ color: 0xb08d57, metalness: 0.8, roughness: 0.35 });
     this.mirror = new THREE.MeshStandardMaterial({ color: 0xdfe7ea, metalness: 1, roughness: 0.06 });
     this.fabric = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95 });
-    this.itemGeo = { shirt: shirtGeometry(), towel: towelGeometry(), hook: hookGeometry() };
+    this.itemGeo = { shirt: shirtGeometry(), towel: towelGeometry(), hook: hookGeometry(), space: spaceGeometry(), strip: new THREE.BoxGeometry(1, 1, 1) };
+    this.stripMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+    this.glowMat = glowMaterial();
     this.hitMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false });
     this.badMat = new THREE.MeshBasicMaterial({ color: css("--bad"), transparent: true, opacity: 0.22, depthWrite: false });
     this.selMat = new THREE.LineBasicMaterial({ color: css("--gr") });
@@ -121,7 +167,7 @@ export class Viewer {
   setMaterials(list) {
     this.materials = Object.fromEntries(list.map((m) => {
       const map = woodTexture(m.color, m.edge);
-      return [m.code, { body: new THREE.MeshStandardMaterial({ map, roughness: 0.75 }),
+      return [m.code, { body: new THREE.MeshStandardMaterial({ map, roughness: 0.75, userData: { tint: m.color } }),
                         dark: new THREE.MeshStandardMaterial({ color: m.edge, roughness: 0.85 }) }];
     }));
   }
@@ -133,20 +179,25 @@ export class Viewer {
     this._dispose();
     this.doors = [];
     this.hits = [];
+    this.cells = [];
     const mat = this.materials[data.material] || Object.values(this.materials)[0];
     data.walls.forEach((wall, wi) => this.root.add(this._wall(data, wall, wi, c, mat, selected, badCells)));
     this._dims(data);
-    this._applyMode();
     const key = `${data.category}:${data.walls.length}`;
     if (key !== this.structureKey) { this.structureKey = key; this.fit(); }
     this._animateDoors(false);  // place rebuilt doors at the current animation point
+    this._stepLight(0);
+    this._applyMode();
   }
 
   setDoors(open) { this.doorTarget = open ? 1 : 0; if (reduced()) this.doorT = this.doorTarget; }
 
   setClothes(show) { this.clothes = show; this._applyMode(); }
 
-  setMode(mode) { this.mode = mode; this._applyMode(); }
+  /** Night view: the room dims and the strips light every cell that is open. */
+  setLighting(on) { this.lighting = on; this._stepLight(0); this._applyMode(); }
+
+  setMode(mode) { this.mode = mode; this._stepLight(0); this._applyMode(); }
 
   /** Keyboard/button alternative to dragging (WCAG 2.5.7): turn the camera around the target. */
   rotate(deg) {
@@ -201,7 +252,7 @@ export class Viewer {
     this._box(W, p, D, mat.body, W / 2, p / 2, D / 2, g);
     this._box(W, p, D, mat.body, W / 2, H - p / 2, D / 2, g);
 
-    const cw = M(cellWidth(wall)), n = wall.cells.length, shirts = [], towels = [];
+    const cw = M(cellWidth(wall)), n = wall.cells.length, shirts = [], towels = [], strips = [], spaces = [], doors = [];
     wall.cells.forEach((cell, ci) => {
       const x0 = ci * cw + (ci === 0 ? p : p / 2), x1 = (ci + 1) * cw - (ci === n - 1 ? p : p / 2);
       const iw = x1 - x0, cx = (x0 + x1) / 2, top = H - p;
@@ -229,8 +280,15 @@ export class Viewer {
         g.add(rail);
       }
       const items = sampleItems({ iw, depth: D, panel: p, base, shelves, top, railY: hasRail(cell) ? railY : null, seed: wi * 3 + ci });
-      shirts.push(...items.shirts.map((s) => ({ ...s, x: cx + s.x, railY })));
-      towels.push(...items.towels.map((t) => ({ ...t, x: cx + t.x })));
+      const lit = { key: `${wi}:${ci}`, x0, x1, doors };
+      this.cells.push(lit);
+      const leds = lightStrips({ iw, depth: D, panel: p, base, floor: p, shelves, top });
+      const under = (y) => leds.find((l) => l.top > y)?.top ?? top;  // the strip above an item
+      shirts.push(...items.shirts.map((s) => ({ ...s, x: cx + s.x, railY, lit, drop: under(s.y) - s.y })));
+      towels.push(...items.towels.map((t) => ({ ...t, x: cx + t.x, lit, drop: under(t.y + t.h) - t.y - t.h })));
+      strips.push(...leds.map((l) => ({ x: cx, y: l.y, z: l.z, d: l.length, h: l.height, w: l.width, color: STRIP_COLOR, lit })));
+      // 2 mm in front of the boards, so the faces never flicker against them.
+      spaces.push(...leds.map((l) => ({ x: cx, y: l.top - 0.002, z: 0.008, d: iw - 0.004, h: l.top - l.bottom - 0.004, w: D - 0.03, color: mat.body.userData.tint, lit })));
       const bad = badCells.some((b) => b[0] === wi && b[1] === ci);
       const isSel = selected && selected.wall === wi && selected.cell === ci;
       const hit = this._box(iw, H - 2 * p, D, bad ? this.badMat : isSel ? this.selFill : this.hitMat, cx, H / 2, D / 2, g, false);
@@ -246,12 +304,14 @@ export class Viewer {
     this._items(shirts, this.itemGeo.shirt, this.fabric, g);
     this._items(shirts.map((s) => ({ x: s.x, y: s.railY, z: s.z, w: 1, h: 1, d: 1, turn: s.turn })), this.itemGeo.hook, this.metal, g);
     this._items(towels.map((t) => ({ ...t, w: t.d, d: t.w })), this.itemGeo.towel, this.fabric, g);
-    this._doors(data, wall, wi, c, mat, g, W, H, D, p);
+    this._items(strips, this.itemGeo.strip, this.stripMat, g, "light");
+    this._items(spaces, this.itemGeo.space, this.glowMat, g, "light");
+    this._doors(data, wall, wi, c, mat, g, W, H, D, p, doors);
     return g;
   }
 
   /** One draw call for all items of a kind. d is the size along x (the rail), w the size along z (the depth). */
-  _items(list, geometry, material, parent) {
+  _items(list, geometry, material, parent, tag = "clothes") {
     if (!list.length) return;
     const mesh = new THREE.InstancedMesh(geometry, material, list.length), o = new THREE.Object3D(), color = new THREE.Color();
     list.forEach((it, i) => {
@@ -262,11 +322,13 @@ export class Viewer {
       mesh.setMatrixAt(i, o.matrix);
       if (it.color) mesh.setColorAt(i, color.set(it.color));
     });
-    mesh.userData.clothes = true;
+    mesh.userData[tag] = true;
+    if (list[0].lit) mesh.userData.lit = list;
     parent.add(mesh);
   }
 
-  _doors(data, wall, wi, c, mat, g, W, H, D, p) {
+  /** covers collects a function per door that returns the [start, end] it hides right now, along the wall. */
+  _doors(data, wall, wi, c, mat, g, W, H, D, p, covers) {
     const count = doorCount(wall, data.doors, c);
     if (!count) return;
     const mirrorAt = data.mirror && wi === 0 ? Math.floor(count / 2) : -1;
@@ -290,6 +352,7 @@ export class Viewer {
         addHandle(door, (leftHinge ? 1 : -1) * (cw / 2 - 0.05));
         g.add(pivot);
         this.doors.push((t) => { pivot.rotation.y = (leftHinge ? -1 : 1) * t * THREE.MathUtils.degToRad(100); });
+        covers.push(() => { const w = cw * Math.max(0, Math.cos(pivot.rotation.y)); return leftHinge ? [i * cw, i * cw + w] : [(i + 1) * cw - w, (i + 1) * cw]; });
       }
     } else {
       const pw = W / count + 0.02;
@@ -300,6 +363,7 @@ export class Viewer {
         addHandle(door, (i % 2 ? -1 : 1) * (pw / 2 - 0.04));
         const shift = front ? -(W / count) : 0;
         this.doors.push((t) => { door.position.x = baseX + shift * t; });
+        covers.push(() => [door.position.x - pw / 2, door.position.x + pw / 2]);
       }
     }
   }
@@ -337,7 +401,9 @@ export class Viewer {
 
   _applyMode() {
     const lines = this.mode === "lines";
-    this.scene.background = new THREE.Color(css(lines ? "--bg" : "--stage"));
+    this.dayColor = new THREE.Color(css(lines ? "--bg" : "--stage"));
+    this.dayDim = new THREE.Color(css("--grt"));
+    this._applyLight();
     this.grid.visible = lines;
     this.root.traverse((o) => {
       if (o.userData.edges) o.visible = lines;
@@ -355,6 +421,53 @@ export class Viewer {
     // Shared materials: restore visibility for the wood view.
     if (!lines) Object.values(this.materials).forEach((m) => { m.body.visible = m.dark.visible = true; });
     [this.metal, this.black, this.brass, this.mirror].forEach((m) => { m.visible = !lines; });
+  }
+
+  // ---------- night lighting ----------
+
+  /** Moves the room and each cell towards its target. dt 0 only sets up the current state. Returns true if anything moved. */
+  _stepLight(dt) {
+    const lines = this.mode === "lines", jump = lines || reduced(), step = dt / FADE;
+    const go = (from, to) => (jump ? to : from < to ? Math.min(to, from + step) : Math.max(to, from - step));
+    const roomTo = this.lighting && !lines ? 1 : 0, before = this.lightT;
+    if (before === roomTo && !roomTo && !dt) return false;
+    this.lightT = go(before, roomTo);
+    let moved = this.lightT !== before;
+    if (this.lightT === 0) { this.cellLight.clear(); return moved; }  // next time every cell starts from its own door
+    for (const cell of this.cells) {
+      const to = openShare(cell.x0, cell.x1, cell.doors.map((f) => f())) > DOOR_SWITCH ? 1 : 0;
+      const from = this.cellLight.get(cell.key) ?? to, next = go(from, to);
+      if (next !== from) moved = true;
+      this.cellLight.set(cell.key, next);
+    }
+    return moved;
+  }
+
+  /** Puts the current light level on screen: room lamps, background, strips, glow and clothes. */
+  _applyLight() {
+    const night = ease(this.lightT), show = this.lightT > 0;
+    this.room.forEach((l) => { l.intensity = DAY + (NIGHT - DAY) * night; });
+    this.scene.background = this.dayColor.clone().lerp(NIGHT_BG, night);
+    this.dimMat.color.copy(this.dayDim).lerp(NIGHT_DIM, night);
+    const color = new THREE.Color();
+    this.root.traverse((o) => {
+      const list = o.userData.lit;
+      if (!list) return;
+      if (o.userData.light) o.visible = show;
+      if (o.userData.light && !show) return;
+      list.forEach((it, i) => {
+        const level = night * ease(this.cellLight.get(it.lit.key) ?? 0);
+        color.set(it.color);
+        if (o.material === this.stripMat) color.multiplyScalar(0.12 + 0.88 * level);
+        else if (o.userData.light) color.multiplyScalar(level);
+        else {  // clothes: brighten against the dim room, less the further they are below the strip
+          const gain = (level * 3) / (1 + (it.drop / 0.5) ** 2);
+          color.setRGB(color.r * (1 + gain * WARM.r), color.g * (1 + gain * WARM.g), color.b * (1 + gain * WARM.b));
+        }
+        o.setColorAt(i, color);
+      });
+      o.instanceColor.needsUpdate = true;
+    });
   }
 
   _dispose() {
@@ -406,6 +519,7 @@ export class Viewer {
         this.doorT = this.doorTarget > this.doorT ? Math.min(1, this.doorT + step) : Math.max(0, this.doorT - step);
         this._animateDoors(false);
       }
+      if ((this.lighting || this.lightT > 0) && this._stepLight(dt)) this._applyLight();
       this.controls.update();
       this.renderer.render(this.scene, this.camera);
       this.labels.render(this.scene, this.camera);
