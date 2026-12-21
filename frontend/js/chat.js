@@ -12,6 +12,13 @@ const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
  */
 export function createChat(root, hooks) {
   let collapsed = false, conversationId = null, busy = false, listening = false, recog = null, spokenTurn = false;
+  const live = document.createElement("div");  // persistent live region: the chat is rebuilt on every turn, so it cannot announce by itself
+  live.className = "sr-only";
+  live.setAttribute("role", "status");
+  live.setAttribute("data-live", "");
+  document.body.append(live);
+  let sayTimer;
+  const say = (text) => { clearTimeout(sayTimer); live.textContent = ""; sayTimer = setTimeout(() => { live.textContent = text; }, 50); };
   const history = [{ who: "noa", text: "שלום, אני נועה, העוזרת הדיגיטלית. ספרו לי מה אתם צריכים בארון, או שנו אותו ישירות בפאנל. כל שינוי מופיע מיד על הארון." }];
 
   function render() {
@@ -19,7 +26,7 @@ export function createChat(root, hooks) {
       root.className = "chat collapsed";
       root.innerHTML = `<button class="icon-btn" data-expand aria-label="פתיחת הצ'אט עם נועה"><span class="avatar" aria-hidden="true">נ</span></button>
         <button class="icon-btn mic" data-mic aria-label="דיבור עם נועה">${MIC}</button>`;
-      root.querySelector("[data-expand]").onclick = () => { collapsed = false; render(); };
+      root.querySelector("[data-expand]").onclick = () => { collapsed = false; render(); root.querySelector("#chat-in")?.focus(); };
       root.querySelector("[data-mic]").onclick = () => { collapsed = false; render(); startVoice(); };
       return;
     }
@@ -27,7 +34,7 @@ export function createChat(root, hooks) {
     root.innerHTML = `<div class="chat-head"><span class="avatar" aria-hidden="true">נ</span>
         <div class="who"><strong>נועה</strong><small>העוזרת הדיגיטלית · AI</small></div>
         <button class="icon-btn" data-collapse aria-label="כיווץ הצ'אט">‹</button></div>
-      <div class="msgs" aria-live="polite">${history.map((m) => `<div class="msg ${m.who}">${esc(m.text)}</div>`).join("")}
+      <div class="msgs" role="group" aria-label="השיחה עם נועה">${history.map((m) => `<div class="msg ${m.who}">${esc(m.text)}</div>`).join("")}
         ${busy ? `<div class="msg noa muted">נועה חושבת…</div>` : ""}</div>
       <div class="suggest"></div>
       ${listening ? `<div class="listening" role="status"><i></i><i></i><i></i> מקשיבה… לחצו שוב לסיום</div>` : ""}
@@ -37,7 +44,7 @@ export function createChat(root, hooks) {
         <button class="icon-btn" type="submit" aria-label="שליחה" ${busy ? "disabled" : ""}>${SEND}</button></form>`;
     const msgs = root.querySelector(".msgs");
     msgs.scrollTop = msgs.scrollHeight;
-    root.querySelector("[data-collapse]").onclick = () => { collapsed = true; stopVoice(); render(); };
+    root.querySelector("[data-collapse]").onclick = () => { collapsed = true; stopVoice(); render(); root.querySelector("[data-expand]")?.focus(); };
     root.querySelector("[data-mic]").onclick = () => (listening ? stopVoice() : startVoice());
     renderSuggest();
     root.querySelector("form").onsubmit = (e) => {
@@ -60,6 +67,7 @@ export function createChat(root, hooks) {
     history.push({ who: "me", text });
     busy = true;
     render();
+    say("נועה חושבת");
     try {
       await hooks.beforeSend();
       const conf = hooks.getConfig();
@@ -67,10 +75,12 @@ export function createChat(root, hooks) {
         body: { config_id: conf.id, message: text, conversation_id: conversationId, selected: hooks.selected() } });
       conversationId = res.conversation_id;
       history.push({ who: "noa", text: res.reply });
+      say(`נועה: ${res.reply}`);
       hooks.onConfig(res.config);
       if (spokenTurn) speak(res.reply);
     } catch (err) {
       history.push({ who: "err", text: err.message || "נועה לא זמינה כרגע. אפשר להמשיך לעצב ידנית." });
+      say(history[history.length - 1].text);
       hooks.reload();  // never assume a change happened (or didn't): show the server's state
     } finally {
       busy = false;

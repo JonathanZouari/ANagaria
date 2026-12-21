@@ -2,7 +2,7 @@
 import { api, auth, guest } from "./api.js";
 import { createChat } from "./chat.js";
 import { renderPrice, renderStep, STEPS } from "./panel.js";
-import { authModal, esc, LOGO, modal, toast } from "./ui.js";
+import { authModal, esc, focusKey, LOGO, modal, money, specRows, specTable, toast } from "./ui.js";
 import { Viewer } from "./viewer3d.js";
 
 const params = new URLSearchParams(location.search);
@@ -10,7 +10,7 @@ const $ = (sel) => document.querySelector(sel);
 const orderMode = auth.user?.role === "admin" && params.get("order") ? Number(params.get("order")) : null;
 
 let S = { view: null, options: null, step: Number(params.get("step")) || 1, visited: new Set([1]), selected: null,
-          mode: "wood", doorsOpen: true, order: null, materials: {} };
+          mode: "wood", doorsOpen: true, night: false, order: null, materials: {} };
 const set = (patch) => { S = { ...S, ...patch }; render(); };
 
 let viewer, chat, queue = Promise.resolve();
@@ -72,9 +72,22 @@ function suggestions() {
   return list;
 }
 
+// Panels are rebuilt on every change. Remember the focused control and put focus back on its twin, so keyboard users keep their place.
+function focusSelector(el) {
+  return el?.closest("#panel, #price, #stepper, #head-actions, #issues") ? focusKey(el) : null;
+}
+let announced = "";
+function announce(text) { if (text && text !== announced) { announced = text; $("#announce").textContent = text; } }
+
+function describeDesign(view, materials) {
+  return specTable(specRows(view.data, materials)) + (view.issues.length
+    ? `<p><strong>בעיות לתיקון:</strong></p><ul>${view.issues.map((i) => `<li>${esc(i.message)}</li>`).join("")}</ul>` : "");
+}
+
 function render() {
   if (!S.view) return;
   const { view, step } = S;
+  const refocus = focusSelector(document.activeElement);
   const locked = view.locked && !orderMode;
   $("#logo").innerHTML = LOGO;
   $("#stepper").innerHTML = STEPS.map((name, i) => {
@@ -93,16 +106,24 @@ function render() {
   $("#issues").innerHTML = view.issues.map((iss, i) => `<div class="issue-card"><p><strong>לא ניתן לייצר כך:</strong> ${esc(iss.message)}</p>
       ${iss.fix && !locked ? `<button class="btn primary sm" data-fix="${i}">${esc(iss.fix.label)}</button>` : ""}</div>`).join("");
   document.querySelectorAll("[data-mode]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.mode === S.mode)));
+  $("#light-btn").setAttribute("aria-pressed", String(S.night));
   $("#doors-btn").textContent = S.doorsOpen ? "סגירת דלתות" : "פתיחת דלתות";
-  viewer.update(view.data, S.options.constraints, { selected: S.selected, mode: S.mode, doorsOpen: S.doorsOpen,
+  $("#alt-desc").innerHTML = describeDesign(view, S.materials);
+  announce(view.issues.length ? `יש ${view.issues.length} בעיות לתיקון: ${view.issues.map((i) => i.message).join(". ")}`
+    : quote.available ? `המחיר: ${money(quote.total, quote.currency)}` : "אין מחיר לעיצוב הזה");
+  viewer.update(view.data, S.options.constraints, { selected: S.selected, mode: S.mode, doorsOpen: S.doorsOpen, night: S.night,
     badCells: view.issues.filter((i) => i.cell != null).map((i) => [i.wall, i.cell]) });
   chat.refresh();
+  const toHeading = S.focusHeading;
+  S.focusHeading = false;
+  if (toHeading) $("#panel h1")?.focus();
+  else if (refocus) $(refocus)?.focus({ preventScroll: true });
 }
 
 // ---------- actions ----------
 
 const cellOf = () => S.selected && S.view.data.walls[S.selected.wall]?.cells[S.selected.cell];
-const goStep = (n) => set({ step: n, visited: new Set([...S.visited, n]) });
+const goStep = (n) => set({ step: n, visited: new Set([...S.visited, n]), focusHeading: true });
 
 async function ensureUser(reason) {
   return auth.user || (await authModal(reason));
@@ -166,6 +187,8 @@ function onDimension(input) {
   const ok = input.value !== "" && Number.isFinite(v) && v >= lo && v <= hi;
   field.classList.toggle("err", !ok);
   input.setAttribute("aria-invalid", String(!ok));
+  const help = field.querySelector(".help"), text = `${ok ? "" : "ערך לא תקין. "}טווח מותר: ${lo}–${hi} ס״מ`;
+  if (help.textContent !== text) help.textContent = text;  // the help element is a polite live region
   if (!ok) return;  // the 3D keeps the last valid value until the field is fixed
   change("set_dimensions", { [input.dataset.dim]: Math.round(v * 10), wall: Number(input.dataset.wall) });
 }
@@ -201,8 +224,17 @@ document.addEventListener("change", (e) => {
   if (e.target.matches('[data-act="mirror"]')) change("set_appearance", { mirror: e.target.checked });
 });
 
+$("#light-btn").addEventListener("click", () => {
+  S = { ...S, night: !S.night };
+  viewer.setNight(S.night);
+  render();
+  announce(!S.night ? "תאורת לילה כובתה" : S.mode === "lines" ? "תאורת הלילה תוצג במבט עץ" : "תאורת לילה הופעלה");
+});
 $("#doors-btn").addEventListener("click", () => { S = { ...S, doorsOpen: !S.doorsOpen }; viewer.setDoors(S.doorsOpen); render(); });
 $("#fit-btn").addEventListener("click", () => viewer.fit());
+const STEP_ROT = Math.PI / 12;
+const CAM = { left: [-STEP_ROT, 0, 1], right: [STEP_ROT, 0, 1], up: [0, -STEP_ROT, 1], down: [0, STEP_ROT, 1], in: [0, 0, 0.85], out: [0, 0, 1 / 0.85] };
+$("#cam").addEventListener("click", (e) => { const b = e.target.closest("[data-cam]"); if (b) viewer.orbit(...CAM[b.dataset.cam]); });
 
 start().catch((err) => {
   $("#panel").innerHTML = `<div class="alert" role="alert">${esc(err.message)}</div><p><a href="index.html">חזרה לדף הבית</a></p>`;
