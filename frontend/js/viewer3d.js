@@ -15,32 +15,41 @@ const STAGE_S = 0.5, PIECE_S = 1, BUILD_S = 3.5, TOTAL_S = 4, ENTER_S = 0.3, CRE
 const MATS = {};
 const stdMat = (c, r = 0.8) => (MATS[c] ??= new THREE.MeshStandardMaterial({ color: c, roughness: r }));
 
-// Low-poly worker, 1 unit tall, facing -z. Sub-parts: body (torso+head+arms, pivots at the hips), head, armL/armR (shoulder pivots), legL/legR (hip pivots), hand (hammer).
-function carpenter(female, shirt) {
-  const g = new THREE.Group(), B = (w, h, d) => new THREE.BoxGeometry(w, h, d);
+// Low-poly beaver, 0.2 m tall (fixed size), facing +z. Sub-parts: body (pivots at the hips), head, armL/armR (shoulder pivots), legL/legR (hip pivots), hand (tool), tail (paddle).
+function beaver(tool) {
+  const g = new THREE.Group(), B = (w, h, d) => new THREE.BoxGeometry(w, h, d), S = (r, ...a) => new THREE.SphereGeometry(r, 12, 8, ...a);
   const add = (geo, c, x, y, z, parent, r) => { const m = new THREE.Mesh(geo, stdMat(c, r)); m.position.set(x, y, z); parent.add(m); return m; };
-  const pivot = (x, y, parent) => { const p = new THREE.Group(); p.position.set(x, y, 0); parent.add(p); return p; };
-  const body = pivot(0, 0.45, g), head = pivot(0, 0.4, body);
-  add(B(0.26, 0.3, 0.14), shirt, 0, 0.15, 0, body);
-  add(B(0.28, 0.04, 0.16), 0x5a3a22, 0, 0.02, 0, body);  // tool belt
-  add(B(0.06, 0.09, 0.04), 0x5a3a22, 0.1, -0.03, -0.09, body);  // pouch
-  add(new THREE.SphereGeometry(0.09, 12, 8), 0xe0ac86, 0, 0, 0, head, 0.9);
-  if (female) {
-    const hair = female === 2 ? 0x8a4b20 : 0x2a1a10;
-    add(new THREE.SphereGeometry(0.095, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), hair, 0, 0.01, 0.01, head);
-    add(B(0.16, 0.22, 0.05), hair, 0, -0.05, 0.075, head);  // long hair
-    add(new THREE.SphereGeometry(0.05, 10, 8), hair, 0, 0.09, 0.07, head);  // bun
-  } else {
-    add(new THREE.SphereGeometry(0.1, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), 0xc9a227, 0, 0.015, 0, head);
-    add(B(0.13, 0.015, 0.07), 0xc9a227, 0, 0.02, -0.1, head);  // cap brim
-  }
-  const arm = (x) => { const a = pivot(x, 0.28, body); add(B(0.07, 0.28, 0.07), shirt, 0, -0.14, 0, a); add(new THREE.SphereGeometry(0.04, 8, 6), 0xe0ac86, 0, -0.29, 0, a); return a; };
-  const armL = arm(-0.17), armR = arm(0.17), hand = pivot(0, -0.29, armR);
-  add(B(0.025, 0.18, 0.025), 0x8a6a3a, 0, -0.05, 0, hand);  // hammer handle
-  add(B(0.1, 0.045, 0.045), 0x9a9da1, 0, 0.04, 0, hand, 0.4);  // hammer head
-  const leg = (x) => { const l = pivot(x, 0.45, g); add(B(0.1, 0.45, 0.1), 0x2b2f3a, 0, -0.225, 0, l); add(B(0.11, 0.04, 0.15), 0x1b1b1b, 0, -0.43, -0.02, l); return l; };
-  const legL = leg(-0.07), legR = leg(0.07);
-  Object.entries({ body, head, armL, armR, legL, legR, hand }).forEach(([k, o]) => { o.name = k; g[k] = o; });
+  const pivot = (x, y, parent, z = 0) => { const p = new THREE.Group(); p.position.set(x, y, z); parent.add(p); return p; };
+  const FUR = 0x8a5a2e, DARK = 0x4a2f18, HAT = 0xf2c200, body = pivot(0, 0.05, g), head = pivot(0, 0.1, body), tail = pivot(0, 0.02, body, -0.05);
+  add(S(0.05), FUR, 0, 0.05, 0, body).scale.set(1, 1.1, 0.9);
+  add(S(0.04), 0xe3c9a0, 0, 0.045, 0.032, body).scale.set(1, 1.1, 0.5);  // belly
+  add(S(0.04), FUR, 0, 0, 0, head);
+  [-1, 1].forEach((d) => {
+    add(S(0.018), FUR, d * 0.02, -0.012, 0.028, head);  // cheek
+    add(S(0.005), 0x000000, d * 0.015, 0.012, 0.037, head);  // eye
+    add(S(0.011), DARK, d * 0.036, 0.022, -0.005, head);  // ear
+    add(B(0.008, 0.012, 0.004), 0xffffff, d * 0.005, -0.024, 0.042, head, 0.5);  // tooth
+  });
+  add(S(0.008), 0x000000, 0, -0.002, 0.043, head);  // nose
+  add(S(0.044, 0, Math.PI * 2, 0, Math.PI / 2), HAT, 0, 0.012, 0, head, 0.5);  // hard hat
+  add(new THREE.CylinderGeometry(0.048, 0.048, 0.005, 14), HAT, 0, 0.012, 0.012, head, 0.5).scale.z = 1.25;  // brim
+  add(B(0.008, 0.006, 0.08), HAT, 0, 0.056, 0, head, 0.5);  // ridge
+  const paddle = add(B(0.05, 0.008, 0.07), DARK, 0, 0, -0.035, tail);
+  tail.rotation.x = -0.5;
+  const arm = (x) => { const a = pivot(x, 0.085, body); add(B(0.022, 0.06, 0.022), FUR, 0, -0.03, 0, a); add(S(0.014), DARK, 0, -0.062, 0, a); return a; };
+  const armL = arm(-0.05), armR = arm(0.05), hand = pivot(0, -0.062, armR);
+  const T = {
+    hammer: () => { add(B(0.008, 0.07, 0.008), 0x8a6a3a, 0, 0.02, 0, hand); add(B(0.04, 0.016, 0.016), 0x9a9da1, 0, 0.055, 0, hand, 0.4); },
+    saw: () => { add(B(0.012, 0.03, 0.012), 0x8a6a3a, 0, 0.005, 0, hand); add(B(0.004, 0.025, 0.07), 0xc0c4c8, 0, 0.02, 0.035, hand, 0.4); },
+    wrench: () => { add(B(0.008, 0.07, 0.008), 0x9a9da1, 0, 0.03, 0, hand, 0.4); add(B(0.026, 0.008, 0.008), 0x9a9da1, 0, 0.068, 0, hand, 0.4);
+      [-1, 1].forEach((d) => add(B(0.007, 0.016, 0.008), 0x9a9da1, d * 0.0095, 0.078, 0, hand, 0.4)); },  // open jaw
+    drill: () => { add(B(0.014, 0.03, 0.014), 0x222222, 0, 0, 0, hand); add(B(0.02, 0.03, 0.05), 0x2f6fb5, 0, 0.025, 0.02, hand);
+      add(new THREE.CylinderGeometry(0.003, 0.003, 0.03, 6), 0xb9bcc0, 0, 0.025, 0.07, hand, 0.4).rotation.x = Math.PI / 2; },  // bit
+  };
+  T[tool]();
+  const leg = (x) => { const l = pivot(x, 0.052, g); add(B(0.03, 0.05, 0.03), FUR, 0, -0.025, 0, l); add(B(0.034, 0.012, 0.05), DARK, 0, -0.046, 0.01, l); return l; };
+  const legL = leg(-0.025), legR = leg(0.025);
+  Object.entries({ body, head, armL, armR, legL, legR, hand, tail }).forEach(([k, o]) => { o.name = k; g[k] = o; });
   return g;
 }
 
@@ -130,6 +139,7 @@ export class Viewer {
   update(data, c, { selected = null, badCells = [], mode = this.mode, doorsOpen = true } = {}) {
     if (this.assembly) { this.assembly = null; this._removeCrew(); this.onAssembled?.(); }  // scene is rebuilt below
     this.data = data;
+    this._dm = { D: M(data.depth), p: M(c.panel) };  // for beaver work spots
     this.mode = mode;
     this.doorTarget = doorsOpen ? 1 : 0;
     this._dispose();
@@ -150,28 +160,30 @@ export class Viewer {
 
   assemble() {
     this.root.updateMatrixWorld(true);
-    const parts = [], n = [], v = new THREE.Vector3(), W0 = M(this.data.walls[0].width);
+    const parts = [], n = [], v = new THREE.Vector3(), W0 = M(this.data.walls[0].width), { D, p } = this._dm, box = new THREE.Box3(), cen = new THREE.Vector3();
     this.root.traverse((o) => {
       const i = STAGES.indexOf(o.userData.stage);
       if (i < 0) return;
       const k = n[i] = (n[i] ?? -1) + 1, s = i * STAGE_S + Math.min(k * 0.06, 0.3, BUILD_S - PIECE_S - i * STAGE_S);
       o.getWorldPosition(v);
-      parts.push({ o, s, p: o.position.clone(), sc: o.scale.clone(), x: v.x, c: Math.min(CREW_N - 1, Math.max(0, Math.round((v.x / W0) * CREW_N - 0.5))) });
+      let w = o;
+      while (w.parent !== this.root) w = w.parent;  // wall group
+      const ww = M(this.data.walls[this.root.children.indexOf(w)].width);
+      box.setFromObject(o).getCenter(cen);
+      w.worldToLocal(cen);
+      const spot = w.localToWorld(new THREE.Vector3(Math.min(Math.max(cen.x, 0.12), ww - 0.12), Math.max(p, box.min.y), o.userData.stage === "doors" ? D + 0.15 : D - 0.12));
+      parts.push({ o, s, p: o.position.clone(), sc: o.scale.clone(), spot, ry: w.rotation.y, c: Math.min(CREW_N - 1, Math.max(0, Math.round((v.x / W0) * CREW_N - 0.5))) });
     });
     this.assembly = { t: 0, last: 0, parts };
     if (!REDUCED) {
-      const A = this.assembly, shirts = [0xc2703d, 0x4f7f6a, 0xd4a017, 0x9a4a3a];
+      const A = this.assembly, tools = ["hammer", "saw", "wrench", "drill"];
       this.crew = new THREE.Group();
-      A.cs = 0.2 * M(this.data.height);
-      A.z = M(this.data.depth) + 0.35;
       A.v = new THREE.Vector3();
-      A.hand = Array.from({ length: CREW_N }, () => new THREE.Vector3());
-      A.ts = []; A.tx = []; A.lift = [];
-      A.crew = shirts.map((c, k) => {
-        const g = carpenter(k % 2 ? 1 + (k > 1) : 0, c), x0 = k < 2 ? -0.4 : W0 + 0.4;  // women: dark / auburn hair
-        g.scale.setScalar(A.cs);
+      A.ts = []; A.gi = []; A.lift = [];
+      A.crew = tools.map((tool, k) => {
+        const g = beaver(tool), s0 = new THREE.Vector3(k < 2 ? p : W0 - p, p, D + 0.05);  // hop in from the front floor edge
         this.crew.add(g);
-        return { g, x: x0, x0, home: (W0 * (k + 0.5)) / CREW_N, dir: k < 2 ? -1 : 1, ph: k, l: 0 };
+        return { g, s0, p: s0.clone(), q: new THREE.Vector3(), home: new THREE.Vector3((W0 * (k + 0.5)) / CREW_N, p, D * 0.6), dir: k < 2 ? -1 : 1, ph: k, l: 0 };
       });
       this.scene.add(this.crew);
     }
@@ -198,39 +210,42 @@ export class Viewer {
     A.last = t;
     if (t >= TOTAL_S) return this.skipAssembly();
     if (REDUCED) { parts.forEach(({ o, s }) => { o.visible = t >= s; }); return; }
-    const { crew, ts, tx, lift, hand, v } = A, out = t > BUILD_S ? (t - BUILD_S) / (TOTAL_S - BUILD_S) : 0;
+    const { crew, ts, gi, lift, v } = A, { D, p } = this._dm, out = t > BUILD_S ? (t - BUILD_S) / (TOTAL_S - BUILD_S) : 0;
     ts.fill(Infinity); lift.fill(false);
-    parts.forEach(({ s, x, c }) => {
+    parts.forEach(({ s, c }, i) => {
       if (t < s + PIECE_S && t >= s) lift[c] = true;
-      if (t < s + PIECE_S && s < ts[c]) { ts[c] = s; tx[c] = x; }  // piece being lifted now / next
+      // goal: the piece started most recently, else the next one to start
+      const now = t >= s, cur = ts[c] < Infinity && t >= parts[gi[c]].s;
+      if (t < s + PIECE_S && (ts[c] === Infinity || (now && (!cur || s > ts[c])) || (!now && !cur && s < ts[c]))) { ts[c] = s; gi[c] = i; }
     });
     crew.forEach((m, k) => {
-      const prev = m.x, goal = ts[k] < Infinity ? tx[k] : m.home;
-      if (out) m.x += m.dir * 2 * dt;
-      else if (t < ENTER_S) m.x = m.x0 + ((goal - m.x0) * t) / ENTER_S;
-      else m.x += (goal - m.x) * Math.min(1, dt * 6);
-      const sp = dt ? Math.min(1, Math.abs(m.x - prev) / dt / 0.5) : 0, sw = Math.sin((m.ph += dt * 14));
+      const pc = ts[k] < Infinity ? parts[gi[k]] : null, goal = pc ? pc.spot : m.home, f = Math.min(1, dt * 7), { g } = m;
+      m.q.copy(m.p);
+      if (out) { m.p.x += m.dir * 1.5 * dt; m.p.y += (p - m.p.y) * f; m.p.z += (D + 0.15 - m.p.z) * f; }  // hop out sideways
+      else if (t < ENTER_S) m.p.lerpVectors(m.s0, goal, t / ENTER_S);
+      else m.p.lerp(goal, f);
+      const sp = dt ? Math.min(1, m.p.distanceTo(m.q) / dt / 0.5) : 0, sw = Math.sin((m.ph += dt * 14));
       m.l += ((lift[k] ? 1 : 0) - m.l) * Math.min(1, dt * 12);
-      const { g } = m;
+      g.position.copy(m.p);
+      g.position.y += 0.08 * Math.abs(sw) * sp;
+      g.rotation.y = pc && !out ? pc.ry : 0;
       g.legL.rotation.x = sw * 0.7 * sp;
       g.legR.rotation.x = -sw * 0.7 * sp;
-      g.armL.rotation.x = m.l * 2.4 - sw * 0.5 * sp * (1 - m.l);
-      g.armR.rotation.x = m.l * 2.4 + (1 - m.l) * (0.6 + 0.5 * Math.sin(m.ph * 0.8) + sw * 0.5 * sp);  // hammer swing
-      g.body.position.y = 0.45 + 0.015 * Math.abs(sw);
-      g.position.set(m.x, 0, A.z);
-      g.scale.setScalar(Math.max(0.001, A.cs * (1 - out)));
+      g.tail.rotation.y = 0.4 * sw * (0.3 + 0.7 * sp);
+      g.armL.rotation.x = -m.l * 2.4 + sw * 0.5 * sp * (1 - m.l);
+      g.armR.rotation.x = -m.l * 2.4 - (1 - m.l) * (0.6 + 0.5 * Math.sin(m.ph * 0.8) + sw * 0.5 * sp);  // tool swing
+      g.body.position.y = 0.05 + 0.006 * Math.abs(sw);
+      g.scale.setScalar(Math.max(0.001, 1 - out));
     });
-    this.crew.updateMatrixWorld(true);
-    crew.forEach((m, k) => m.g.hand.getWorldPosition(hand[k]));
-    parts.forEach(({ o, s, p, sc, c }) => {
+    parts.forEach(({ o, s, p, sc, spot }) => {
       const local = Math.min(1, (t - s) / PIECE_S);
       if (local <= 0) { o.visible = false; return; }
       o.visible = true;
       if (local >= 1) { o.position.copy(p); o.scale.copy(sc); return; }
       const e = ease(local);
-      o.parent.worldToLocal(v.copy(hand[c]));
+      o.parent.worldToLocal(v.copy(spot).setY(spot.y + 0.15));  // rises from where its beaver works, not from thin air
       o.position.lerpVectors(v, p, e);
-      o.position.y += 0.25 * Math.sin(Math.PI * local);
+      o.position.y += 0.1 * Math.sin(Math.PI * local);
       o.scale.copy(sc).multiplyScalar(0.15 + 0.85 * e);
     });
   }
