@@ -7,7 +7,8 @@ import { cellWidth, doorCount, hasRail } from "./geometry.js";
 
 const M = (mm) => mm / 1000;
 const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim() || "#888";
-const REDUCED = matchMedia("(prefers-reduced-motion: reduce)").matches;
+import { motionStopped } from "./a11y.js";
+const reduced = () => motionStopped();
 const ease = (t) => 1 - Math.pow(1 - t, 3); // close to cubic-bezier(.2,.7,.2,1)
 
 function woodTexture(color, edge) {
@@ -49,6 +50,7 @@ export class Viewer {
     container.append(this.renderer.domElement);
     this.labels = new CSS2DRenderer();
     Object.assign(this.labels.domElement.style, { position: "absolute", inset: "0", pointerEvents: "none" });
+    this.labels.domElement.setAttribute("aria-hidden", "true");  // the text description replaces the dimension labels
     container.append(this.labels.domElement);
 
     this.scene = new THREE.Scene();
@@ -79,7 +81,10 @@ export class Viewer {
     this.badLine = new THREE.LineBasicMaterial({ color: css("--bad") });
 
     this._bindPointer();
-    new ResizeObserver(() => this._resize()).observe(container);
+    const ro = new ResizeObserver(() => this._resize());
+    ro.observe(container);
+    const tools = container.querySelector(".tools");
+    if (tools) ro.observe(tools);  // narrow screens: the 3D view starts below the tool rows
     this._resize();
     this._loop();
   }
@@ -108,7 +113,19 @@ export class Viewer {
     this._animateDoors(false);  // place rebuilt doors at the current animation point
   }
 
-  setDoors(open) { this.doorTarget = open ? 1 : 0; if (REDUCED) this.doorT = this.doorTarget; }
+  /** Keyboard camera: rotate around the wardrobe (radians) or move closer/farther (factor). */
+  orbit(dTheta, dPhi = 0, factor = 1) {
+    const off = this.camera.position.clone().sub(this.controls.target);
+    const s = new THREE.Spherical().setFromVector3(off);
+    s.theta += dTheta;
+    s.phi = Math.min(this.controls.maxPolarAngle, Math.max(this.controls.minPolarAngle + 0.15, s.phi + dPhi));
+    s.radius = Math.min(this.controls.maxDistance, Math.max(this.controls.minDistance, s.radius * factor));
+    off.setFromSpherical(s);
+    this.camera.position.copy(this.controls.target).add(off);
+    this.camera.lookAt(this.controls.target);
+  }
+
+  setDoors(open) { this.doorTarget = open ? 1 : 0; if (reduced()) this.doorT = this.doorTarget; }
 
   setMode(mode) { this.mode = mode; this._applyMode(); }
 
@@ -304,13 +321,16 @@ export class Viewer {
   }
 
   _animateDoors(instant) {
-    if (instant || REDUCED) this.doorT = this.doorTarget;
+    if (instant || reduced()) this.doorT = this.doorTarget;
     (this.doors || []).forEach((f) => f(ease(this.doorT)));
   }
 
   _resize() {
-    const { clientWidth: w, clientHeight: h } = this.container;
-    if (!w || !h) return;
+    const tools = this.container.querySelector(".tools");
+    const top = tools && matchMedia("(max-width: 900px)").matches ? tools.offsetTop + tools.offsetHeight + 8 : 0;
+    const w = this.container.clientWidth, h = this.container.clientHeight - top;
+    if (!w || h <= 0) return;
+    for (const el of [this.renderer.domElement, this.labels.domElement]) Object.assign(el.style, { position: "absolute", insetInline: "0", top: `${top}px` });
     this.renderer.setSize(w, h);
     this.labels.setSize(w, h);
     this.camera.aspect = w / h;

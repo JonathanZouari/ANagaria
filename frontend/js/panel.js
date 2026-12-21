@@ -12,13 +12,13 @@ function dimField(id, label, valueMm, [lo, hi], dim, wall = 0, disabled = false)
     <label for="${id}">${esc(label)}</label>
     <div class="box"><input id="${id}" type="number" inputmode="decimal" step="0.5" min="${lo / 10}" max="${hi / 10}" value="${valueMm / 10}"
       data-dim="${dim}" data-wall="${wall}" aria-describedby="${id}-help" ${disabled ? "disabled" : ""}><span class="unit">ס״מ</span></div>
-    <span class="help" id="${id}-help">טווח מותר: ${cm(lo)}–${cm(hi)} ס״מ</span></div>`;
+    <span class="help" id="${id}-help" aria-live="polite">טווח מותר: ${cm(lo)}–${cm(hi)} ס״מ</span></div>`;
 }
 
 function stepDimensions({ data, c, locked }) {
   const walkin = data.category === "walkin";
   const shapes = { 1: "קיר אחד", 2: "צורת L", 3: "צורת U" };
-  return `<h1>מידות</h1>
+  return `<h1 tabindex="-1">מידות</h1>
     <div class="section"><h2>מה מעצבים?</h2><div class="chips">
       ${chip("category", "wardrobe", "ארון", !walkin)}${chip("category", "walkin", "חדר ארונות", walkin)}</div>
       ${walkin ? `<div class="chips" style="margin-top:10px">${[1, 2, 3].map((n) => chip("walls", n, shapes[n], data.walls.length === n)).join("")}</div>` : ""}</div>
@@ -52,18 +52,18 @@ function stepInterior({ data, c, selected, issues, locked }) {
       <div class="chips">${Object.entries(LABELS.kind).map(([k, l]) => chip("kind", k, l, cell.kind === k)).join("")}</div>
       ${counter("shelves", "מדפים")}${counter("drawers", "מגירות")}</div>`;
   }
-  return `<h1>פנים</h1>
+  return `<h1 tabindex="-1">פנים</h1>
     <div class="section"><h2>תבנית חלוקה</h2><div class="tiles">
-      ${Object.entries(LABELS.template).map(([k, l]) => `<button type="button" class="tile" data-act="template" data-v="${k}" ${pressed(false)}>
+      ${Object.entries(LABELS.template).map(([k, l]) => `<button type="button" class="tile" data-act="template" data-v="${k}">
         <div class="mini">${elevationSVG(sample(SAMPLE[k]), { width: 110 })}</div><div class="cap"><span>${l}</span></div></button>`).join("")}</div>
       <p class="small">בחירת תבנית מחליפה את החלוקה בכל התאים.</p></div>
     <div class="section"><h2>התאים</h2><div class="cells">
       ${data.walls.map((w, wi) => w.cells.map((cl, ci) => {
         const on = selected && selected.wall === wi && selected.cell === ci;
         const name = `${data.walls.length > 1 ? `קיר ${wi + 1} · ` : ""}תא ${ci + 1}`;
-        return `<button type="button" data-act="cell" data-wall="${wi}" data-cell="${ci}" ${pressed(!!on)} class="${bad.has(`${wi}:${ci}`) ? "bad" : ""}"
-          aria-label="${name}: ${LABELS.kind[cl.kind]}, ${cl.shelves} מדפים, ${cl.drawers} מגירות">
-          <strong>${name}</strong><br>${LABELS.kind[cl.kind]}${cl.drawers ? ` + ${cl.drawers} מג׳` : ""}</button>`;
+        const isBad = bad.has(`${wi}:${ci}`);
+        return `<button type="button" data-act="cell" data-wall="${wi}" data-cell="${ci}" ${pressed(!!on)} class="${isBad ? "bad" : ""}">
+          <strong>${name}</strong><br>${LABELS.kind[cl.kind]}${cl.drawers ? ` + ${cl.drawers} מג׳` : ""}<span class="sr-only">, ${cl.shelves} מדפים, ${cl.drawers} מגירות</span>${isBad ? `<br><span class="bad-tag">⚠ דורש תיקון</span>` : ""}</button>`;
       }).join("")).join("")}</div>${editor}</div>`;
 }
 
@@ -71,7 +71,7 @@ function stepExterior({ data, options }) {
   const tex = (m) => `background: repeating-linear-gradient(170deg, ${m.color} 0 9px, ${m.edge}33 9px 11px, ${m.color} 11px 20px)`;
   const pct = (m) => (m.price_pct == null ? "אין מחיר" : m.price_pct === 100 ? "בסיס" : `${m.price_pct > 100 ? "+" : ""}${m.price_pct - 100}%`);
   const hasDoors = data.doors !== "none";
-  return `<h1>חוץ</h1>
+  return `<h1 tabindex="-1">חוץ</h1>
     <div class="section"><h2>חומר</h2><div class="tiles">
       ${options.materials.map((m) => `<button type="button" class="tile" data-act="material" data-v="${esc(m.code)}" ${pressed(data.material === m.code)}>
         <div class="tex" style="${tex(m)}"></div><div class="cap"><span>${esc(m.name)}</span><span class="small">${pct(m)}</span></div></button>`).join("")}</div></div>
@@ -102,7 +102,7 @@ function stepSummary({ data, issues, quote, materials, locked, admin, orderMode,
       <button class="btn primary" data-act="submit">שליחה לבדיקת הנגר</button></div>`;
   }
   const catalog = admin && !orderMode ? `<div class="section"><button class="btn" data-act="catalog-save">שמירה כדגם בקטלוג</button></div>` : "";
-  return `<h1>סיכום</h1><div class="section">${status}</div>
+  return `<h1 tabindex="-1">סיכום</h1><div class="section">${status}</div>
     <div class="section"><h2>מפרט</h2>${specTable(specRows(data, materials))}</div>${catalog}
     <p class="small">מחיר כולל: <span class="price">${money(quote.total, quote.currency)}</span></p>`;
 }

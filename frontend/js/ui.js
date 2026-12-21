@@ -1,5 +1,6 @@
 // Shared UI: escaping, formatting, header/footer, modal, auth modal, front-elevation drawing and spec rows.
 import { api, auth } from "./api.js";
+import "./a11y.js";
 
 export const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 // Keeps "W × H × D" in reading order inside RTL text.
@@ -22,10 +23,22 @@ export const LOGO = `<svg width="28" height="28" viewBox="0 0 28 28" fill="none"
   <rect x="4" y="3" width="20" height="22" rx="1.5"/><line x1="14" y1="3" x2="14" y2="25"/>
   <line x1="11" y1="12" x2="11" y2="16" stroke="var(--oak)"/><line x1="17" y1="12" x2="17" y2="16" stroke="var(--oak)"/></svg>`;
 
+/** CSS selector that finds "the same" control after a re-render (id, or its data-* attributes). null if there is none. */
+const FOCUS_KEYS = ["act", "v", "field", "delta", "wall", "cell", "step", "fix", "mode", "cam", "login", "logout"];
+export function focusKey(el) {
+  if (!el || el === document.body) return null;
+  if (el.id) return `#${CSS.escape(el.id)}`;
+  const attrs = FOCUS_KEYS.filter((k) => el.dataset[k] !== undefined).map((k) => `[data-${k}="${CSS.escape(el.dataset[k])}"]`);
+  return attrs.length ? el.tagName.toLowerCase() + attrs.join("") : null;
+}
+
+let modalCount = 0;
+const A11Y_ICON = `<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="4.5" r="2.2"/><path d="M4 8.5h16v2.2h-6.2V22h-2.4v-6h-0.8v6h-2.4V10.7H4z"/></svg>`;
 export function toast(message, ms = 3500) {
   const el = document.createElement("div");
   el.className = "toast";
   el.setAttribute("role", "status");
+  el.setAttribute("data-live", "");
   el.textContent = message;
   document.body.append(el);
   setTimeout(() => el.remove(), ms);
@@ -36,11 +49,12 @@ export function header(active) {
   const link = (href, key, text) => `<a href="${href}" ${active === key ? 'aria-current="page"' : ""}>${text}</a>`;
   const el = document.createElement("header");
   el.className = "site-head";
-  el.innerHTML = `<div class="wrap">
+  el.innerHTML = `<a class="skip-link" href="#main">דילוג לתוכן הראשי</a><div class="wrap">
     <a class="logo" href="index.html">${LOGO}<span>הנגריה</span></a>
     <nav aria-label="ראשי">${link("catalog.html", "catalog", "קטלוג")}${link("designer.html?category=wardrobe", "design", "עיצוב ארון")}
       ${link("index.html#how", "how", "איך זה עובד")}${link("account.html", "account", "האזור האישי")}
       ${user?.role === "admin" ? link("admin.html", "admin", "ניהול") : ""}</nav>
+    <button class="btn sm a11y-open" type="button" data-a11y-open aria-expanded="false" aria-controls="a11y-panel">${A11Y_ICON}<span>נגישות</span></button>
     ${user ? `<span class="small">${esc(user.name)}</span><button class="btn sm" data-logout>יציאה</button>`
            : `<button class="btn sm" data-login>כניסה</button>`}</div>`;
   el.querySelector("[data-logout]")?.addEventListener("click", () => { auth.clear(); location.reload(); });
@@ -51,7 +65,7 @@ export function header(active) {
 export function footer() {
   const el = document.createElement("footer");
   el.className = "site-foot";
-  el.innerHTML = `<div class="wrap">הנגריה · [שם העסק, טלפון וכתובת ייקבעו בהמשך] · המחירים באתר לדוגמה בלבד</div>`;
+  el.innerHTML = `<div class="wrap">הנגריה · [שם העסק, טלפון וכתובת ייקבעו בהמשך] · המחירים באתר לדוגמה בלבד · <a href="accessibility.html">הצהרת נגישות</a></div>`;
   document.body.append(el);
 }
 
@@ -61,13 +75,33 @@ export function modal(html, build) {
     const back = document.createElement("div");
     back.className = "modal-back";
     back.innerHTML = `<div class="modal" role="dialog" aria-modal="true">${html}</div>`;
-    const opener = document.activeElement;
-    const close = (value) => { back.remove(); opener?.focus?.(); resolve(value); };
+    const opener = document.activeElement, openerKey = focusKey(opener);
+    // Keyboard and screen readers stay inside the dialog. Live regions (data-live) keep announcing.
+    const behind = [...document.body.children].filter((n) => !n.hasAttribute("inert") && !n.hasAttribute("data-live"));
+    behind.forEach((n) => n.setAttribute("inert", ""));
+    const close = (value) => {
+      behind.forEach((n) => n.removeAttribute("inert"));
+      back.remove();
+      // The opener may have been rebuilt while the dialog was open: find its twin, else fall back to the page's main region.
+      (opener?.isConnected ? opener : (openerKey && document.querySelector(openerKey)) || document.getElementById("main"))?.focus?.();
+      resolve(value);
+    };
+    const focusable = () => [...back.querySelectorAll('a[href], button, input, select, textarea, [tabindex]:not([tabindex="-1"])')]
+      .filter((n) => !n.disabled && !n.closest("[hidden]"));
     back.addEventListener("click", (e) => { if (e.target === back) close(null); });
-    back.addEventListener("keydown", (e) => { if (e.key === "Escape") close(null); });
+    back.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") return close(null);
+      if (e.key !== "Tab") return;
+      const list = focusable(), first = list[0], last = list[list.length - 1];
+      if (!first) return;
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    });
     document.body.append(back);
-    build?.(back.querySelector(".modal"), close);
-    back.querySelector("input, textarea, button")?.focus();
+    const dialog = back.querySelector(".modal"), title = dialog.querySelector("h2");
+    if (title) { title.id ||= `modal-title-${++modalCount}`; dialog.setAttribute("aria-labelledby", title.id); }
+    build?.(dialog, close);
+    focusable()[0]?.focus();
   });
 }
 

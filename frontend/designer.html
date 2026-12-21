@@ -15,18 +15,21 @@
   <script src="js/env.js"></script>
 </head>
 <body class="designer">
+  <a class="skip-link" href="#main">דילוג לתוכן הראשי</a>
   <header class="d-head">
-    <a class="logo" href="index.html" aria-label="דף הבית"><span id="logo"></span><span>הנגריה</span></a>
+    <a class="logo" href="index.html" aria-label="הנגריה, דף הבית"><span id="logo"></span><span>הנגריה</span></a>
     <nav class="stepper" aria-label="שלבי העיצוב" id="stepper"></nav>
     <span class="save-state" id="save-state" role="status"></span>
+    <a class="small" href="accessibility.html">הצהרת נגישות</a>
+    <button class="btn sm a11y-open" type="button" data-a11y-open aria-expanded="false" aria-controls="a11y-panel"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="4.5" r="2.2"/><path d="M4 8.5h16v2.2h-6.2V22h-2.4v-6h-0.8v6h-2.4V10.7H4z"/></svg><span>נגישות</span></button>
     <span id="head-actions"></span>
   </header>
-  <main class="d-main">
+  <main id="main" tabindex="-1" class="d-main">
     <section class="panel" aria-label="שליטה">
       <div class="panel-body" id="panel"><p class="muted">טוען…</p></div>
-      <div class="panel-foot" id="price" aria-live="polite"></div>
+      <div class="panel-foot" id="price"></div>
     </section>
-    <section class="stage" aria-label="תצוגת תלת-ממד">
+    <section class="stage" aria-label="תצוגת תלת-ממד" id="stage">
       <div class="tools">
         <div class="seg ink" role="group" aria-label="סגנון תצוגה">
           <button type="button" data-mode="wood" aria-pressed="true">עץ</button>
@@ -34,12 +37,20 @@
         </div>
         <button class="btn sm" type="button" id="doors-btn" style="background:var(--bg)">סגירת דלתות</button>
         <button class="btn sm" type="button" id="fit-btn" style="background:var(--bg)">מרכוז</button>
+        <div class="seg" role="group" aria-label="שליטה במצלמה במקלדת" id="cam">
+          <button type="button" data-cam="left" aria-label="סיבוב ימינה">→</button><button type="button" data-cam="right" aria-label="סיבוב שמאלה">←</button>
+          <button type="button" data-cam="up" aria-label="הטיית המצלמה למעלה">↑</button><button type="button" data-cam="down" aria-label="הטיית המצלמה למטה">↓</button>
+          <button type="button" data-cam="in" aria-label="התקרבות">+</button><button type="button" data-cam="out" aria-label="התרחקות">−</button>
+        </div>
+        <details class="alt-desc"><summary class="btn sm">תיאור הארון בטקסט</summary><div id="alt-desc"></div></details>
       </div>
-      <div class="issues" id="issues" role="alert"></div>
-      <p class="hint">גררו לסיבוב · גלגלת לזום · לחצו על תא לעריכה · התצוגה להמחשה בלבד, לא שרטוט ייצור</p>
+
+      <div class="issues" id="issues"></div>
+      <p class="hint">גררו לסיבוב · גלגלת לזום · לחצו על תא לעריכה · במקלדת: כפתורי המצלמה, ורשימת התאים בשלב "פנים" · התצוגה להמחשה בלבד, לא שרטוט ייצור</p>
     </section>
     <aside class="chat" id="chat" aria-label="נועה, העוזרת הדיגיטלית"></aside>
   </main>
+  <div id="announce" class="sr-only" role="status" aria-live="polite" aria-atomic="true" data-live></div>
   <script type="module" src="js/designer.js"></script>
 </body>
 </html>
