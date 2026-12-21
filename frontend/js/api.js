@@ -22,7 +22,7 @@ export const guest = {
   drop: (id) => localStorage.removeItem(`guest:${id}`),
 };
 
-export async function api(path, { method = "GET", body, configId } = {}) {
+export async function api(path, { method = "GET", body, configId, blob = false } = {}) {
   const headers = { "Content-Type": "application/json" };
   if (auth.token) headers.Authorization = `Bearer ${auth.token}`;
   const gt = configId && guest.get(configId);
@@ -33,6 +33,7 @@ export async function api(path, { method = "GET", body, configId } = {}) {
   } catch {
     throw new ApiError(0, { code: "network", message: "אין חיבור לשרת. בדקו את החיבור ונסו שוב." });
   }
+  if (blob && res.ok) return res.blob();
   const data = await res.json().catch(() => ({}));
   if (res.status === 401 && auth.token) auth.clear();
   if (!res.ok) throw new ApiError(res.status, data);

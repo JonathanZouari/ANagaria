@@ -15,6 +15,10 @@ if DATABASE_URL.startswith("postgres://") or DATABASE_URL.startswith("postgresql
     # Supabase hands out plain postgres URLs; SQLAlchemy needs the driver name.
     DATABASE_URL = "postgresql+psycopg://" + DATABASE_URL.split("://", 1)[1]
 
+# Supabase Storage for generated documents. The secret key bypasses access rules: backend only, never in the browser.
+SUPABASE_URL = _env("SUPABASE_URL").rstrip("/")
+SUPABASE_SECRET_KEY = _env("SUPABASE_SECRET_KEY")
+
 SECRET_KEY = _env("SECRET_KEY")
 if not SECRET_KEY:
     if not IS_DEV:
@@ -36,6 +40,8 @@ AI_ENABLED = _env("AI_ENABLED", "true") == "true"
 AI_MAX_TOOL_ROUNDS = int(_env("AI_MAX_TOOL_ROUNDS", "6"))
 # Requests per minute per client IP on the agent endpoint. Real quota is TBD (T16).
 AI_RATE_PER_MINUTE = int(_env("AI_RATE_PER_MINUTE", "12"))
+# Sign-in attempts per minute, counted per client IP and per account.
+LOGIN_RATE_PER_MINUTE = int(_env("LOGIN_RATE_PER_MINUTE", "10"))
 A11Y_REQUEST_RATE_PER_MINUTE = int(_env("A11Y_REQUEST_RATE_PER_MINUTE", "5"))
 
 # Payment provider is TBD (T06): only the built-in sandbox exists. Live payments are blocked.

@@ -12,6 +12,20 @@ jobs:
         with: { python-version: "3.12" }
       - run: pip install -r requirements.txt
       - run: python -m pytest -q
+  database:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v3
+        with: { version: 3.7.0 }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -r backend/requirements.txt
+      - run: supabase db start
+      - run: supabase test db
+      - run: python -m pytest -q
+        working-directory: backend
+        env: { TEST_DATABASE_URL: "postgresql+psycopg://postgres:postgres@127.0.0.1:54322/postgres" }
   frontend:
     runs-on: ubuntu-latest
     steps:

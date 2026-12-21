@@ -195,6 +195,7 @@ export function authModal(reason) {
     const sync = () => {
       el.querySelectorAll("[data-mode]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.mode === mode)));
       el.querySelectorAll("[data-reg]").forEach((n) => { n.hidden = mode === "login"; });
+      el.querySelector("#a-pass").autocomplete = mode === "login" ? "current-password" : "new-password";
     };
     el.querySelectorAll("[data-mode]").forEach((b) => b.addEventListener("click", () => { mode = b.dataset.mode; showFormErrors(form, []); sync(); }));
     el.querySelector("[data-cancel]").addEventListener("click", () => close(null));
@@ -228,6 +229,44 @@ export function authModal(reason) {
       }
     });
     sync();
+  });
+}
+
+/** Change the password of the signed-in user. Other devices are signed out; this one continues with the new token. */
+export function passwordModal() {
+  const field = (id, name, label, autocomplete, help = "") => `<div class="field"><label for="${id}">${label}</label>
+    <input id="${id}" name="${name}" type="password" dir="ltr" autocomplete="${autocomplete}" required>${help}</div>`;
+  return modal(`<h2 id="password-title">שינוי סיסמה</h2>
+    <p class="small">אחרי השינוי תצטרכו להתחבר מחדש במכשירים אחרים.</p>
+    <form novalidate>
+      ${field("p-current", "current", "סיסמה נוכחית", "current-password")}
+      ${field("p-new", "new", "סיסמה חדשה", "new-password", '<span class="help">לפחות 8 תווים</span>')}
+      ${field("p-again", "again", "סיסמה חדשה שוב", "new-password")}
+      <div class="alert" role="alert" tabindex="-1" hidden></div>
+      <div style="display:flex;gap:10px"><button class="btn primary" type="submit">שמירת הסיסמה</button><button class="btn" type="button" data-cancel>ביטול</button></div>
+    </form>`, (el, close) => {
+    const form = el.querySelector("form"), box = el.querySelector(".alert");
+    el.querySelector("[data-cancel]").addEventListener("click", () => close(null));
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const f = Object.fromEntries(new FormData(form));
+      const errs = [];
+      if (!f.current) errs.push({ field: "current", message: "יש להזין את הסיסמה הנוכחית" });
+      if (f.new.length < 8) errs.push({ field: "new", message: FIELD_MESSAGES.password });
+      else if (f.again !== f.new) errs.push({ field: "again", message: "הסיסמאות לא זהות" });
+      showFormErrors(form, errs);
+      if (errs.length) return;
+      try {
+        const res = await api("/auth/password", { method: "POST", body: { current: f.current, new: f.new } });
+        auth.set(res.token, res.user);
+        close(res.user);
+        toast("הסיסמה שונתה");
+      } catch (err) {
+        box.hidden = false;
+        box.textContent = err.message;
+        box.focus();
+      }
+    });
   });
 }
 
