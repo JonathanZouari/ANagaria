@@ -95,7 +95,9 @@ async function orderDetail(id) {
   } else if (o.status !== "PAID") {
     actions = `<p><a class="btn" href="${editLink}">תיקון נוסף של העיצוב</a></p>`;
   } else {
-    actions = `<p class="ok-note"><strong>שולם.</strong> זה המפרט הסופי לייצור (אסמכתת תשלום נשמרה). <button class="btn sm" onclick="print()">הדפסה</button></p>`;
+    actions = `<p class="ok-note"><strong>שולם.</strong> זה המפרט הסופי לייצור (אסמכתת תשלום נשמרה).</p>
+      <button class="btn primary" type="button" data-pdf>הורדת מפרט PDF</button>
+      <p class="small">הקובץ נשמר באחסון בפעם הראשונה, ומאז מתקבל תמיד אותו קובץ.</p>`;
   }
   view.innerHTML = `<a class="small" href="admin.html">→ לכל ההזמנות</a>
     <h2 style="font-size:1.75rem;margin-top:8px">הזמנה ${o.id} · <span class="badge on">${LABELS.status[o.status] || esc(o.status)}</span></h2>
@@ -107,6 +109,18 @@ async function orderDetail(id) {
       <div class="card" style="flex:1;min-width:280px"><h3>הצעת מחיר</h3>${priceLines(o.current.quote)}
         ${o.payment ? `<p class="small" style="margin-top:10px">תשלום: ${esc(o.payment.status)} · ${money(o.payment.amount, o.payment.currency)} · גרסה ${o.payment.version}</p>` : ""}</div>
     </div>${actions}`;
+  view.querySelector("[data-pdf]")?.addEventListener("click", async (e) => {
+    const button = e.currentTarget;
+    button.disabled = true;
+    try {
+      const url = URL.createObjectURL(await api(`/admin/orders/${o.id}/pdf`, { method: "POST", blob: true }));
+      const a = Object.assign(document.createElement("a"), { href: url, download: `order-${o.id}-v${o.current.version}.pdf` });
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+      toast("המפרט נשמר והורד");
+    } catch (err) { toast(err.message, undefined, { error: true }); }
+    button.disabled = false;
+  });
   view.querySelector("[data-approve]")?.addEventListener("click", async (e) => {
     e.target.disabled = true;
     try {

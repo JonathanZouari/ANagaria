@@ -38,7 +38,7 @@ if the migrations were not applied. SQLite is still available for quick local wo
 ```bash
 supabase start                      # with Docker. Without it (macOS/Apple silicon, Linux), experimental:
                                     #   export SUPABASE_EXPERIMENTAL_STACK_ENABLED=1
-                                    #   supabase start --runtime native --preparation on-demand --exclude rest,auth,realtime,storage,functions,studio,mail,analytics,pooler
+                                    #   supabase start --runtime native --preparation on-demand --exclude auth,realtime,functions,studio,mail,analytics,pooler
 supabase db reset                   # DELETES the local data, then applies every migration
 supabase test db                    # database guarantees (supabase/tests)
 supabase migration new <name>       # every schema change is a new file; never edit one that was applied elsewhere
@@ -50,6 +50,14 @@ Backend tests against it, on a freshly reset database: `TEST_DATABASE_URL=postgr
 
 Hosted project: `supabase link`, check with `supabase db push --remote --dry-run`, then `supabase db push --remote`.
 Tables are closed to the Supabase Data API (no grants, RLS without policies); only the backend connects, with the database password.
+
+## Order PDFs (Supabase Storage)
+
+On a paid order the carpenter downloads a production PDF (`documents.py`). The first request creates it and saves it as
+`orders/<order>/spec-v<version>.pdf` in the private bucket `order-documents`; later requests return that saved file, and it is never overwritten.
+The backend needs `SUPABASE_URL` and `SUPABASE_SECRET_KEY` (local values: `supabase status`). The secret key must never reach the frontend.
+The bucket is declared in `supabase/config.jsonc`; on a hosted project create it with `supabase seed buckets --remote`.
+Without these variables everything else works, and the PDF button explains that storage is not configured.
 
 ## How it fits together
 
@@ -70,7 +78,7 @@ One project, two environments (`development` ← `dev` branch, `production` ← 
 
 | Service | Root dir | Config | Required variables |
 |---|---|---|---|
-| backend | `backend` | `railway.json` (uvicorn, `/health`) | `APP_ENV=production`, `DATABASE_URL`, `SECRET_KEY`, `PAYMENT_WEBHOOK_SECRET`, `CORS_ORIGINS`, `PUBLIC_API_URL`, `FRONTEND_URL`, `ANTHROPIC_API_KEY` |
+| backend | `backend` | `railway.json` (uvicorn, `/health`) | `APP_ENV=production`, `DATABASE_URL`, `SUPABASE_URL`, `SUPABASE_SECRET_KEY`, `SECRET_KEY`, `PAYMENT_WEBHOOK_SECRET`, `CORS_ORIGINS`, `PUBLIC_API_URL`, `FRONTEND_URL`, `ANTHROPIC_API_KEY` |
 | frontend | `frontend` | `Dockerfile` (nginx) | `API_URL` (backend URL of the same environment) |
 
 See `backend/.env.example`. Nothing has been deployed yet.

@@ -80,7 +80,7 @@ select throws_ok($$insert into components (code, kind, name, shape) values ('x',
 select throws_ok($$insert into components (code, kind, name, shape) values ('x', 'door', 'x', 'bar')$$, '23514', null, 'unknown component kind');
 select lives_ok($$insert into components (code, kind, name, shape) values ('x', 'handle', 'x', 'bar')$$, 'defaults fill the rest');
 select throws_ok($$insert into order_events (order_id, to_status, config_version) values (9001, 'LOST', 1)$$, '23514', null, 'event: unknown status');
-select throws_ok($$insert into order_events (order_id, to_status, config_version) values (1, 'PAID', 1)$$, '23503', null, 'event: order must exist');
+select throws_ok($$insert into order_events (order_id, to_status, config_version) values (999999, 'PAID', 1)$$, '23503', null, 'event: order must exist');
 select lives_ok($$insert into order_events (order_id, to_status, config_version) values (9001, 'SUBMITTED', 1)$$, 'event: first event has no previous status');
 
 select * from finish();

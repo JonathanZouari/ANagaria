@@ -135,15 +135,15 @@
     // The maximum file size allowed (e.g. "5MB", "500KB").
     "file_size_limit": "50MiB",
 
-    // Uncomment to configure local storage buckets
-    // "buckets": {
-    //   "images": {
-    //     "public": false,
-    //     "file_size_limit": "50MiB",
-    //     "allowed_mime_types": ["image/png", "image/jpeg"],
-    //     "objects_path": "./images"
-    //   }
-    // },
+    // Production PDFs with customer details: private, written and read only by the backend.
+    // Create on a hosted project with: supabase seed buckets --remote
+    "buckets": {
+      "order-documents": {
+        "public": false,
+        "file_size_limit": "5MiB",
+        "allowed_mime_types": ["application/pdf"]
+      }
+    },
 
     // Allow connections via S3 compatible clients
     "s3_protocol": {

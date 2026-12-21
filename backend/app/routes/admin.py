@@ -1,12 +1,12 @@
 """Business administration (D14): orders/review, customers, catalog, materials, price lists, dimension limits."""
 from typing import Literal
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Response
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from .. import workflow
+from .. import documents, workflow
 from ..db import AccessibilityRequest, CatalogModel, Configuration, Material, Order, RuleSet, User, audit, get_db
 from ..rules import active_rules
 from ..security import error, require_admin
@@ -50,6 +50,13 @@ def approve(order_id: int, body: ReviewIn, admin: User = Depends(require_admin),
 def revision(order_id: int, body: ReviewIn, admin: User = Depends(require_admin), db: Session = Depends(get_db)):
     """The carpenter edits the order's design via PATCH /configurations/{id} first, then sends it here."""
     return workflow.order_view(db, workflow.revise(db, admin, _order(db, order_id), body.notes), admin=True)
+
+
+@router.post("/orders/{order_id}/pdf")
+def order_pdf(order_id: int, admin: User = Depends(require_admin), db: Session = Depends(get_db)):
+    """The production specification. Created and saved on the first request; later requests return the saved file."""
+    return Response(documents.order_pdf(db, admin, _order(db, order_id)), media_type="application/pdf",
+                    headers={"Cache-Control": "no-store"})
 
 
 @router.get("/customers")
