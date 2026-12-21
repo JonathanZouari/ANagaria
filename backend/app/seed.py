@@ -1,6 +1,5 @@
 """Idempotent bootstrap: example rules/materials/catalog, and the admin account from env."""
 import logging
-import secrets
 
 from sqlalchemy import inspect, select
 from sqlalchemy.orm import Session
@@ -50,16 +49,13 @@ def run(db: Session) -> None:
 
 
 def _ensure_admin(db: Session) -> None:
-    email, password = settings.ADMIN_EMAIL, settings.ADMIN_PASSWORD
-    if not email:
-        if not settings.IS_DEV or db.scalars(select(User).where(User.role == "admin")).first():
-            return
-        email, password = "admin@example.com", secrets.token_urlsafe(9)
-        log.warning("DEV admin created: %s / %s (set ADMIN_EMAIL / ADMIN_PASSWORD to choose)", email, password)
-    email = email.lower()
+    """From env only when both values are set (automated tests). Otherwise the owner chooses a password privately."""
+    email, password = settings.ADMIN_EMAIL.lower(), settings.ADMIN_PASSWORD
+    if not (email and password):
+        if db.scalars(select(User).where(User.role == "admin")).first() is None:
+            log.warning("No admin account yet. Run `python -m app.set_admin_password` in a terminal to choose a password.")
+        return
     if db.scalars(select(User).where(User.email == email)).first() is None:
-        if not password:
-            raise RuntimeError("ADMIN_PASSWORD must be set with ADMIN_EMAIL")
         db.add(User(email=email, name="הנגר", phone="", password_hash=hash_password(password), role="admin"))
 
 

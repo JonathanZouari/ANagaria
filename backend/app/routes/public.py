@@ -8,21 +8,28 @@ from sqlalchemy.orm import Session
 from .. import services, settings
 from ..db import AccessibilityRequest, CatalogModel, Material, User, audit, get_db
 from ..rules import active_rules
-from ..security import RateLimiter, client_ip, error, hash_password, make_token, require_user, verify_password
+from ..security import (MIN_PASSWORD, RateLimiter, client_ip, error, hash_password, make_token, require_user,
+                        verify_password)
 
 router = APIRouter()
+login_limiter = RateLimiter(settings.LOGIN_RATE_PER_MINUTE)
 
 
 class RegisterIn(BaseModel):
     name: str = Field(min_length=2, max_length=120)
     email: EmailStr
     phone: str = Field(min_length=7, max_length=20, pattern=r"^[0-9+\-\s()]+$")
-    password: str = Field(min_length=8, max_length=200)
+    password: str = Field(min_length=MIN_PASSWORD, max_length=200)
 
 
 class LoginIn(BaseModel):
     email: EmailStr
     password: str = Field(min_length=1, max_length=200)
+
+
+class PasswordIn(BaseModel):
+    current: str = Field(min_length=1, max_length=200)
+    new: str = Field(min_length=MIN_PASSWORD, max_length=200)
 
 
 def user_view(user: User) -> dict:
@@ -39,15 +46,29 @@ def register(body: RegisterIn, db: Session = Depends(get_db)):
     except IntegrityError as exc:
         db.rollback()
         raise error(409, "email_taken", "כבר קיים חשבון עם האימייל הזה. נסו להתחבר.") from exc
-    return {"token": make_token(user.id), "user": user_view(user)}
+    return {"token": make_token(user), "user": user_view(user)}
 
 
 @router.post("/auth/login")
-def login(body: LoginIn, db: Session = Depends(get_db)):
+def login(body: LoginIn, request: Request, db: Session = Depends(get_db)):
+    login_limiter.check(f"ip:{client_ip(request)}")
+    login_limiter.check(f"account:{body.email.lower()}")
     user = db.scalars(select(User).where(User.email == body.email.lower())).first()
     if user is None or not verify_password(body.password, user.password_hash):
         raise error(401, "bad_credentials", "האימייל או הסיסמה שגויים")
-    return {"token": make_token(user.id), "user": user_view(user)}
+    return {"token": make_token(user), "user": user_view(user)}
+
+
+@router.post("/auth/password")
+def change_password(body: PasswordIn, user: User = Depends(require_user), db: Session = Depends(get_db)):
+    """Ends every other session. The caller continues with the new token."""
+    login_limiter.check(f"account:{user.email}")
+    if not verify_password(body.current, user.password_hash):
+        raise error(422, "wrong_password", "הסיסמה הנוכחית שגויה")
+    user.password_hash = hash_password(body.new)
+    audit(db, user.id, "auth.password_change", f"user:{user.id}")
+    db.commit()
+    return {"token": make_token(user), "user": user_view(user)}
 
 
 @router.get("/auth/me")

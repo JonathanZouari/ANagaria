@@ -4,7 +4,7 @@ import tempfile
 _db = os.path.join(tempfile.mkdtemp(), "test.db")
 # TEST_DATABASE_URL: run against a freshly reset local Supabase database instead (see README).
 os.environ.update(DATABASE_URL=os.environ.get("TEST_DATABASE_URL") or f"sqlite:///{_db}", APP_ENV="development", ADMIN_EMAIL="admin@example.com",
-                  ADMIN_PASSWORD="admin-pass-123", AI_RATE_PER_MINUTE="1000")
+                  ADMIN_PASSWORD="admin-pass-123", AI_RATE_PER_MINUTE="1000", LOGIN_RATE_PER_MINUTE="1000")
 
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402

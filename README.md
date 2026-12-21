@@ -13,11 +13,17 @@ frontend/  HTML/CSS/JS · Three.js (CDN import map) · nginx Dockerfile for Rail
 ```bash
 cd backend
 python -m venv .venv && .venv/Scripts/pip install -r requirements.txt   # macOS/Linux: .venv/bin/pip
-ADMIN_EMAIL=you@example.com ADMIN_PASSWORD=choose-one .venv/Scripts/python -m uvicorn app.main:app --port 8000
+.venv/Scripts/python -m app.set_admin_password                # once: choose the carpenter's password privately
+.venv/Scripts/python -m uvicorn app.main:app --port 8000
 
 cd ../frontend
 python -m http.server 5173          # open http://localhost:5173 (use "localhost", not 127.0.0.1: the sandbox payment redirects there)
 ```
+
+**Admin password.** `python -m app.set_admin_password` asks for it in your own terminal and never shows, logs or accepts it any other way.
+Run it again to replace a forgotten password. For a hosted database, run it with that `DATABASE_URL`.
+`ADMIN_EMAIL` + `ADMIN_PASSWORD` still create an admin, but are meant for automated tests only.
+Changing a password signs out all other devices.
 
 Noa (the AI agent) needs Claude credentials on the backend: `ant auth login`, or set `ANTHROPIC_API_KEY`.
 Without them, the designer works manually and Noa reports that she is unavailable.
@@ -64,7 +70,7 @@ One project, two environments (`development` ← `dev` branch, `production` ← 
 
 | Service | Root dir | Config | Required variables |
 |---|---|---|---|
-| backend | `backend` | `railway.json` (uvicorn, `/health`) | `APP_ENV=production`, `DATABASE_URL`, `SECRET_KEY`, `PAYMENT_WEBHOOK_SECRET`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `CORS_ORIGINS`, `PUBLIC_API_URL`, `FRONTEND_URL`, `ANTHROPIC_API_KEY` |
+| backend | `backend` | `railway.json` (uvicorn, `/health`) | `APP_ENV=production`, `DATABASE_URL`, `SECRET_KEY`, `PAYMENT_WEBHOOK_SECRET`, `CORS_ORIGINS`, `PUBLIC_API_URL`, `FRONTEND_URL`, `ANTHROPIC_API_KEY` |
 | frontend | `frontend` | `Dockerfile` (nginx) | `API_URL` (backend URL of the same environment) |
 
 See `backend/.env.example`. Nothing has been deployed yet.
@@ -75,7 +81,7 @@ See `backend/.env.example`. Nothing has been deployed yet.
 - **T06:** only a built-in **sandbox** payment provider exists; live payments are blocked in code.
 - **T01:** voice uses browser speech APIs, not a realtime voice provider.
 - **T09:** auth is email + password (scrypt, signed tokens); Supabase Auth not wired.
-- **T10:** no email/SMS notifications; customers see revisions and payment links in the portal.
+- **T10:** no email/SMS notifications; customers see revisions and payment links in the portal. A customer who forgot a password cannot reset it yet.
 - **T15:** no reject/cancel/refund flow.
 - **U04:** UI strings are Hebrew in place, not yet extracted for translation.
 - **Not built:** image upload for catalog (Supabase Storage), mobile designer layout (U19).

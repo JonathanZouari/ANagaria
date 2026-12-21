@@ -13,6 +13,9 @@ from . import settings
 from .db import User, get_db
 
 
+MIN_PASSWORD = 8
+
+
 def hash_password(password: str) -> str:
     salt = secrets.token_bytes(16)
     digest = hashlib.scrypt(password.encode(), salt=salt, n=2**14, r=8, p=1)
@@ -33,19 +36,21 @@ def _sign(payload: str) -> str:
     return base64.urlsafe_b64encode(mac).decode().rstrip("=")
 
 
-def make_token(user_id: int) -> str:
-    payload = f"{user_id}.{int(time.time()) + settings.TOKEN_TTL_SECONDS}"
-    return f"{payload}.{_sign(payload)}"
+def make_token(user: User) -> str:
+    payload = f"{user.id}.{int(time.time()) + settings.TOKEN_TTL_SECONDS}"
+    return f"{payload}.{_sign(f'{payload}.{user.password_hash}')}"
 
 
-def read_token(token: str) -> int | None:
+def token_user(db: Session, token: str) -> User | None:
+    """The signature covers the password hash, so changing a password ends every earlier session."""
     try:
         uid, exp, sig = token.split(".")
+        user = db.get(User, int(uid)) if int(exp) >= time.time() else None
     except ValueError:
         return None
-    if not hmac.compare_digest(sig, _sign(f"{uid}.{exp}")) or int(exp) < time.time():
+    if user is None or not hmac.compare_digest(sig.encode(), _sign(f"{uid}.{exp}.{user.password_hash}").encode()):
         return None
-    return int(uid)
+    return user
 
 
 def error(status: int, code: str, message: str, **extra) -> HTTPException:
@@ -55,8 +60,7 @@ def error(status: int, code: str, message: str, **extra) -> HTTPException:
 def optional_user(authorization: str | None = Header(default=None), db: Session = Depends(get_db)) -> User | None:
     if not authorization or not authorization.startswith("Bearer "):
         return None
-    uid = read_token(authorization[7:])
-    return db.get(User, uid) if uid else None
+    return token_user(db, authorization[7:])
 
 
 def require_user(user: User | None = Depends(optional_user)) -> User:
