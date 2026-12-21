@@ -3,7 +3,7 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { CSS2DObject, CSS2DRenderer } from "three/addons/renderers/CSS2DRenderer.js";
-import { cellWidth, doorCount, hasRail } from "./geometry.js";
+import { cellWidth, doorCount, hasRail, sampleItems } from "./geometry.js";
 
 const M = (mm) => mm / 1000;
 const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim() || "#888";
@@ -32,6 +32,37 @@ function woodTexture(color, edge) {
   return tex;
 }
 
+// Sample clothes share three unit-sized geometries; every shirt or towel is one instance, scaled to its real size.
+function unit(geo, alignY) {
+  geo.computeBoundingBox();
+  const { min, max } = geo.boundingBox;
+  geo.translate(-(min.x + max.x) / 2, alignY === "top" ? -max.y : -min.y, -(min.z + max.z) / 2);
+  return geo.scale(1 / (max.x - min.x), 1 / (max.y - min.y), 1 / (max.z - min.z));
+}
+
+function shirtGeometry() {
+  const half = [[0.12, 0], [0.36, -0.07], [0.45, -0.2], [0.5, -0.5], [0.37, -0.52], [0.32, -0.26], [0.3, -0.6], [0.33, -0.98], [0.16, -1]];
+  const s = new THREE.Shape([[0, -0.07], ...half, ...half.slice().reverse().map(([x, y]) => [-x, y])].map(([x, y]) => new THREE.Vector2(x, y)));
+  const geo = new THREE.ExtrudeGeometry(s, { depth: 0.02, bevelThickness: 0.03, bevelSize: 0.02, bevelSegments: 2 });
+  return unit(geo.rotateY(Math.PI / 2), "top");  // thickness runs along the rail
+}
+
+function towelGeometry() {
+  const s = new THREE.Shape();  // side view: two folded layers with rounded front edges
+  s.moveTo(-0.5, 0.02); s.lineTo(0.42, 0.02);
+  s.absarc(0.42, 0.25, 0.23, -Math.PI / 2, Math.PI / 2 - 0.3, false);
+  s.absarc(0.42, 0.75, 0.23, -Math.PI / 2 + 0.3, Math.PI / 2, false);
+  s.lineTo(-0.5, 0.98);
+  const geo = new THREE.ExtrudeGeometry(s, { depth: 1, bevelThickness: 0.02, bevelSize: 0.02, bevelSegments: 1, curveSegments: 5 });
+  return unit(geo.rotateY(-Math.PI / 2), "bottom");  // rounded edge faces the front
+}
+
+function hookGeometry() {
+  const pts = [[0, -0.075], [0, -0.03]];  // stem, then an arc over the rail, whose axis is the origin
+  for (let a = -60; a <= 190; a += 25) pts.push([Math.cos(THREE.MathUtils.degToRad(a)) * 0.016, Math.sin(THREE.MathUtils.degToRad(a)) * 0.016]);
+  return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(([z, y]) => new THREE.Vector3(0, y, z))), 18, 0.0022, 5);
+}
+
 export class Viewer {
   constructor(container, { onCellClick }) {
     this.container = container;
@@ -40,6 +71,7 @@ export class Viewer {
     this.mode = "wood";
     this.doorT = 1;
     this.doorTarget = 1;
+    this.clothes = true;
     this.structureKey = null;
 
     this.renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -72,6 +104,8 @@ export class Viewer {
     this.black = new THREE.MeshStandardMaterial({ color: 0x1b1b1b, roughness: 0.5 });
     this.brass = new THREE.MeshStandardMaterial({ color: 0xb08d57, metalness: 0.8, roughness: 0.35 });
     this.mirror = new THREE.MeshStandardMaterial({ color: 0xdfe7ea, metalness: 1, roughness: 0.06 });
+    this.fabric = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95 });
+    this.itemGeo = { shirt: shirtGeometry(), towel: towelGeometry(), hook: hookGeometry() };
     this.hitMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false });
     this.badMat = new THREE.MeshBasicMaterial({ color: css("--bad"), transparent: true, opacity: 0.22, depthWrite: false });
     this.selMat = new THREE.LineBasicMaterial({ color: css("--gr") });
@@ -109,6 +143,8 @@ export class Viewer {
   }
 
   setDoors(open) { this.doorTarget = open ? 1 : 0; if (REDUCED) this.doorT = this.doorTarget; }
+
+  setClothes(show) { this.clothes = show; this._applyMode(); }
 
   setMode(mode) { this.mode = mode; this._applyMode(); }
 
@@ -149,7 +185,7 @@ export class Viewer {
     this._box(W, p, D, mat.body, W / 2, p / 2, D / 2, g);
     this._box(W, p, D, mat.body, W / 2, H - p / 2, D / 2, g);
 
-    const cw = M(cellWidth(wall)), n = wall.cells.length;
+    const cw = M(cellWidth(wall)), n = wall.cells.length, shirts = [], towels = [];
     wall.cells.forEach((cell, ci) => {
       const x0 = ci * cw + (ci === 0 ? p : p / 2), x1 = (ci + 1) * cw - (ci === n - 1 ? p : p / 2);
       const iw = x1 - x0, cx = (x0 + x1) / 2, top = H - p;
@@ -162,17 +198,23 @@ export class Viewer {
         y += dh;
       }
       const shelfTop = hasRail(cell) ? top - M(c.hang_height) : top;
+      const shelves = [], base = y;
       for (let s = 1; s <= cell.shelves; s++) {
         const sy = y + ((shelfTop - y) * s) / (cell.shelves + 1);
         this._box(iw, p, D - 0.04, mat.body, cx, sy, D / 2, g);
+        shelves.push(sy);
       }
+      const railY = top - 0.08;
       if (hasRail(cell)) {
         const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, iw, 16), this.metal);
         rail.rotation.z = Math.PI / 2;
-        rail.position.set(cx, top - 0.08, D / 2);
+        rail.position.set(cx, railY, D / 2);
         rail.userData.solid = true;
         g.add(rail);
       }
+      const items = sampleItems({ iw, depth: D, panel: p, base, shelves, top, railY: hasRail(cell) ? railY : null, seed: wi * 3 + ci });
+      shirts.push(...items.shirts.map((s) => ({ ...s, x: cx + s.x, railY })));
+      towels.push(...items.towels.map((t) => ({ ...t, x: cx + t.x })));
       const bad = badCells.some((b) => b[0] === wi && b[1] === ci);
       const isSel = selected && selected.wall === wi && selected.cell === ci;
       const hit = this._box(iw, H - 2 * p, D, bad ? this.badMat : isSel ? this.selFill : this.hitMat, cx, H / 2, D / 2, g, false);
@@ -185,8 +227,27 @@ export class Viewer {
         g.add(outline);
       }
     });
+    this._items(shirts, this.itemGeo.shirt, this.fabric, g);
+    this._items(shirts.map((s) => ({ x: s.x, y: s.railY, z: s.z, w: 1, h: 1, d: 1, turn: s.turn })), this.itemGeo.hook, this.metal, g);
+    this._items(towels.map((t) => ({ ...t, w: t.d, d: t.w })), this.itemGeo.towel, this.fabric, g);
     this._doors(data, wall, wi, c, mat, g, W, H, D, p);
     return g;
+  }
+
+  /** One draw call for all items of a kind. d is the size along x (the rail), w the size along z (the depth). */
+  _items(list, geometry, material, parent) {
+    if (!list.length) return;
+    const mesh = new THREE.InstancedMesh(geometry, material, list.length), o = new THREE.Object3D(), color = new THREE.Color();
+    list.forEach((it, i) => {
+      o.position.set(it.x, it.y, it.z);
+      o.rotation.y = it.turn || 0;
+      o.scale.set(it.d, it.h, it.w);
+      o.updateMatrix();
+      mesh.setMatrixAt(i, o.matrix);
+      if (it.color) mesh.setColorAt(i, color.set(it.color));
+    });
+    mesh.userData.clothes = true;
+    parent.add(mesh);
   }
 
   _doors(data, wall, wi, c, mat, g, W, H, D, p) {
@@ -264,6 +325,7 @@ export class Viewer {
     this.grid.visible = lines;
     this.root.traverse((o) => {
       if (o.userData.edges) o.visible = lines;
+      if (o.userData.clothes) o.visible = this.clothes && !lines;  // the drawing view stays clean
       if (!o.isMesh || !o.userData.solid) return;
       o.material.visible = !lines || o.material === this.hitMat;
       if (lines && !o.userData.hasEdges) {
@@ -281,7 +343,8 @@ export class Viewer {
 
   _dispose() {
     this.root.traverse((o) => {
-      o.geometry?.dispose();
+      if (o.isInstancedMesh) o.dispose();  // its geometry is shared and stays loaded
+      else o.geometry?.dispose();
       if (o.isCSS2DObject) o.element.remove();
     });
     this.root.clear();

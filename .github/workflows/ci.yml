@@ -19,3 +19,4 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: "22" }
       - run: for f in frontend/js/*.js; do node --check "$f"; done
+      - run: node --test tests/geometry.test.mjs
