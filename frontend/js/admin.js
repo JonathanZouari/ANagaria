@@ -1,6 +1,7 @@
 // Carpenter / admin: order inbox and professional review, customers, catalog, materials, price list, dimension limits.
 import { api, auth } from "./api.js";
-import { authModal, elevationSVG, esc, footer, header, LABELS, materialNames, money, priceLines, specRows, specTable, toast } from "./ui.js";
+import { createdAt, dayKey, filterByDay, groupByStatus } from "./orders-board.js";
+import { announce, authModal, elevationSVG, esc, footer, header, LABELS, materialNames, money, priceLines, specRows, specTable, toast } from "./ui.js";
 
 header("admin");
 footer();
@@ -16,16 +17,69 @@ function tabs() {
 
 // ---------- orders ----------
 
-async function orders() {
+const orderDate = (o) => createdAt(o).toLocaleDateString("he-IL");
+
+// The board is the default; the table opens with view=table, or from a link with a status filter.
+const orders = () => (params.get("view") === "table" || params.get("status") ? ordersTable() : ordersBoard());
+
+const orderCard = (o) => `<li><a class="order-card" href="admin.html?order=${o.id}">
+  <strong>הזמנה ${o.id}</strong><span>${esc(o.customer?.name)}</span>
+  <span class="order-meta"><span class="price">${money(o.current.quote?.total, o.current.quote?.currency)}</span>
+  <time datetime="${dayKey(createdAt(o))}">${orderDate(o)}</time></span></a></li>`;
+
+/** Read-only board: one column per status. Statuses change only through the actions in the order screen. */
+async function ordersBoard() {
+  const list = await api("/admin/orders");
+  view.innerHTML = `<div class="board-bar">
+      <form class="board-filter" aria-label="סינון לפי תאריך יצירה">
+        <div class="field"><label for="from">מתאריך</label><input id="from" type="date" value="${esc(params.get("from"))}"></div>
+        <div class="field"><label for="to">עד תאריך</label><input id="to" type="date" value="${esc(params.get("to"))}"></div>
+        <button class="btn" type="reset">ניקוי סינון</button>
+      </form>
+      <a class="btn" href="admin.html?tab=orders&view=table">תצוגת טבלה</a>
+    </div>
+    <p class="field-error" id="range-err" hidden>התאריך ב"מתאריך" מאוחר מהתאריך ב"עד תאריך".</p>
+    <div class="board" aria-live="off"></div>`;
+  const form = view.querySelector("form"), from = form.querySelector("#from"), to = form.querySelector("#to");
+  const err = view.querySelector("#range-err");
+
+  const draw = () => {
+    const shown = filterByDay(list, from.value, to.value), bad = Boolean(from.value && to.value && from.value > to.value);
+    view.querySelector(".board").innerHTML = groupByStatus(shown, Object.keys(LABELS.status)).map(([status, items], i) =>
+      `<section class="board-col" data-status="${esc(status)}" aria-labelledby="col-${i}">
+        <h2 id="col-${i}">${LABELS.status[status] || esc(status)} <span class="badge">${items.length}<span class="sr-only"> הזמנות</span></span></h2>
+        ${items.length ? `<ul>${items.map(orderCard).join("")}</ul>` : `<p class="small">אין הזמנות</p>`}</section>`).join("");
+    err.hidden = !bad;
+    for (const el of [from, to]) {
+      el.setAttribute("aria-invalid", bad);
+      bad ? el.setAttribute("aria-describedby", "range-err") : el.removeAttribute("aria-describedby");
+    }
+    return shown.length;
+  };
+  const update = () => {
+    const count = draw();
+    // Kept in the address, so going back from an order returns to the same filter.
+    for (const el of [from, to]) el.value ? params.set(el.id, el.value) : params.delete(el.id);
+    history.replaceState(null, "", `admin.html${params.size ? `?${params}` : ""}`);
+    if (err.hidden) announce(`מוצגות ${count} הזמנות`);
+  };
+  form.addEventListener("change", update);
+  form.addEventListener("submit", (e) => e.preventDefault());
+  // Not the native reset: it would restore the dates the page was opened with.
+  form.addEventListener("reset", (e) => { e.preventDefault(); from.value = to.value = ""; update(); });
+  draw();
+}
+
+async function ordersTable() {
   const status = params.get("status") || "";
   const list = await api(`/admin/orders${status ? `?status=${encodeURIComponent(status)}` : ""}`);
   const filter = [["", "הכול"], ...Object.entries(LABELS.status)].map(([k, l]) =>
-    `<a class="chip soft" style="display:inline-flex;align-items:center;text-decoration:none" href="admin.html?tab=orders&status=${k}" aria-pressed="${k === status}">${l}</a>`).join("");
-  view.innerHTML = `<div class="chips" style="margin-bottom:16px">${filter}</div>${list.length ? `<table class="spec">
+    `<a class="chip soft" style="display:inline-flex;align-items:center;text-decoration:none" href="admin.html?tab=orders&view=table&status=${k}" aria-pressed="${k === status}">${l}</a>`).join("");
+  view.innerHTML = `<div class="board-bar"><div class="chips">${filter}</div><a class="btn" href="admin.html?tab=orders">תצוגת לוח</a></div>${list.length ? `<table class="spec">
     <tr><th>הזמנה</th><th>לקוח</th><th>מצב</th><th>סכום</th><th>תאריך</th></tr>
     ${list.map((o) => `<tr><td><a href="admin.html?order=${o.id}">הזמנה ${o.id}</a></td><td>${esc(o.customer?.name)}</td>
       <td><span class="badge ${o.status === "SUBMITTED" ? "on" : ""}">${LABELS.status[o.status] || esc(o.status)}</span></td>
-      <td class="price">${money(o.current.quote?.total, o.current.quote?.currency)}</td><td>${new Date(o.created_at).toLocaleDateString("he-IL")}</td></tr>`).join("")}</table>`
+      <td class="price">${money(o.current.quote?.total, o.current.quote?.currency)}</td><td>${orderDate(o)}</td></tr>`).join("")}</table>`
     : `<p class="muted">אין הזמנות.</p>`}`;
 }
 
