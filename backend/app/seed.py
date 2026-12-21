@@ -1,8 +1,8 @@
-"""Idempotent bootstrap: tables, example rules/materials/catalog, and the admin account from env."""
+"""Idempotent bootstrap: example rules/materials/catalog, and the admin account from env."""
 import logging
 import secrets
 
-from sqlalchemy import select
+from sqlalchemy import inspect, select
 from sqlalchemy.orm import Session
 
 from . import domain, settings
@@ -64,7 +64,11 @@ def _ensure_admin(db: Session) -> None:
 
 
 def bootstrap() -> None:
-    # shortcut: create_all instead of migrations; switch to Alembic before the first production schema change
-    Base.metadata.create_all(engine)
+    if engine.dialect.name == "postgresql":
+        # The schema belongs to supabase/migrations. Creating tables here would skip its constraints and access rules.
+        if not inspect(engine).has_table("components"):
+            raise RuntimeError("The database schema is missing or out of date. Run the Supabase migrations first (see README).")
+    else:
+        Base.metadata.create_all(engine)  # SQLite: throwaway local databases only
     with SessionLocal() as db:
         run(db)
