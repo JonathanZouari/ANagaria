@@ -198,6 +198,16 @@ class AccessibilityRequest(Base):
     due_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
+class TourView(Base):
+    """A guided tour (frontend/js/tours.js) a signed-in user finished or skipped, so it is not shown again on any device."""
+    __tablename__ = "tour_views"
+    __table_args__ = (UniqueConstraint("user_id", "tour_id"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    tour_id: Mapped[str] = mapped_column(String(40))
+    seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
 def audit(db, actor_id: int | None, action: str, resource: str, **meta) -> None:
     db.add(AuditEvent(actor_id=actor_id, action=action, resource=resource, meta=meta))
 

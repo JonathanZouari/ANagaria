@@ -50,7 +50,8 @@
 </main>
 <script type="module">
   import { header, footer } from "./js/ui.js";
-  header("start"); footer();
+  import { startTours } from "./js/tour.js";
+  header("start"); footer(); startTours("start");
 </script>
 </body>
 </html>

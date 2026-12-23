@@ -3,6 +3,7 @@ import { api, auth, guest } from "./api.js";
 import { createChat } from "./chat.js";
 import { renderPrice, renderStep, STEPS } from "./panel.js";
 import { announce, authModal, esc, LOGO, modal, money, mountA11y, specRows, specTable, toast } from "./ui.js";
+import { startTours } from "./tour.js";
 import { Viewer } from "./viewer3d.js";
 
 const params = new URLSearchParams(location.search);
@@ -246,6 +247,6 @@ $(".stage").addEventListener("keydown", (e) => {
 });
 mountA11y();
 
-start().catch((err) => {
+start().then(() => { if (!orderMode) startTours("designer"); }).catch((err) => {
   $("#panel").innerHTML = `<div class="alert" role="alert">${esc(err.message)}</div><p><a href="index.html">חזרה לדף הבית</a></p>`;
 });

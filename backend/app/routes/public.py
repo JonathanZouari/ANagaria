@@ -1,4 +1,6 @@
-"""Auth, catalog and option endpoints."""
+"""Auth, guided-tour, catalog and option endpoints."""
+from typing import Annotated
+
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import select
@@ -6,7 +8,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from .. import services
-from ..db import CatalogModel, Material, User, get_db
+from ..db import CatalogModel, Material, TourView, User, get_db
 from ..rules import active_rules
 from ..security import error, hash_password, make_token, require_user, verify_password
 
@@ -53,6 +55,38 @@ def login(body: LoginIn, db: Session = Depends(get_db)):
 @router.get("/auth/me")
 def me(user: User = Depends(require_user)):
     return user_view(user)
+
+
+# Tour ids are not listed here, so a new tour needs no backend change; the format and a per-user cap bound what is stored.
+TourId = Annotated[str, Field(pattern=r"^[a-z0-9-]{1,40}$")]
+MAX_TOURS_PER_USER = 200
+
+
+class ToursIn(BaseModel):
+    ids: list[TourId] = Field(min_length=1, max_length=50)
+
+
+def _seen(db: Session, user: User) -> set[str]:
+    return set(db.scalars(select(TourView.tour_id).where(TourView.user_id == user.id)))
+
+
+@router.get("/tours/seen")
+def tours_seen(user: User = Depends(require_user), db: Session = Depends(get_db)):
+    return {"seen": sorted(_seen(db, user))}
+
+
+@router.post("/tours/seen")
+def mark_tours_seen(body: ToursIn, user: User = Depends(require_user), db: Session = Depends(get_db)):
+    have = _seen(db, user)
+    new = [t for t in dict.fromkeys(body.ids) if t not in have]
+    if len(have) + len(new) > MAX_TOURS_PER_USER:
+        raise error(422, "too_many_tours", "יותר מדי הדרכות שמורות לחשבון")
+    db.add_all(TourView(user_id=user.id, tour_id=t) for t in new)
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()  # another tab marked the same tour a moment ago: it is stored either way
+    return {"seen": sorted(_seen(db, user))}
 
 
 def model_view(db: Session, m: CatalogModel) -> dict:

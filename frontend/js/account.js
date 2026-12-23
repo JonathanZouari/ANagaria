@@ -1,5 +1,6 @@
 // Customer portal: saved designs, orders, carpenter revisions side by side, payment.
 import { api, auth } from "./api.js";
+import { startTours } from "./tour.js";
 import { authModal, elevationSVG, esc, footer, header, LABELS, materialNames, money, specRows, specTable, toast } from "./ui.js";
 
 header("account");
@@ -110,4 +111,4 @@ async function load() {
   }
 }
 
-load();
+load().then(() => startTours("account"));
