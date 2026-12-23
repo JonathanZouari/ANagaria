@@ -1,5 +1,6 @@
 // Shared UI: escaping, formatting, header/footer, modal, auth modal, front-elevation drawing and spec rows.
 import { api, auth } from "./api.js";
+import { frontName, FUTURE_NOTE } from "./fronts.js";
 
 export const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 // Keeps "W × H × D" in reading order inside RTL text.
@@ -237,6 +238,7 @@ export function specRows(data, materials = {}) {
     ["חומר", materials[data.material] || data.material],
     ["דלתות", LABELS.doors[data.doors] + (data.mirror && data.doors !== "none" ? " + דלת מראה" : "")],
   ];
+  if (data.front) rows.push(["תמונה בחזית", `${frontName(data.front)} (${FUTURE_NOTE})`]);
   if (data.doors !== "none") rows.push(["ידיות", LABELS.handle[data.handle]]);
   data.walls.forEach((w, wi) => w.cells.forEach((c, ci) => {
     const where = data.walls.length > 1 ? `קיר ${wi + 1}, תא ${ci + 1}` : `תא ${ci + 1}`;

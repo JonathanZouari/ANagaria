@@ -3,14 +3,14 @@ import { api, auth, guest } from "./api.js";
 import { createChat } from "./chat.js";
 import { renderPrice, renderStep, STEPS } from "./panel.js";
 import { announce, authModal, esc, LOGO, modal, money, mountA11y, specRows, specTable, toast } from "./ui.js";
-import { Viewer } from "./viewer3d.js";
+import { stillPreferred, Viewer } from "./viewer3d.js";
 
 const params = new URLSearchParams(location.search);
 const $ = (sel) => document.querySelector(sel);
 const orderMode = auth.user?.role === "admin" && params.get("order") ? Number(params.get("order")) : null;
 
 let S = { view: null, options: null, step: Number(params.get("step")) || 1, visited: new Set([1]), selected: null,
-          mode: "wood", doorsOpen: true, order: null, materials: {} };
+          mode: "wood", doorsOpen: true, artOn: false, front: null, order: null, materials: {} };
 const set = (patch) => { S = { ...S, ...patch }; render(); };
 
 let viewer, chat, queue = Promise.resolve();
@@ -52,7 +52,7 @@ async function start() {
     history.replaceState(null, "", `?${next}`);
   }
   const visited = new Set(view.version > 1 || params.get("step") ? [1, 2, 3, 4] : [1]);
-  viewer = new Viewer($(".stage"), { onCellClick: (cell) => set({ selected: cell, step: 2, visited: new Set([...S.visited, 2]) }) });
+  viewer = new Viewer($(".stage"), { onArtError: () => toast("התמונה לא נטענה. נסו לבחור אותה שוב."), onCellClick: (cell) => set({ selected: cell, step: 2, visited: new Set([...S.visited, 2]) }) });
   viewer.setMaterials(options.materials);
   S = { ...S, options, view, visited, materials: Object.fromEntries(options.materials.map((m) => [m.code, m.name])) };
   chat = createChat($("#chat"), {
@@ -103,6 +103,9 @@ function describe(view) {
 function render() {
   if (!S.view) return;
   const focus = focusKey(document.activeElement);
+  // A newly chosen picture (by hand or by Noa) is on the outside of the doors: close them so it is seen.
+  const front = S.view.data.front || null;
+  if (front !== S.front) S = { ...S, front, artOn: false, doorsOpen: front ? false : S.doorsOpen };
   const { view, step } = S;
   const locked = view.locked && !orderMode;
   $("#logo").innerHTML = LOGO;
@@ -123,6 +126,9 @@ function render() {
       ${iss.fix && !locked ? `<button class="btn primary sm" data-fix="${i}">${esc(iss.fix.label)}</button>` : ""}</div>`).join("");
   document.querySelectorAll("[data-mode]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.mode === S.mode)));
   $("#doors-btn").textContent = S.doorsOpen ? "סגירת דלתות" : "פתיחת דלתות";
+  $("#art-btn").hidden = !front || S.mode === "lines" || stillPreferred();
+  $("#art-btn").textContent = S.artOn ? "עצירת התמונה" : "הפעלת התמונה";
+  viewer.setArtPlaying(S.artOn);
   viewer.update(view.data, S.options.constraints, { selected: S.selected, mode: S.mode, doorsOpen: S.doorsOpen,
     badCells: view.issues.filter((i) => i.cell != null).map((i) => [i.wall, i.cell]) });
   describe(view);
@@ -218,6 +224,7 @@ document.addEventListener("click", (e) => {
     case "count": return cell && change("update_cell", { ...S.selected, [t.dataset.field]: cell[t.dataset.field] + Number(t.dataset.delta) });
     case "material": return change("set_appearance", { material: v });
     case "doors": return change("set_appearance", { doors: v });
+    case "front": return change("set_front", { front: v || null });
     case "handle": return change("set_appearance", { handle: v });
     case "prev": return goStep(Math.max(1, S.step - 1));
     case "next": return goStep(Math.min(4, S.step + 1));
@@ -234,6 +241,9 @@ document.addEventListener("change", (e) => {
 });
 
 $("#doors-btn").addEventListener("click", () => { S = { ...S, doorsOpen: !S.doorsOpen }; viewer.setDoors(S.doorsOpen); render(); });
+// Keeps the picture moving without a pointer (keyboard, or just to watch), and stops it.
+$("#art-btn").addEventListener("click", () => { set({ artOn: !S.artOn }); announce(S.artOn ? "התמונה זזה" : "התמונה נעצרה"); });
+window.addEventListener("a11y-change", () => render());
 $("#fit-btn").addEventListener("click", () => viewer.fit());
 
 // Keyboard alternative to dragging the 3D view (WCAG 2.5.7). Only when the stage itself has focus.

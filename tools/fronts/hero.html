@@ -1,0 +1,55 @@
+<!DOCTYPE html><meta charset="utf-8"><style>body{margin:0;background:#000}svg{display:block}</style>
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1600" viewBox="0 0 1600 1600">
+<defs>
+<pattern id="dot" width="22" height="22" patternUnits="userSpaceOnUse" patternTransform="rotate(30)"><circle cx="11" cy="11" r="5.4" fill="#e8562a"/></pattern>
+<pattern id="dotb" width="18" height="18" patternUnits="userSpaceOnUse" patternTransform="rotate(30)"><circle cx="9" cy="9" r="4" fill="#0c3a52"/></pattern>
+<pattern id="dotr" width="18" height="18" patternUnits="userSpaceOnUse" patternTransform="rotate(30)"><circle cx="9" cy="9" r="4.6" fill="#7c1430"/></pattern>
+<radialGradient id="sun" cx="50%" cy="42%" r="62%"><stop offset="0" stop-color="#fff3b8"/><stop offset=".42" stop-color="#ffd23f"/><stop offset="1" stop-color="#ff9a3c"/></radialGradient>
+<linearGradient id="fade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff"/><stop offset=".7" stop-color="#000"/></linearGradient><mask id="m"><rect width="1600" height="1600" fill="url(#fade)"/></mask>
+</defs>
+<g id="sky"><rect width="1600" height="1600" fill="url(#sun)"/><g id="rays" fill="#ff8a34" opacity=".55"></g><rect width="1600" height="1600" fill="url(#dot)" mask="url(#m)" opacity=".75"/></g>
+<g id="clouds" fill="#fff" stroke="#17121f" stroke-width="9" stroke-linejoin="round">
+<path d="M-60 470q20-90 120-80 40-90 150-60 90-60 160 30 110-10 110 110z"/><path d="M1180 330q10-80 100-70 50-80 150-40 90-40 130 40 100 0 100 70z"/></g>
+<g id="far" fill="#c2453f"><path d="M0 1130h90V980h110v90h70V900h130v190h80V1010h90v120h560V980h100V880h60v-60h20v60h60v210h70V960h130v110h90V1000h100v600H0z"/></g>
+<g id="mid" fill="#5b2a63" stroke="#17121f" stroke-width="8"><path d="M-20 1620V1190H130V1090H290V1250H390V1160H520V1330H1090V1190H1210V1110H1350V1270H1460V1170H1620V1620z"/><g id="win" fill="#ffd23f" stroke="none"></g></g>
+<g id="near"><path d="M300 1620L360 1420H1240L1300 1620z" fill="#33203f" stroke="#17121f" stroke-width="12"/><path d="M330 1430H1270V1376H330z" fill="#7d4a86" stroke="#17121f" stroke-width="12"/></g>
+<g id="cape" stroke="#17121f" stroke-width="13" stroke-linejoin="round"><path d="M690 560C560 640 420 700 250 690 170 790 110 850 30 870 130 930 170 1000 160 1090 280 1080 340 1120 390 1220 480 1190 560 1210 640 1290L800 1000 900 560z" fill="#d42045"/>
+<path d="M660 640C560 760 420 830 250 880M680 740C600 900 480 990 330 1060M720 850C680 990 610 1090 520 1180" fill="none" stroke-width="9"/><path d="M640 640C520 780 390 850 230 900 330 880 380 960 390 1040 500 1020 560 1080 640 1190L760 950z" fill="url(#dotr)" stroke="none"/></g>
+<g id="hero" stroke="#17121f" stroke-width="12" stroke-linejoin="round" stroke-linecap="round">
+<!-- legs -->
+<path d="M716 980C690 1070 660 1140 650 1210L636 1330 740 1336C756 1240 780 1170 806 1096z" fill="#12758c"/>
+<path d="M800 980C830 1070 866 1130 890 1210L916 1336 1020 1326C1000 1200 960 1080 912 970z" fill="#12758c"/>
+<path d="M640 1240L632 1330 590 1384H760L742 1336 752 1250z" fill="#ffc42e"/><path d="M900 1246L916 1336 906 1384H1080L1022 1326 1006 1236z" fill="#ffc42e"/>
+<path d="M912 980C950 1080 985 1160 1002 1234L960 1240C940 1140 900 1060 870 990z" fill="url(#dotb)" stroke="none"/>
+<!-- torso -->
+<path d="M650 560C720 520 880 516 960 556L992 640C980 760 940 860 914 984 850 1004 780 1004 712 984 690 860 650 760 622 650z" fill="#1893ab"/>
+<path d="M960 560L990 640C980 760 940 860 912 980L850 996C890 860 930 720 900 540z" fill="url(#dotb)" stroke="none"/>
+<path d="M690 690C740 730 780 730 806 700 840 730 890 726 930 684M806 700V880M740 800C770 814 850 814 876 798M738 866C770 880 850 880 874 864" fill="none" stroke-width="7"/>
+<path d="M706 950C780 970 850 970 918 948L910 1010C850 1030 780 1030 714 1012z" fill="#ffc42e"/><path d="M776 948h72l10 40-46 46-46-46z" fill="#d42045"/>
+<path d="M808 566L826 624 886 626 838 662 856 720 808 686 760 720 778 662 730 626 790 624z" fill="#ffc42e" stroke-width="10"/>
+<!-- left arm on hip -->
+<path d="M656 560C600 570 574 620 560 680L500 800C490 830 500 850 524 866L668 960 706 900 600 806 668 690z" fill="#1893ab"/>
+<path d="M500 800C490 830 500 850 524 866L668 960 706 900 600 812 540 744z" fill="#ffc42e"/>
+<path d="M664 962C690 984 720 976 734 950L728 900 700 888z" fill="#8b5232"/>
+<!-- right arm raised -->
+<path d="M946 552C1000 560 1040 540 1064 500L1130 350 1218 392 1150 560C1110 640 1050 690 980 690z" fill="#1893ab"/>
+<path d="M1088 446L1140 326 1236 372 1178 500z" fill="#ffc42e"/>
+<path d="M1136 330C1120 280 1130 226 1176 206 1226 188 1290 216 1290 270 1290 320 1262 356 1232 374z" fill="#8b5232"/><path d="M1152 262C1180 244 1200 250 1210 276M1192 236C1216 226 1240 236 1246 264M1230 236C1256 232 1276 246 1278 272" fill="none" stroke-width="8"/>
+<!-- neck and head -->
+<path d="M752 470L748 556C780 590 840 590 868 552L866 470z" fill="#754226"/>
+<path d="M706 330C706 250 750 214 812 214 878 214 916 256 914 332L908 420C900 470 860 512 812 514 766 512 724 474 716 424z" fill="#8b5232"/>
+<path d="M700 350C660 240 700 150 770 160 780 110 860 100 890 140 960 130 990 200 950 250 970 290 944 330 920 352 910 300 880 276 850 272 800 290 740 280 726 300z" fill="#241a35"/>
+<path d="M704 330C760 312 860 312 918 330L914 392C880 404 846 396 814 374 782 396 746 404 710 392z" fill="#d42045"/>
+<path d="M738 356C760 346 780 350 792 366 774 376 752 374 738 356zM888 356C866 346 846 350 834 366 852 376 874 374 888 356z" fill="#fff" stroke-width="6"/>
+<path d="M812 392L804 426 820 430M780 458C800 472 830 472 852 452" fill="none" stroke-width="8"/>
+<path d="M650 556C700 600 760 620 808 596 860 620 920 600 962 552L930 520C860 560 760 560 690 522z" fill="#d42045"/>
+</g>
+<g id="stars" fill="#fff6c9" stroke="#17121f" stroke-width="7" stroke-linejoin="round"></g>
+<rect x="0" y="0" width="1600" height="1600" fill="none"/>
+</svg>
+<script>
+const id=i=>document.getElementById(i);let r='';for(let i=0;i<24;i+=2){const a=i*Math.PI/12,b=(i+1)*Math.PI/12;r+=`<path d="M810 640L${810+1700*Math.cos(a)} ${640+1700*Math.sin(a)}L${810+1700*Math.cos(b)} ${640+1700*Math.sin(b)}z"/>`}id('rays').innerHTML=r;
+let w='';[[20,1230,3,6],[160,1130,3,8],[410,1200,2,7],[1110,1230,2,7],[1236,1150,3,8],[1484,1210,3,7]].forEach(([x,y,c,n])=>{for(let i=0;i<c;i++)for(let j=0;j<n;j++)if((i*7+j*5+x)%3)w+=`<rect x="${x+i*36}" y="${y+j*48}" width="18" height="26"/>`});id('win').innerHTML=w;
+const st=(x,y,R)=>{let p='';for(let i=0;i<8;i++){const a=i*Math.PI/4,q=i%2?R*.32:R;p+=(i?'L':'M')+(x+q*Math.sin(a)).toFixed(1)+' '+(y-q*Math.cos(a)).toFixed(1)}return`<path d="${p}z"/>`};id('stars').innerHTML=st(1370,190,62)+st(1060,200,38)+st(1400,400,34)+st(1080,90,24);
+const only=location.hash.slice(1);if(only){document.body.style.background='#000';for(const g of ['sky','clouds','far','mid','near','cape','hero','stars'])if(!only.split(',').includes(g))id(g).remove();document.querySelectorAll('svg g *').forEach(e=>{if(e.closest('defs'))return;if(e.getAttribute('fill')!=='none')e.style.fill='#fff';e.style.stroke='#fff';e.style.opacity=1})}
+</script>

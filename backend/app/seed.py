@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from . import domain, settings
 from .db import Base, CatalogModel, Material, RuleSet, SessionLocal, User, engine
-from .rules import DEFAULTS
+from .rules import DEFAULTS, active_rules
 from .security import hash_password
 
 log = logging.getLogger("seed")
@@ -41,12 +41,23 @@ def run(db: Session) -> None:
     for kind, data in DEFAULTS.items():
         if db.scalars(select(RuleSet).where(RuleSet.kind == kind)).first() is None:
             db.add(RuleSet(kind=kind, version=1, data=data))
+    _add_example_front_price(db)
     if db.scalars(select(Material)).first() is None:
         db.add_all(Material(code=c, name=n, color=col, edge=e, sort=s) for c, n, col, e, s in MATERIALS)
     if db.scalars(select(CatalogModel)).first() is None:
         db.add_all(catalog())
     _ensure_admin(db)
     db.commit()
+
+
+def _add_example_front_price(db: Session) -> None:
+    """Databases created before door pictures have no price for them. Only an example price list gets the example
+    value (as a new version); a real one is left alone, so pictures there stay without a price."""
+    db.flush()
+    rule = active_rules(db, "pricing")
+    if rule.data.get("example") and "front_per_door" not in rule.data:
+        data = {**rule.data, "front_per_door": DEFAULTS["pricing"]["front_per_door"]}
+        db.add(RuleSet(kind="pricing", version=rule.version + 1, data=data))
 
 
 def _ensure_admin(db: Session) -> None:

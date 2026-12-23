@@ -183,6 +183,7 @@ class PricingIn(BaseModel):
     material_pct: dict[str, int]
     door: dict[Literal["hinged", "sliding", "none"], int]
     mirror: int = Money
+    front_per_door: int | None = Field(default=None, ge=0, le=1_000_000)  # rules published before fronts lack it
     handle: dict[Literal["bar", "knob", "push"], int]
     shelf: int = Money
     drawer: int = Money
@@ -210,7 +211,8 @@ def put_rules(kind: Literal["constraints", "pricing"], body: dict, admin: User =
               db: Session = Depends(get_db)):
     """Publishes a new version. Stored quotes keep their own snapshot, so history never changes."""
     try:
-        data = RULE_SCHEMAS[kind].model_validate(body).model_dump(mode="json")
+        # exclude_none: a price that was not set stays missing (quote unavailable), never null or 0.
+        data = RULE_SCHEMAS[kind].model_validate(body).model_dump(mode="json", exclude_none=True)
     except ValueError as exc:
         raise error(422, "invalid_rules", f"חוקים לא תקינים: {exc}") from exc
     version = active_rules(db, kind).version + 1

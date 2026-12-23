@@ -34,6 +34,9 @@ Tests: `cd backend && .venv/Scripts/python -m pytest -q` (domain rules, pricing,
   idempotent, and amount/version mismatches are recorded, never marked paid.
 - **Agent** (`agent.py`). Claude (`claude-opus-5-5`, server-side refusal fallback) with a fixed tool list that only calls
   the same mutation path. Tool results, not the model, decide whether something changed. Rate limited per IP.
+- **Door pictures** (`set_front`): one picture across all the doors, priced per door (example value). The list is in
+  `backend/app/fronts.py` and `frontend/js/fronts.js`; files are built by `tools/fronts/build.py` and licensed in
+  `frontend/img/fronts/CREDITS.md`. The moving material is a visualization of a future product, and the UI says so.
 - **Voice** uses the browser's speech recognition/synthesis (he-IL) and the same agent endpoint.
 
 ## Railway (D21)
