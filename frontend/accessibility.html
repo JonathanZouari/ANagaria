@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>הצהרת נגישות · הנגריה</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;700&display=swap">
+  <link rel="stylesheet" href="css/style.css">
+  <script src="js/prefs.js"></script>
+  <script src="js/env.js"></script>
+</head>
+<body>
+<main class="wrap statement" style="padding-top:40px;max-width:820px">
+  <h1>הצהרת נגישות</h1>
+  <p class="muted">עודכנה לאחרונה: <span data-todo>[תאריך עדכון ההצהרה]</span></p>
+
+  <h2>המחויבות שלנו</h2>
+  <p>אנחנו רוצים שכל אחד ואחת יוכלו לעצב ולהזמין ארון באתר, כולל אנשים עם מוגבלות. האתר מונגש לפי תקן ישראלי 5568,
+    ואנחנו מכוונים לרמה AA של הנחיות WCAG 2.2.</p>
+
+  <h2>מה הונגש באתר</h2>
+  <ul>
+    <li>אפשר להפעיל את כל האתר במקלדת, עם סימון ברור של המיקום, וקישור "דילוג לתוכן הראשי" בראש כל דף.</li>
+    <li>יחס הניגודיות של הטקסט ושל שדות הטופס עומד בדרישות התקן.</li>
+    <li>תפריט "נגישות" בראש כל דף: הגדלת טקסט, ניגודיות גבוהה ועצירת אנימציות.</li>
+    <li>לכל עיצוב בתלת-ממד יש גם תיאור מלא בטקסט, שמתעדכן בכל שינוי. את התצוגה אפשר לסובב ולהגדיל גם במקשי החצים ובמקשי + ו-−.</li>
+    <li>אפשר לשנות כל מידה בהקלדה, ואת כל תא דרך רשימת התאים, בלי לגרור ובלי ללחוץ על הדגם.</li>
+    <li>קורא המסך מודיע על שינויים במחיר, במעבר בין שלבים ובתשובות של נועה, העוזרת הדיגיטלית. אפשר גם להפעיל הקראה של התשובות ולשנות את מהירות הדיבור.</li>
+    <li data-todo>[אחרי הבדיקה הידנית: האתר נבדק עם קוראי המסך NVDA במחשב, VoiceOver באייפון ו-TalkBack באנדרואיד]</li>
+  </ul>
+
+  <h2>מה עדיין לא נגיש</h2>
+  <ul>
+    <li>התצוגה בתלת-ממד עצמה היא המחשה חזותית. מי שלא רואה אותה מקבל את אותו מידע בתיאור הטקסט.</li>
+    <li>הדיבור עם נועה משתמש בזיהוי הדיבור של הדפדפן, ולא בכל דפדפן הוא זמין. אפשר תמיד לכתוב לה במקום.</li>
+    <li data-todo>[ממצאים פתוחים מהבדיקה הידנית יתווספו כאן]</li>
+  </ul>
+  <p>נתקלתם בבעיה? אפשר לקבל את אותו שירות גם בטלפון או באימייל, בפרטים שבהמשך.</p>
+
+  <h2>פנייה בנושא נגישות</h2>
+  <p>רכז/ת הנגישות: <span data-todo>[שם]</span> · טלפון: <span dir="ltr" data-todo>[טלפון]</span> · אימייל: <span dir="ltr" data-todo>[אימייל]</span></p>
+  <p>אפשר גם לכתוב לנו כאן. נחזור אליכם, ונטפל בבעיה תוך 60 יום לכל היותר.</p>
+
+  <form id="a11y-form" class="card" novalidate>
+    <div class="field"><label for="f-name">שם</label><input id="f-name" name="name" autocomplete="name" required minlength="2" maxlength="120"></div>
+    <div class="field"><label for="f-email">אימייל</label><input id="f-email" name="email" type="email" dir="ltr" autocomplete="email" aria-describedby="f-contact-help"></div>
+    <div class="field"><label for="f-phone">טלפון</label><input id="f-phone" name="phone" type="tel" dir="ltr" autocomplete="tel" maxlength="20" aria-describedby="f-contact-help">
+      <span class="help" id="f-contact-help">צריך למלא אימייל או טלפון, כדי שנוכל לחזור אליכם.</span></div>
+    <div class="field"><label for="f-page">באיזה דף או שלב הייתה הבעיה? (לא חובה)</label><input id="f-page" name="page" maxlength="300"></div>
+    <div class="field"><label for="f-message">מה קרה?</label><textarea id="f-message" name="message" rows="5" required minlength="5" maxlength="2000"></textarea></div>
+    <p class="alert" id="f-error" role="alert" hidden></p>
+    <button class="btn primary" type="submit">שליחת הפנייה</button>
+  </form>
+  <div class="ok-note" id="f-done" tabindex="-1" hidden></div>
+</main>
+<script type="module" src="js/accessibility.js"></script>
+</body>
+</html>
