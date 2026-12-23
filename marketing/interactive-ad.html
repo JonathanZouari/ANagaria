@@ -1,0 +1,431 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>פרסומת הנגריה</title>
+<meta name="claude:search" content="An interactive Hebrew advertisement for a carpentry that builds made-to-measure wardrobes. Swipe, or tap the three lines at the bottom, between three windows, each with its own 3D animation: the logo builds itself as a cabinet, the cabinet changes size beside measuring lines, and a clock, phone and map pin come out of it with hours, phone and address. Drag to turn it, tap to open it, choose a wood. Green, cream and oak. Also: digital business card, swipeable ad.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;700;800&display=swap">
+<style>
+:root { color-scheme: light; --green: #2f5d50; --cream: #e8dfd0; --oak: #d3a26a; --ink: #1f1d1a; --bar: 48px; --stage: 44%; }
+* { box-sizing: border-box; min-width: 0; }
+html, body { height: 100%; margin: 0; }
+body { display: flex; flex-direction: column; background: var(--green); color: var(--ink); font: 400 18px/1.4 Heebo, Arial, sans-serif; overflow: hidden; }
+button { font: inherit; color: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+main { position: relative; flex: 1; min-height: 0; }
+#windows { display: flex; height: 100%; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; scrollbar-width: none; }
+#windows::-webkit-scrollbar { display: none; }
+section { flex: 0 0 100%; height: 100%; scroll-snap-align: start; scroll-snap-stop: always; display: grid; grid-template-rows: var(--stage) minmax(0, 1fr); }
+section > div { grid-row: 2; display: flex; flex-direction: column; overflow: hidden auto; padding: 4px max(24px, 7vw) calc(var(--bar) + 4px); }
+#w1 { background: var(--green); color: #fff; text-align: center; }
+#w2 { background: var(--cream); }
+#w3 { background: var(--oak); }
+h1, h2 { margin: 0; font-weight: 800; line-height: 1.05; letter-spacing: -.015em; }
+h1 { font-size: clamp(72px, 23vw, 132px); }
+h2 { font-size: clamp(32px, 9vw, 52px); }
+#w1 p { margin: 8px 0 0; font-size: clamp(22px, 6.2vw, 32px); }
+.go { flex: none; display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: 56px; margin-top: auto; padding: 8px 24px; border: 0; border-radius: 12px; font-size: 20px; font-weight: 700; text-decoration: none; transition: transform .15s; }
+.go:active { transform: scale(.98); }
+#w1 .go { background: #fff; color: var(--green); }
+#w2 .go { background: var(--green); color: #fff; }
+#w3 .go { background: var(--ink); color: #fff; }
+.acts { display: flex; gap: 12px; margin-top: auto; } .acts:empty { display: none; } .acts .go { flex: 1 1 0; margin: 0; padding-inline: 8px; }
+svg.i { flex: none; width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+#mats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 12px -6px 0; }
+#mats button { display: grid; justify-items: center; gap: 5px; padding: 4px 0; border: 0; background: none; font-size: 15px; line-height: 1.2; }
+#mats i { width: 44px; height: 44px; border-radius: 50%; border: 1px solid #1f1d1a4d; outline: 3px solid transparent; outline-offset: 2px; transition: outline-color .2s; }
+#mats [aria-pressed=true] i, #mats .demo i { outline-color: var(--green); }
+#mats i { background-image: repeating-radial-gradient(ellipse 130% 42% at 50% -30%, #0000 0 5px, var(--grain) 6px 7px, #0000 8px 12px); background-size: 100% 200%; animation: grain 7s linear infinite alternate; }
+.on #mats button { animation: pop .7s cubic-bezier(.3, 1.6, .5, 1) backwards; }
+#mats button:nth-child(2) { animation-delay: .09s; } #mats button:nth-child(3) { animation-delay: .18s; } #mats button:nth-child(4) { animation-delay: .27s; }
+#mats .demo i { animation: grain 7s linear infinite alternate, bounce .6s ease-out; }
+#mats button.hit i { animation: grain 7s linear infinite alternate, splash .7s ease-out; }
+.on .call { animation: ring 2.4s ease-in-out infinite; transform-origin: 40% 60%; }
+.on .call .wave { animation: wave 2.4s linear infinite; } .on .call .wave + .wave { animation-delay: .15s; }
+.paused * { animation-play-state: paused !important; }
+@keyframes grain { to { background-position: 0 100%; } }
+@keyframes pop { from { transform: scale(.2) translateY(30px) rotate(-90deg); } }
+@keyframes bounce { 30% { transform: translateY(-9px) scale(1.1); } 65% { transform: scale(1.05, .92); } }
+@keyframes splash { 0% { transform: scale(.75); box-shadow: 0 0 0 0 var(--paint); } 40% { transform: scale(1.15); } 100% { box-shadow: 0 0 0 26px #0000; } }
+@keyframes ring { 0%, 45%, 100% { transform: none; } 5%, 15%, 25%, 35% { transform: rotate(-14deg); } 10%, 20%, 30%, 40% { transform: rotate(14deg); } }
+@keyframes wave { 0%, 45% { opacity: 1; } 55%, 95% { opacity: .25; } }
+#mats [aria-pressed=true] { font-weight: 700; }
+ul, dl { margin: 10px 0 14px; padding: 0; list-style: none; }
+li { display: flex; align-items: center; gap: 12px; padding: 7px 0; }
+li svg { color: var(--green); }
+dl > div { display: grid; grid-template-columns: 24px 1fr; column-gap: 14px; align-items: center; padding: 12px 0; border-top: 1px solid #1f1d1a59; }
+dl > div:first-child { border: 0; }
+dl svg { grid-row: 1 / 3; }
+dt { font-size: 16px; }
+dd { margin: 0; font-size: 22px; font-weight: 700; line-height: 1.3; }
+dd.none { font-weight: 400; font-size: 20px; }
+dd table { border-spacing: 0; } dd td { padding: 0 0 2px 20px; }
+#stage { position: absolute; top: 0; left: 0; width: 100%; height: var(--stage); pointer-events: none; display: grid; place-items: center; }
+#stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+#stage > svg { width: min(46%, 190px); }
+#stage.ready > svg { display: none; }
+nav { position: absolute; bottom: 0; left: 0; right: 0; height: var(--bar); display: flex; gap: 10px; padding: 0 max(24px, 7vw); color: var(--ink); transition: color .3s; }
+nav.light { color: #fff; }
+nav button { position: relative; flex: 1; border: 0; background: none; padding: 0; }
+nav button::before, nav button span { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 5px; margin-top: -2.5px; border-radius: 3px; background: currentColor; }
+nav button::before { opacity: .55; height: 2px; margin-top: -1px; }
+nav button span { transform: scaleX(0); transform-origin: right; }
+:focus-visible { outline: 3px solid var(--ink); outline-offset: -4px; }
+#w1 :focus-visible, #w2 .go:focus-visible, #w3 .go:focus-visible { outline-offset: 3px; }
+#w1 :focus-visible { outline-color: #fff; }
+#grab { position: absolute; top: calc(var(--stage) * .06); left: 50%; width: min(66%, 330px); height: calc(var(--stage) * .84); transform: translateX(-50%); border: 0; border-radius: 20px; background: none; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+#grab:active { cursor: grabbing; }
+#pause { position: absolute; top: 8px; left: 8px; width: 44px; height: 44px; border: 0; border-radius: 50%; background: #ffffffd9; color: var(--ink); display: grid; place-items: center; }
+#pause[hidden] { display: none; }
+#pause svg { width: 16px; height: 16px; fill: currentColor; }
+@media (max-height: 640px) { :root { --stage: 36%; } li { padding: 4px 0; font-size: 16px; } #mats { margin-top: 6px; } #mats i { width: 34px; height: 34px; } #mats button { min-height: 44px; } .go { min-height: 48px; } ul, dl { margin: 4px 0 8px; } dl > div { padding: 7px 0; } }
+@media (min-width: 540px) and (min-aspect-ratio: 1/1) {
+  :root { --stage: 100%; }
+  section { display: flex; align-items: center; padding: 0 max(5vw, 24px) 0 52vw; }
+  section > div { flex: 1; max-height: 100%; padding: 16px 4px var(--bar); }
+  nav { left: 25%; right: 25%; padding: 0; }
+  #w1 { text-align: right; }
+  h1 { font-size: clamp(72px, 12.5vw, 176px); }
+  h2 { font-size: clamp(34px, 4.6vw, 60px); }
+  .go { width: auto; align-self: flex-start; margin-top: 28px; padding-inline: 32px; } #w2 .go { margin-top: 10px; }
+  .acts { margin-top: 18px; } .acts .go { flex: none; padding-inline: 32px; } li { font-size: 20px; }
+  #mats { max-width: 440px; margin-top: 20px; } #mats i { width: 56px; height: 56px; }
+  #stage { width: 50%; }
+  #grab { left: 25%; width: 34%; top: 14%; height: 70%; }
+}
+@media (max-height: 480px) and (min-width: 540px) and (min-aspect-ratio: 1/1) {
+  :root { --bar: 36px; }
+  section > div { padding-block: 8px var(--bar); }
+  h1 { font-size: min(13vw, 30vh); }
+  h2 { font-size: 28px; }
+  #w1 p { margin-top: 2px; font-size: 22px; }
+  #mats { margin-top: 8px; } #mats i { width: 32px; height: 32px; } #mats button { padding: 2px 0; gap: 4px; }
+  ul, dl { margin: 4px 0; }
+  li { padding: 2px 0; font-size: 16px; }
+  dl > div { padding: 4px 0; } dt { font-size: 14px; line-height: 1.2; } dd { font-size: 18px; } dd.none { font-size: 17px; }
+  .go { min-height: 44px; font-size: 18px; padding-block: 4px; } #w1 .go { margin-top: 12px; } #w2 .go { margin-top: 4px; } .acts { margin-top: 4px; } .acts .go { flex: 1 1 0; padding-inline: 8px; white-space: nowrap; }
+  #grab { top: 8%; height: 78%; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+</style>
+</head>
+<body>
+<main>
+  <div id="windows" tabindex="0" role="region" aria-label="הפרסומת, שלושה חלונות">
+    <section id="w1" aria-label="שם הנגרייה"><div>
+      <h1>הנגריה</h1>
+      <p>ארון בדיוק במידות שלכם</p>
+      <button class="go" id="open">פותחים את הארון</button>
+    </div></section>
+    <section id="w2" aria-labelledby="t2"><div>
+      <h2 id="t2">מה עושים אצלנו</h2>
+      <div id="mats" role="group" aria-label="בחירת חומר לארון"></div>
+      <ul>
+        <li><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="8" width="19" height="8" rx="1"/><path d="M6.5 8v3M10.5 8v4M14.5 8v3M18.5 8v4"/></svg>ארונות וחדרי ארונות לפי מידה</li>
+        <li><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9"/></svg>מעצבים בתלת-ממד ורואים מחיר</li>
+        <li><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 12.3l2.8 2.8L16.2 9.5"/></svg>משלמים רק אחרי שהנגר אישר</li>
+      </ul>
+      <button class="go" id="contact">שעות, טלפון וכתובת</button>
+    </div></section>
+    <section id="w3" aria-labelledby="t3"><div>
+      <h2 id="t3">מתי ואיפה</h2>
+      <dl>
+        <div><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg><dt>שעות פעילות</dt><dd id="hours"></dd></div>
+        <div><svg class="i call" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" stroke="none" d="M6.62 10.79c1.44 2.83 3.76 5.14 6.59 6.59l2.2-2.2c.27-.27.67-.36 1.02-.24 1.12.37 2.33.57 3.57.57.55 0 1 .45 1 1V20c0 .55-.45 1-1 1-9.39 0-17-7.61-17-17 0-.55.45-1 1-1h3.5c.55 0 1 .45 1 1 0 1.25.2 2.45.57 3.57.11.35.03.74-.25 1.02l-2.2 2.2z"/><path class="wave" d="M14.500 6.500a4 4 0 0 1 3 3"/><path class="wave" d="M15 3a7.500 7.500 0 0 1 6 6"/></svg><dt>טלפון</dt><dd id="phone"></dd></div>
+        <div><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s7-6.2 7-11.5a7 7 0 0 0-14 0C5 14.800 12 21 12 21z"/><circle cx="12" cy="9.500" r="2.500"/></svg><dt>כתובת</dt><dd id="address"></dd></div>
+      </dl>
+      <div class="acts" id="acts"></div>
+    </div></section>
+  </div>
+  <div id="stage" aria-hidden="true">
+    <svg viewBox="0 0 28 28" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round"><rect x="4" y="3" width="20" height="22" rx="1.5" fill="#274f44"/><path d="M14 3v22"/><path d="M11 12v4M17 12v4" stroke="#e0b27c"/></svg>
+  </div>
+  <button id="grab" aria-label="פתיחת דלתות הארון" aria-pressed="false"></button>
+  <button id="pause" aria-label="עצירת האנימציה" hidden><svg viewBox="0 0 20 20"><path d="M5 3h3.5v14H5zM11.5 3H15v14h-3.5z"/></svg></button>
+</main>
+<nav aria-label="מעבר בין החלונות" class="light">
+  <button id="tab1" aria-label="הנגריה"><span></span></button>
+  <button id="tab2" aria-label="מה עושים אצלנו"><span></span></button>
+  <button id="tab3" aria-label="שעות, טלפון וכתובת"><span></span></button>
+</nav>
+
+<script>
+// ===== פרטי הנגרייה: ממלאים כאן, וזה מתעדכן בפרסומת =====
+const DETAILS = {
+  phone: "03-7657656",
+  address: "תל אביב",   // כשיש רחוב ומספר מופיע גם כפתור ניווט
+  hours: [["", "09:00–17:00"]],   // שורה לכל טווח ימים: ["ימים", "שעות"]
+};
+{
+  const $ = (i) => document.getElementById(i), W = $("windows"), tabs = [$("tab1"), $("tab2"), $("tab3")];
+  const blank = (el) => { el.className = "none"; el.textContent = "יתווסף בקרוב"; };
+  const act = (text, href) => { const a = document.createElement("a"); a.className = "go"; a.textContent = text; a.href = href; $("acts").append(a); };
+  if (DETAILS.phone) { const n = document.createElement("bdi"); n.dir = "ltr"; n.textContent = DETAILS.phone; $("phone").append(n); act("להתקשר", "tel:" + DETAILS.phone.replace(/[^\d+]/g, "")); } else blank($("phone"));
+  if (DETAILS.address) { $("address").textContent = DETAILS.address; if (/\d/.test(DETAILS.address)) act("ניווט ב-Waze", "https://waze.com/ul?navigate=yes&q=" + encodeURIComponent(DETAILS.address)); } else blank($("address"));
+  if (DETAILS.hours.length) {
+    const t = document.createElement("table");
+    for (const [d, h] of DETAILS.hours) { const r = t.insertRow(); if (d) r.insertCell().textContent = d; const c = r.insertCell(); c.textContent = h; c.dir = "ltr"; }
+    $("hours").append(t);
+  } else blank($("hours"));
+
+  const still = matchMedia("(prefers-reduced-motion: reduce)");
+  const pos = () => Math.abs(W.scrollLeft) / W.clientWidth;
+  const rows = [...document.querySelectorAll('section > div')].map((d) => [...d.children]);
+  const enter = [(d, k) => `scale(${1 - d * 0.35}) rotate(${d * k * 3}deg)`, (d, k) => `translateX(${d * k * 46}px)`, (d, k) => `translateY(${-d * k * 60}px)`];
+  let now = 0;
+  const go = (i) => { i = Math.max(0, Math.min(2, i)); W.scrollTo({ left: -i * W.clientWidth, behavior: still.matches ? "auto" : "smooth" }); };
+  const mark = () => {
+    const was = now; now = Math.round(pos());
+    if (was !== now) { window.adTap = false; $("grab").setAttribute("aria-pressed", "false"); } // each window starts with its own door pose
+    tabs.forEach((t, i) => t.setAttribute("aria-current", i === now));
+    document.querySelectorAll('section').forEach((e, i) => e.classList.toggle('on', i === now));
+    const p = pos();
+    tabs.forEach((t, i) => { t.firstElementChild.style.transform = `scaleX(${Math.max(0, 1 - Math.abs(p - i))})`; });
+    document.querySelector("nav").classList.toggle("light", p < 0.5);
+    // Text trails the window it belongs to, each line a little later than the one above
+    if (!still.matches) rows.forEach((list, i) => list.forEach((el, k) => { el.style.transform = p === i ? "" : enter[i](p - i, k + 1); }));
+  };
+  tabs.forEach((t, i) => t.addEventListener("click", () => go(i)));
+  $("open").addEventListener("click", () => go(1));
+  $("contact").addEventListener("click", () => go(2));
+  // Choosing a material repaints the doors of the 3D cabinet
+  [["אלון טבעי", "#d0a067", 1], ["אגוז", "#75492f", 0], ["אפר בהיר", "#e6d8bf", 1], ["לבן מט", "#fbfaf7", 1]].forEach(([name, color, light]) => {
+    const b = document.createElement("button"), dot = document.createElement("i");
+    dot.style.backgroundColor = color; dot.style.setProperty("--grain", light ? "#7a50221f" : "#2a120838"); dot.style.setProperty("--paint", color); (window.adMats ??= []).push({ b, color, light }); b.append(dot, name); b.setAttribute("aria-pressed", "false");
+    b.addEventListener("click", () => {
+      const on = b.getAttribute("aria-pressed") !== "true";
+      for (const o of $("mats").children) o.setAttribute("aria-pressed", String(o === b && on));
+      window.adMaterial = on ? { color, light } : null; window.adKick = window.adChose = true;
+      for (const o of $("mats").children) o.classList.remove("demo", "hit"); void b.offsetWidth; b.classList.add("hit");
+    });
+    $("mats").append(b);
+  });
+  // The cabinet itself: drag to turn it, tap to open or close its doors
+  const grab = $("grab"), spin = window.adSpin = { yaw: 0, speed: 0, held: false, free: 0 };
+  let x = 0, far = 0, when = 0;
+  grab.addEventListener("pointerdown", (e) => { grab.setPointerCapture(e.pointerId); x = e.clientX; far = 0; when = e.timeStamp; spin.held = true; spin.speed = 0; });
+  grab.addEventListener("pointermove", (e) => {
+    if (!spin.held) return;
+    const d = e.clientX - x; x = e.clientX; far += Math.abs(d);
+    if (far < 6) return;
+    spin.yaw += d * 0.012; spin.speed = d * 0.012 / Math.max(0.008, (e.timeStamp - when) / 1000); when = e.timeStamp;
+  });
+  const drop = (e) => { if (!spin.held) return; spin.held = false; spin.free = 0; if (still.matches || e.timeStamp - when > 90) spin.speed = 0; spin.speed = Math.max(-9, Math.min(9, spin.speed)); };
+  grab.addEventListener("pointerup", drop); grab.addEventListener("pointercancel", drop);
+  grab.addEventListener("click", () => { if (far >= 6) { far = 0; return; } window.adTap = !window.adTap; grab.setAttribute("aria-pressed", String(window.adTap)); });
+  // Swipe hint: until someone does something, the next window peeks in from the side
+  let touched = false, peeks = 0;
+  for (const n of ["pointerdown", "keydown", "wheel"]) addEventListener(n, () => { touched = true; }, { passive: true, capture: true });
+  const hint = () => {
+    if (touched || still.matches || pos() > 0.02 || peeks++ > 1) return;
+    if (!window.adPaused) {
+      const how = { duration: 1500, easing: "ease-in-out" }, away = Math.min(72, W.clientWidth * 0.16);
+      W.querySelectorAll("section").forEach((e) => e.animate([{ transform: "none" }, { transform: `translateX(${away}px)`, offset: 0.4 }, { transform: `translateX(${away}px)`, offset: 0.55 }, { transform: "none" }], how));
+      tabs[1].firstElementChild.animate([{ transform: "scaleX(0)" }, { transform: "scaleX(.4)", offset: 0.4 }, { transform: "scaleX(.4)", offset: 0.55 }, { transform: "scaleX(0)" }], how);
+    }
+    setTimeout(hint, 8000);
+  };
+  setTimeout(hint, 5400);
+  addEventListener("keydown", (e) => {
+    if (e.key === "ArrowLeft") { e.preventDefault(); go(now + 1); }
+    if (e.key === "ArrowRight") { e.preventDefault(); go(now - 1); }
+  });
+  W.addEventListener("scroll", mark, { passive: true });
+  addEventListener("resize", () => W.scrollTo({ left: -now * W.clientWidth, behavior: "instant" }));
+  mark();
+  window.adPosition = pos;
+}
+</script>
+<script type="module">
+// The logo as a real cabinet. Its pose follows the window you are on: closed, open, turned.
+import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js";
+const stage = document.getElementById("stage"), pause = document.getElementById("pause");
+const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(28, 1, 0.1, 60);
+scene.add(new THREE.HemisphereLight(0xffffff, 0xcbb898, 2.1));
+const sun = new THREE.DirectionalLight(0xffffff, 1.9); sun.position.set(-3, 4, 6); scene.add(sun);
+sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); sun.shadow.normalBias = 0.03; sun.shadow.radius = 5;
+Object.assign(sun.shadow.camera, { left: -2.6, right: 2.6, top: 2.6, bottom: -2.6, near: 1, far: 14 });
+const mat = (c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.7 });
+const M = { white: mat(0xffffff), green: mat(0x2b574a), oak: mat(0xd09a5c), handle: mat(0xe0b27c) };
+const box = (w, h, d, m, x, y, z, to) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); to.add(b); return b; };
+// Every part arrives from its own direction at its own moment, so the logo builds itself
+const parts = [];
+const part = (o, at, x = 0, y = 0, z = 0) => { parts.push({ o, at, home: o.position.clone(), off: new THREE.Vector3(x, y, z) }); return o; };
+const back = (k) => 1 + 2.4 * Math.pow(k - 1, 3) + 1.4 * Math.pow(k - 1, 2);
+
+const rig = new THREE.Group(), cab = new THREE.Group(); scene.add(rig); rig.add(cab);   // rig turns, cab changes size
+const rounded = (P, w, h, r) => {
+  const p = new P(), x = w / 2, y = h / 2;
+  p.moveTo(-x + r, -y); p.lineTo(x - r, -y); p.quadraticCurveTo(x, -y, x, -y + r); p.lineTo(x, y - r); p.quadraticCurveTo(x, y, x - r, y);
+  p.lineTo(-x + r, y); p.quadraticCurveTo(-x, y, -x, y - r); p.lineTo(-x, -y + r); p.quadraticCurveTo(-x, -y, -x + r, -y); return p;
+};
+const D = 0.8, IW = 1.84, IH = 2.04;
+const ring = rounded(THREE.Shape, 2.16, 2.36, 0.17); ring.holes.push(rounded(THREE.Path, IW, IH, 0.03));
+const shell = new THREE.Mesh(new THREE.ExtrudeGeometry(ring, { depth: D, bevelEnabled: false, curveSegments: 10 }), M.white);
+shell.position.z = -D / 2; cab.add(shell); part(shell, 0);
+part(box(IW, IH, 0.04, M.oak, 0, 0, -D / 2 + 0.03, cab), 0.15);
+part(box(0.05, IH, D - 0.14, M.oak, 0, 0, -0.04, cab), 0.4, 0, 1.2);
+const shelves = [-0.52, 0, 0.52].map((y, i) => part(box(0.9, 0.045, D - 0.14, M.oak, 0.47, y, -0.04, cab), 0.65 + i * 0.12, 0, 0, 1.6));
+const lowShelf = part(box(0.9, 0.045, D - 0.14, M.oak, -0.47, -0.52, -0.04, cab), 0.6, 0, 0, 1.6);
+const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.9), M.white); rail.rotation.z = Math.PI / 2; rail.position.set(-0.47, 0.84, 0); cab.add(rail); part(rail, 0.9, -0.6);
+const clothes = [0xf3eee4, 0x8a9a80, 0xd9cdb8, 0x4c6156, 0xe9dfcd, 0xa99c86].map((c, i) => {
+  const hook = new THREE.Group(), len = 0.86 - (i % 3) * 0.08; hook.position.set(-0.8 + i * 0.132, 0.83, 0); cab.add(hook);
+  box(0.075, len, 0.42, mat(c), 0, -len / 2, 0, hook); return part(hook, 1.1 + i * 0.07, 0, 0, 1);
+});
+const towels = [[0.3, -0.42, 0xf3eee4], [0.3, -0.34, 0x8a9a80], [0.66, -0.42, 0xd9cdb8], [0.45, 0.1, 0xe9dfcd], [0.45, 0.18, 0x4c6156], [0.62, 0.62, 0xf3eee4]].map(([x, y, c], i) => part(box(0.3, 0.075, 0.4, mat(c), x, y, 0, cab), 1.2 + i * 0.07, 0, 0.35));
+const lamp = new THREE.PointLight(0xffd9a0, 0, 3, 1.6); lamp.position.set(0, 0.7, 0.35); cab.add(lamp);
+const doors = [-1, 1].map((s) => {
+  const hinge = new THREE.Group(); hinge.position.set(s * IW / 2, 0, D / 2 - 0.03); cab.add(hinge);
+  const w = IW / 2 - 0.006;
+  box(w - 0.075, IH - 0.012, 0.05, M.green, -s * (w - 0.075) / 2, 0, 0, hinge);
+  box(0.075, IH - 0.012, 0.05, M.white, -s * (w - 0.0375), 0, 0, hinge);
+  const h = new THREE.Mesh(new THREE.CapsuleGeometry(0.055, 0.36, 6, 14), M.handle); h.position.set(-s * (w - 0.27), 0, 0.075); hinge.add(h);
+  part(hinge, s < 0 ? 1.6 : 1.75, s * 0.9, 0, 0.3); part(h, 2.15);
+  return { hinge, s };
+});
+const cv = document.createElement("canvas"); cv.width = cv.height = 128;
+const g = cv.getContext("2d"), gr = g.createRadialGradient(64, 64, 4, 64, 64, 64);
+gr.addColorStop(0, "rgba(20,14,6,.5)"); gr.addColorStop(1, "rgba(20,14,6,0)"); g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+// Window 2: measuring lines that follow the cabinet as it changes size
+const inkMat = new THREE.MeshBasicMaterial({ color: 0x1f1d1a }), dims = new THREE.Group(); rig.add(dims);
+const ruler = () => {
+  const o = new THREE.Group(), bar = box(1, 0.018, 0.018, inkMat, 0, 0, 0, o), ends = [-1, 1].map(() => box(0.018, 0.16, 0.018, inkMat, 0, 0, 0, o));
+  const c = document.createElement("canvas"); c.width = 320; c.height = 96; const g = c.getContext("2d"), map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace;
+  const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map, depthTest: false, transparent: true })); tag.scale.set(0.9, 0.27, 1); tag.renderOrder = 5; dims.add(o, tag);
+  let shown = "";
+  return { o, tag, set(len, cm) {
+    bar.scale.x = len; ends[0].position.x = -len / 2; ends[1].position.x = len / 2;
+    const text = Math.round(cm / 5) * 5 + " ס״מ"; if (text === shown) return; shown = text;
+    g.clearRect(0, 0, 320, 96); g.font = "700 62px Heebo, Arial"; g.fillStyle = "#1f1d1a"; g.textAlign = "center"; g.textBaseline = "middle"; g.direction = "rtl"; g.fillText(text, 160, 50); map.needsUpdate = true;
+  } };
+};
+const wide = ruler(), tall = ruler(); tall.o.rotation.z = Math.PI / 2;
+const sizes = [[1, 1], [1.26, 0.94], [0.8, 1.1], [1.1, 0.8]];
+const heights = [[0, 0, 0], [-0.2, -0.12, -0.22], [0.16, 0.2, 0.1], [-0.16, 0.14, 0.08]];   // where each shelf sits in each size
+const load = [[towels[0], towels[1], towels[2]], [towels[3], towels[4]], [towels[5]]];           // what rides on each shelf
+let sx = 1, sy = 1, vx = 0, vy = 0;
+// Window 3: a clock, a ringing phone and a map pin come out of the cabinet
+const brand = mat(0x2f5d50), dark = mat(0x1f1d1a), clock = new THREE.Group(), phone = new THREE.Group(), pin = new THREE.Group();
+const add = (geo, m, to, x = 0, y = 0, z = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); to.add(o); return o; };
+add(new THREE.CylinderGeometry(0.4, 0.4, 0.1, 40), M.white, clock).rotation.x = Math.PI / 2;
+add(new THREE.TorusGeometry(0.4, 0.055, 12, 44), brand, clock, 0, 0, 0.03);
+for (let i = 0; i < 12; i++) { const a = i * Math.PI / 6, k = i % 3 ? 0.04 : 0.08; box(0.022, k, 0.01, dark, Math.sin(a) * (0.31 - k / 2), Math.cos(a) * (0.31 - k / 2), 0.056, clock).rotation.z = -a; }
+const hand = (w, l, z) => { const h = new THREE.Group(); h.position.z = z; box(w, l, 0.015, dark, 0, l / 2 - 0.03, 0, h); clock.add(h); return h; };
+const hour = hand(0.045, 0.2, 0.07), minute = hand(0.028, 0.29, 0.085);
+const receiver = new THREE.Group(); phone.add(receiver);                         // a mobile with an incoming call
+const slab = add(new THREE.ExtrudeGeometry(rounded(THREE.Shape, 0.54, 1, 0.09), { depth: 0.06, bevelEnabled: true, bevelSize: 0.012, bevelThickness: 0.012, bevelSegments: 3, curveSegments: 10 }), dark, receiver); slab.position.z = -0.03;
+const face = document.createElement("canvas"); face.width = 256; face.height = 492;
+{ const g = face.getContext("2d"); g.fillStyle = "#2f5d50"; g.beginPath(); g.roundRect(0, 0, 256, 492, 34); g.fill(); g.fillStyle = "#fff"; g.textAlign = "center"; g.font = "800 58px Heebo, Arial"; g.fillText("הנגריה", 128, 112);
+  g.translate(128, 300); g.beginPath(); g.arc(0, 0, 74, 0, 7); g.fill(); g.fillStyle = "#2f5d50"; g.scale(4, 4); g.translate(-12, -12); g.fill(new Path2D("M6.62 10.79c1.44 2.83 3.76 5.14 6.59 6.59l2.2-2.2c.27-.27.67-.36 1.02-.24 1.12.37 2.33.57 3.57.57.55 0 1 .45 1 1V20c0 .55-.45 1-1 1-9.39 0-17-7.61-17-17 0-.55.45-1 1-1h3.5c.55 0 1 .45 1 1 0 1.25.2 2.45.57 3.57.11.35.03.74-.25 1.02l-2.2 2.2z")); }
+const faceMap = new THREE.CanvasTexture(face); faceMap.colorSpace = THREE.SRGBColorSpace; faceMap.anisotropy = 4;
+add(new THREE.PlaneGeometry(0.48, 0.922), new THREE.MeshBasicMaterial({ map: faceMap, transparent: true }), receiver, 0, 0, 0.046);
+const pulse = add(new THREE.RingGeometry(0.135, 0.15, 40), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true }), receiver, 0, -0.101, 0.05); pulse.renderOrder = 2;
+const waves = [0, 1, 2, 3].map((i) => { const w = add(new THREE.TorusGeometry(i % 2 ? 0.62 : 0.48, 0.02, 8, 24, 0.9), new THREE.MeshBasicMaterial({ color: 0x1f1d1a, transparent: true }), phone); w.rotation.z = (i < 2 ? 0 : Math.PI) - 0.45; return w; });
+add(new THREE.SphereGeometry(0.26, 28, 20), brand, pin, 0, 0.56, 0);
+add(new THREE.ConeGeometry(0.235, 0.46, 28), brand, pin, 0, 0.23, 0).rotation.x = Math.PI;
+add(new THREE.CylinderGeometry(0.11, 0.11, 0.06, 24), M.white, pin, 0, 0.56, 0.24).rotation.x = Math.PI / 2;
+const props = [[clock, -1.3, -0.1, 0.55, 0.35], [phone, 1.32, -0.15, 0.5, 0.6], [pin, 0, 0.57, 0, 0.85]];
+props.forEach(([o]) => rig.add(o));
+let demo = null, on2 = 0, on3 = 0;                                                            // seconds spent on each window
+rig.traverse((o) => { if (o.isMesh) o.castShadow = o.receiveShadow = true; });
+const shade = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 1.9), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv), transparent: true, depthWrite: false }));
+shade.rotation.x = -Math.PI / 2; shade.position.y = -1.2; scene.add(shade);
+
+const size = () => {
+  const w = stage.clientWidth, h = stage.clientHeight; if (!w || !h) return;
+  renderer.setSize(w, h, false); camera.aspect = w / h;
+  const d = Math.max(3.05, 4.0 / camera.aspect) / 2 / Math.tan(camera.fov * Math.PI / 360) + 0.6;
+  camera.position.set(0, 0.55, d); camera.lookAt(0, -0.05, 0); camera.updateProjectionMatrix();
+};
+const watch = new ResizeObserver(() => { size(); draw(); }); 
+const GREEN = new THREE.Color(0x2b574a), OAK = new THREE.Color(0xe0b27c), DARK = new THREE.Color(0x2b2722), want = new THREE.Color();
+const mix = (a, p) => { const i = Math.min(1, Math.floor(p)), t = p - i, e = t * t * (3 - 2 * t); return a[i] + (a[i + 1] - a[i]) * e; };
+let t = 0, last = 0, moving = !still;
+let angle = still ? 0 : 1.5, speed = 0, stir = 0;                                 // doors: a damped spring that bounces off the frame
+function draw(dt = 0) {
+  const p = Math.min(2, window.adPosition()), T = still ? 99 : t;
+  for (const { o, at, home, off } of parts) {
+    const k = Math.max(0, Math.min(1, (T - at) / 0.75)), e = back(k);
+    o.visible = k > 0; o.scale.setScalar(Math.max(0.001, 0.4 + 0.6 * e)); o.position.copy(home).addScaledVector(off, 1 - e);
+  }
+  const spin = window.adSpin;
+  if (!spin.held) {                                                               // let go: coast, wait a moment, then face front again
+    spin.free += dt; spin.yaw += spin.speed * dt; spin.speed *= Math.exp(-dt * 2.6);
+    if (spin.free > 2.2 || Math.abs(p - spin.at) > 0.5) spin.yaw = still ? 0 : spin.yaw + (Math.round(spin.yaw / 2 / Math.PI) * 2 * Math.PI - spin.yaw) * (1 - Math.exp(-dt * 3));
+  } else spin.at = p;
+  const near2 = Math.max(0, 1 - Math.abs(p - 1) * 1.8), near3 = Math.max(0, Math.min(1, (p - 1.35) / 0.6)), run = moving ? dt : 0;
+  on2 = near2 > 0.5 ? on2 + run : 0; on3 = near3 > 0.3 ? on3 + run : 0;
+  // 2: made to measure. The cabinet settles into a new size every few seconds
+  const size2 = sizes[still ? 0 : Math.floor((on2 + 1.6) / 2.6) % sizes.length], gx = 1 + (size2[0] - 1) * near2, gy = 1 + (size2[1] - 1) * near2;
+  if (still) { sx = sy = 1; } else for (let n = 0; n < 4; n++) { const h = dt / 4; vx += (60 * (gx - sx) - 9 * vx) * h; sx += vx * h; vy += (60 * (gy - sy) - 9 * vy) * h; sy += vy * h; }
+  // Its shelves slide out one after another, move to a new height and slide back, with the towels on them
+  if (!still && near2 > 0) {
+    const step = Math.floor((on2 + 1.6) / 2.6), since = (on2 + 1.6) % 2.6, now = heights[step % 4], was = heights[(step + 3) % 4];
+    const slide = (i) => { const k = Math.max(0, Math.min(1, (since - i * 0.16) / 1.25)), u = Math.max(0, Math.min(1, (k - 0.25) / 0.5)); return [Math.min(1, Math.sin(Math.PI * k) * 1.4) * 0.5 * near2, u * u * (3 - 2 * u)]; };
+    shelves.forEach((o, i) => { const [z, u] = slide(2 - i), y = (was[i] + (now[i] - was[i]) * u) * near2; for (const it of [o, ...load[i]]) { it.position.z += z; it.position.y += y; } });
+    lowShelf.position.z += slide(3)[0];
+  }
+  const base = mix([1, 0.78, 0.74], p);
+  cab.scale.set(base * sx, base * sy, base); cab.position.y = -1.18 * (1 - base * sy);
+  const show = Math.max(0, (near2 - 0.6) / 0.4); dims.visible = show > 0; dims.scale.setScalar(Math.max(0.001, 0.9 + 0.1 * show));
+  const top = -1.18 + 2.36 * base * sy, side = 1.08 * base * sx;
+  wide.o.position.set(0, top + 0.16, 0.3); wide.tag.position.set(0, top + 0.36, 0.3); wide.set(2.16 * base * sx, 180 * sx);
+  tall.o.position.set(side + 0.5, (top - 1.18) / 2, 0.3); tall.tag.position.set(side + 0.5, top + 0.12, 0.3); tall.set(2.36 * base * sy, 220 * sy);
+  // 3: the contact details come to life
+  const T3 = still ? 99 : on3;
+  props.forEach(([o, x, y, z, at]) => {
+    const k = Math.max(0, Math.min(1, (T3 - at) / 0.8)), e = back(k);
+    o.visible = k > 0 && near3 > 0; o.scale.setScalar(Math.max(0.001, 0.86 * e * near3)); o.position.set(x * Math.min(1, e), -0.4 + (y + 0.4) * e + Math.sin(Math.PI * k) * 0.35, 0.3 + (z - 0.3) * e);
+  });
+  const day = still ? 1 : Math.min(1, ((Math.max(0, on3 - 1.2)) % 6) / 4), hours = 9 + 8 * day * day * (3 - 2 * day);   // the hands run from 9:00 to 17:00
+  hour.rotation.z = -hours * Math.PI / 6; minute.rotation.z = -hours * 2 * Math.PI;
+  const ring = still ? 0 : Math.max(0, Math.sin(on3 * 2.6)) * Math.min(1, on3 / 1.5);
+  receiver.rotation.z = 0.12 + Math.sin(on3 * 42) * 0.1 * ring; const beatIn = still ? 0 : (on3 * 0.9) % 1; pulse.scale.setScalar(1 + beatIn * 0.6); pulse.material.opacity = 1 - beatIn; waves.forEach((w, i) => { w.material.opacity = still ? 1 : Math.max(0, Math.min(1, ring * 2 - (i % 2) * 0.6)); });
+  const hop = still ? 0 : Math.abs(Math.sin(on3 * 2.4)); pin.position.y += hop * 0.2 * near3; if (!still) { pin.rotation.y = Math.sin(on3 * 1.2) * 0.55; pin.scale.y *= 0.9 + 0.1 * Math.min(1, hop * 3); }
+  const whirl = still || p <= 1 ? 0 : (p - 1) * (p - 1) * (5 - 2 * p) * 2 * Math.PI;
+  const turn = 1 - Math.pow(1 - Math.min(1, T / 2.8), 3), between = Math.sin(Math.PI * (p % 1));
+  rig.rotation.y = whirl + mix([-0.12, 0.1, -0.2], p) + (still ? 0 : Math.sin(t * 0.8) * mix([0.26, 0.1, 0.1], p) * turn) - (1 - turn) * 2.2 + spin.yaw;
+  rig.rotation.z = still ? 0 : -0.05 * between;
+  rig.position.y = still ? 0 : 0.14 * between + Math.sin(t * 1.6) * 0.018;
+  // The doors stay open while the shelves go in, shut, then peek open now and then
+  const beat = (t - 3.4) % 6, peek = !still && p < 0.5 && t > 3.4 && beat < 1.3 ? 1.15 : 0;
+  let goal = T < 2.6 ? 1.5 : Math.max(mix([0, 1.95, 0.35], p), peek);
+  if (!still && near3 > 0.3 && on3 < 1.5) goal = 1.7;                              // doors let the clock, phone and pin out
+  if (window.adTap) goal = goal > 1.4 ? 0 : 1.95;
+  if (window.adKick) { window.adKick = false; if (!still) { speed -= 5; } }
+  if (still) angle = goal;
+  else for (let n = 0; n < 4; n++) {
+    const h = dt / 4; speed += (48 * (goal - angle) - 7.5 * speed) * h; angle += speed * h;
+    if (angle < 0) { angle = 0; speed *= -0.32; }
+  }
+  doors.forEach(({ hinge, s }) => { hinge.rotation.y = s * Math.min(2.25, angle); });
+  stir = Math.min(1, Math.max(stir * Math.exp(-dt * 1.6), Math.abs(speed) / 6));
+  clothes.forEach((c, i) => { c.rotation.x = still ? 0 : Math.sin(last / 170 + i * 0.7) * 0.13 * stir; });
+  lamp.intensity = Math.min(1, angle / 1.2) * 2.6;
+  if (!still && !window.adChose && near2 > 0.5) {
+    const i = Math.floor((on2 + 1.6) / 2.6) - 1, pick = i < 0 ? null : window.adMats[i % 4];
+    if (pick !== demo) { demo = pick; window.adMats.forEach((q) => q.b.classList.toggle("demo", q === pick)); speed -= 2; }
+  }
+  const m = window.adChose ? window.adMaterial : demo, f = still ? 1 : 1 - Math.exp(-dt * 9);             // the first window always keeps the logo's own green
+  M.green.color.lerp(m && p > 0.4 ? want.set(m.color) : GREEN, f);
+  M.handle.color.lerp(m && m.light && p > 0.4 ? DARK : OAK, f);
+  shade.scale.setScalar((0.5 + 0.5 * Math.min(1, T / 0.8)) * (1 - 0.18 * between)); shade.scale.x *= base * sx + 0.1;
+  renderer.render(scene, camera);
+}
+const loop = (ms) => { const dt = Math.min(0.05, (ms - last) / 1000); last = ms; if (moving) t += dt; draw(dt); };
+stage.append(renderer.domElement); size(); draw(); watch.observe(stage); stage.classList.add("ready");
+renderer.setAnimationLoop(loop);
+if (!still) {
+  pause.hidden = false;
+  pause.addEventListener("click", () => {
+    moving = !moving; window.adPaused = !moving; document.body.classList.toggle("paused", !moving); pause.setAttribute("aria-label", moving ? "עצירת האנימציה" : "הפעלת האנימציה");
+    pause.querySelector("path").setAttribute("d", moving ? "M5 3h3.5v14H5zM11.5 3H15v14h-3.5z" : "M5 3l12 7-12 7z");
+  });
+}
+</script>
+</body>
+</html>
