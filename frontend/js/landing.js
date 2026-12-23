@@ -1,9 +1,11 @@
 // Landing page controller: chooses live or still mode, and turns scroll position into the scene and the text beat.
 import { beatAt } from "./landing-timeline.js";
+import { startTours } from "./tour.js";
 import { footer, header } from "./ui.js";
 
 header("home");
 footer();
+startTours("home");
 
 const root = document.documentElement;
 const track = document.querySelector("#track"), stage = document.querySelector("#stage"), canvas = document.querySelector("#canvas");

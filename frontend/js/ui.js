@@ -64,6 +64,9 @@ export function mountA11y() {
   document.querySelectorAll("[data-a11y]").forEach((b) => { b.onclick = () => a11yMenu(); });
 }
 
+// Hidden until the page has a tour (tour.js → startTours).
+export const TOUR_BUTTON = `<button class="btn sm" type="button" data-tour hidden>הדרכה</button>`;
+
 export const a11yButton = (cls = "btn sm") => `<button class="${cls} a11y-btn" type="button" data-a11y>${A11Y_ICON}<span>נגישות</span></button>`;
 
 function readPrefs() { try { return JSON.parse(localStorage.getItem("a11y") || "{}"); } catch { return {}; } }
@@ -110,7 +113,7 @@ export function header(active) {
     <nav aria-label="ראשי">${link("catalog.html", "catalog", "קטלוג")}${link("designer.html?category=wardrobe", "design", "עיצוב ארון")}
       ${link("start.html", "start", "איך מתחילים")}${link("start.html#how", "how", "איך זה עובד")}${link("account.html", "account", "האזור האישי")}
       ${user?.role === "admin" ? link("admin.html", "admin", "ניהול") : ""}</nav>
-    ${a11yButton()}
+    ${a11yButton()}${TOUR_BUTTON}
     ${user ? `<span class="small">${esc(user.name)}</span><button class="btn sm" data-logout>יציאה</button>`
            : `<button class="btn sm" data-login>כניסה</button>`}</div>`;
   el.querySelector("[data-logout]")?.addEventListener("click", () => { auth.clear(); location.reload(); });

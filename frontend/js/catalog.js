@@ -1,5 +1,6 @@
 // Catalog list with side filters (U07).
 import { api } from "./api.js";
+import { startTours } from "./tour.js";
 import { cm, ltr, elevationSVG, esc, footer, header, LABELS, money } from "./ui.js";
 
 header("catalog");
@@ -61,4 +62,5 @@ Promise.all([api("/catalog/models"), api("/catalog/options")]).then(([m, o]) => 
   models = m;
   materials = o.materials;
   render();
+  startTours("catalog");
 }).catch((err) => { document.getElementById("results").innerHTML = `<div class="alert" role="alert">${esc(err.message)}</div>`; });
