@@ -1,7 +1,7 @@
 // Run: node --test frontend/tests/
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { sampleItems } from "../js/geometry.js";
+import { sampleItems, SHIRT_COLORS, TOWEL_COLORS } from "../js/geometry.js";
 
 const P = 0.018, EPS = 1e-9;
 
@@ -53,4 +53,14 @@ test("shirts need a rail, towels need a shelf, and shallow cells get no shirts",
 test("the same cell always gives the same items", () => {
   const c = cell({ shelves: 3, rail: true, seed: 2 });
   assert.deepEqual(sampleItems(c), sampleItems(c));
+});
+
+test("clothes use several neutral colors", () => {
+  for (const list of [SHIRT_COLORS, TOWEL_COLORS]) {
+    assert.ok(new Set(list).size >= 4);
+    for (const hex of list) {
+      const rgb = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+      assert.ok(Math.max(...rgb) - Math.min(...rgb) <= 48, `${hex} is not neutral`);
+    }
+  }
 });

@@ -12,7 +12,7 @@ const $ = (sel) => document.querySelector(sel);
 const orderMode = auth.user?.role === "admin" && params.get("order") ? Number(params.get("order")) : null;
 
 let S = { view: null, options: null, step: Number(params.get("step")) || 1, visited: new Set([1]), selected: null,
-          mode: "wood", doorsOpen: true, clothes: true, lighting: false, order: null, materials: {} };
+          mode: "wood", doorsOpen: true, clothes: false, lighting: false, order: null, materials: {} };
 const set = (patch) => {
   const prev = S.view;
   S = { ...S, ...patch };
@@ -103,7 +103,7 @@ function render() {
       ${iss.fix && !locked ? `<button class="btn primary sm" data-fix="${i}">${esc(iss.fix.label)}</button>` : ""}</div>`).join("");
   document.querySelectorAll("[data-mode]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.mode === S.mode)));
   $("#doors-btn").textContent = S.doorsOpen ? "סגירת דלתות" : "פתיחת דלתות";
-  $("#clothes-btn").textContent = S.clothes ? "הסתרת בגדים" : "הצגת בגדים";
+  $("#clothes-btn").setAttribute("aria-pressed", String(S.clothes));
   $("#clothes-btn").disabled = S.mode === "lines";  // the drawing view never shows clothes
   const night = S.lighting && S.mode !== "lines";
   $("#light-btn").setAttribute("aria-pressed", String(S.lighting));
