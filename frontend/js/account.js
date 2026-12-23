@@ -1,6 +1,6 @@
 // Customer portal: saved designs, orders, carpenter revisions side by side, payment.
 import { api, auth } from "./api.js";
-import { authModal, elevationSVG, esc, footer, header, LABELS, materialNames, money, specRows, specTable, toast } from "./ui.js";
+import { authModal, elevationSVG, esc, footer, header, LABELS, materialNames, money, passwordModal, specRows, specTable, toast } from "./ui.js";
 
 header("account");
 footer();
@@ -57,7 +57,7 @@ function orderDetail(o) {
 
   main.innerHTML = `<a class="small" href="account.html">→ חזרה לאזור האישי</a>
     <h1>הזמנה ${o.id}</h1>
-    ${o.status === "REVISION_PENDING_CUSTOMER" ? `<p style="font-size:18px">הנגר שלח גרסה מתוקנת לאישורכם</p>` : ""}
+    ${o.status === "REVISION_PENDING_CUSTOMER" ? `<p style="font-size:1.125rem">הנגר שלח גרסה מתוקנת לאישורכם</p>` : ""}
     ${statusBar(o.status)}
     ${o.carpenter_note ? `<div class="card" style="margin:16px 0"><strong>הערה מהנגר</strong><p style="margin:4px 0 0">${esc(o.carpenter_note)}</p></div>` : ""}
     <div style="display:flex;gap:20px;flex-wrap:wrap;margin:20px 0">
@@ -71,10 +71,10 @@ function orderDetail(o) {
       const res = await api(`/orders/${o.id}/accept`, { method: "POST", body: { version: o.current.version, quote_id: o.current.quote.id } });
       toast("אישרתם את הגרסה. נשלח אליכם קישור לתשלום.");
       orderDetail(res);
-    } catch (err) { toast(err.message); load(); }
+    } catch (err) { toast(err.message, undefined, { error: true }); load(); }
   });
   main.querySelector("[data-retry]")?.addEventListener("click", async () => {
-    try { const r = await api(`/orders/${o.id}/payment-link`, { method: "POST" }); location.href = r.url; } catch (err) { toast(err.message); }
+    try { const r = await api(`/orders/${o.id}/payment-link`, { method: "POST" }); location.href = r.url; } catch (err) { toast(err.message, undefined, { error: true }); }
   });
 }
 
@@ -91,7 +91,10 @@ function overview(orders, designs) {
       <a class="card" href="designer.html?id=${encodeURIComponent(d.id)}" style="color:inherit;text-decoration:none">
         <div class="thumb">${elevationSVG(d.data, { width: 200 })}</div>
         <h3 style="margin-top:10px">${LABELS.category[d.data.category]}</h3><span class="small">עודכן ${new Date(d.updated_at).toLocaleDateString("he-IL")}</span></a>`).join("")}</div>`
-      : `<p class="muted">אין עיצובים שמורים. <a href="designer.html?category=wardrobe">להתחיל לעצב</a></p>`}</section>`;
+      : `<p class="muted">אין עיצובים שמורים. <a href="designer.html?category=wardrobe">להתחיל לעצב</a></p>`}</section>
+    <section class="section" style="margin-top:32px"><h2>פרטי כניסה</h2>
+      <p>מחוברים עם <bdi>${esc(auth.user?.email)}</bdi></p><button class="btn" type="button" data-password>שינוי סיסמה</button></section>`;
+  main.querySelector("[data-password]").addEventListener("click", passwordModal);
 }
 
 async function load() {

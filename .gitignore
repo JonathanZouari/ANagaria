@@ -3,5 +3,11 @@ __pycache__/
 .venv/
 *.db
 .env
+.env.*
+!.env.example
 .pytest_cache/
 .DS_Store
+.superpowers/
+e2e/node_modules/
+e2e/test-results/
+e2e/playwright-report/

@@ -1,16 +1,16 @@
 """Business administration (D14): orders/review, customers, catalog, materials, price lists, dimension limits."""
 from typing import Literal
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Response
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from .. import workflow
-from ..db import CatalogModel, Configuration, Material, Order, RuleSet, User, audit, get_db
+from .. import documents, workflow
+from ..db import AccessibilityRequest, CatalogModel, Configuration, Material, Order, RuleSet, User, audit, get_db
 from ..rules import active_rules
 from ..security import error, require_admin
-from .public import model_view, user_view
+from .public import a11y_request_view, model_view, user_view
 
 router = APIRouter(prefix="/admin")
 
@@ -50,6 +50,13 @@ def approve(order_id: int, body: ReviewIn, admin: User = Depends(require_admin),
 def revision(order_id: int, body: ReviewIn, admin: User = Depends(require_admin), db: Session = Depends(get_db)):
     """The carpenter edits the order's design via PATCH /configurations/{id} first, then sends it here."""
     return workflow.order_view(db, workflow.revise(db, admin, _order(db, order_id), body.notes), admin=True)
+
+
+@router.post("/orders/{order_id}/pdf")
+def order_pdf(order_id: int, admin: User = Depends(require_admin), db: Session = Depends(get_db)):
+    """The production specification. Created and saved on the first request; later requests return the saved file."""
+    return Response(documents.order_pdf(db, admin, _order(db, order_id)), media_type="application/pdf",
+                    headers={"Cache-Control": "no-store"})
 
 
 @router.get("/customers")
@@ -219,3 +226,27 @@ def put_rules(kind: Literal["constraints", "pricing"], body: dict, admin: User =
     db.commit()
     return {"kind": kind, "version": version, "data": data}
 
+
+
+# ---------- accessibility requests ----------
+
+class A11yStatusIn(BaseModel):
+    status: Literal["open", "handled"]
+
+
+@router.get("/accessibility/requests")
+def accessibility_requests(admin: User = Depends(require_admin), db: Session = Depends(get_db)):
+    rows = db.scalars(select(AccessibilityRequest).order_by(AccessibilityRequest.id.desc()))
+    return [a11y_request_view(r) for r in rows]
+
+
+@router.patch("/accessibility/requests/{request_id}")
+def update_accessibility_request(request_id: int, body: A11yStatusIn, admin: User = Depends(require_admin),
+                                 db: Session = Depends(get_db)):
+    row = db.get(AccessibilityRequest, request_id)
+    if row is None:
+        raise error(404, "not_found", "הפנייה לא נמצאה")
+    row.status = body.status
+    audit(db, admin.id, "a11y_request_status", f"a11y:{row.id}", status=body.status)
+    db.commit()
+    return a11y_request_view(row)

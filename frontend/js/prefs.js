@@ -1,10 +1,20 @@
-// Accessibility preferences (text size, high contrast, calm motion), applied to <html> before the first paint.
-// Saved per browser by the accessibility menu (ui.js → a11yMenu).
-(() => {
-  let p = {};
-  try { p = JSON.parse(localStorage.getItem("a11y") || "{}"); } catch { /* private mode: defaults */ }
-  const h = document.documentElement;
-  if (p.size === "1.15" || p.size === "1.3") h.dataset.size = p.size;
-  h.classList.toggle("a11y-contrast", !!p.contrast);
-  h.classList.toggle("a11y-calm", !!p.calm);
+// Accessibility preferences (text size, contrast, motion). A plain script in <head> so they apply before first paint.
+(function () {
+  const KEY = "a11y-prefs";
+  const DEFAULTS = { text: 100, contrast: "normal", motion: "normal" };
+  function get() {
+    try { return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(KEY) || "{}") }; } catch { return { ...DEFAULTS }; }
+  }
+  function apply(p) {
+    const root = document.documentElement;
+    root.style.fontSize = [100, 125, 150].includes(p.text) ? `${p.text}%` : "";
+    if (p.contrast === "high") root.dataset.contrast = "high"; else delete root.dataset.contrast;
+    if (p.motion === "reduce") root.dataset.motion = "reduce"; else delete root.dataset.motion;
+  }
+  function save(p) {
+    try { localStorage.setItem(KEY, JSON.stringify(p)); } catch { /* private mode: applies to this page only */ }
+    apply(p);
+  }
+  window.a11yPrefs = { get, apply, save, DEFAULTS };
+  apply(get());
 })();

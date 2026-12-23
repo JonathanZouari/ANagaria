@@ -61,9 +61,8 @@ function stepInterior({ data, c, selected, issues, locked }) {
       ${data.walls.map((w, wi) => w.cells.map((cl, ci) => {
         const on = selected && selected.wall === wi && selected.cell === ci;
         const name = `${data.walls.length > 1 ? `קיר ${wi + 1} · ` : ""}תא ${ci + 1}`;
-        // The accessible name is the visible text plus the shelf count, so voice control ("click cell 2") matches.
         return `<button type="button" data-act="cell" data-wall="${wi}" data-cell="${ci}" ${pressed(!!on)} class="${bad.has(`${wi}:${ci}`) ? "bad" : ""}">
-          <strong>${name}</strong><br>${LABELS.kind[cl.kind]}${cl.drawers ? ` + ${cl.drawers} מגירות` : ""}<span class="sr-only">, ${cl.shelves} מדפים</span></button>`;
+          <strong>${name}</strong><br>${LABELS.kind[cl.kind]}${cl.drawers ? `<span aria-hidden="true"> + ${cl.drawers} מג׳</span>` : ""}<span class="sr-only">, ${cl.shelves} מדפים, ${cl.drawers} מגירות</span></button>`;
       }).join("")).join("")}</div>${editor}</div>`;
 }
 

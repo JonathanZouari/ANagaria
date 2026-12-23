@@ -175,6 +175,18 @@ class AuditEvent(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
 
 
+class AccessibilityRequest(Base):
+    """A report about an accessibility problem, from the form on accessibility.html. Retention policy is open (ask the owner)."""
+    __tablename__ = "accessibility_requests"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(120))
+    contact: Mapped[str] = mapped_column(String(200))
+    page: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    message: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(String(20), default="open")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
 class Conversation(Base):
     """Agent conversation bound to one configuration. Content retention policy is TBD (T14)."""
     __tablename__ = "conversations"
@@ -182,20 +194,6 @@ class Conversation(Base):
     config_id: Mapped[str] = mapped_column(ForeignKey("configurations.id"), index=True)
     messages: Mapped[list] = mapped_column(JSON, default=list)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
-
-
-class AccessibilityRequest(Base):
-    """A customer's accessibility complaint or request (IS 5568 statement contact). Answer within 60 days."""
-    __tablename__ = "accessibility_requests"
-    id: Mapped[int] = mapped_column(primary_key=True)
-    name: Mapped[str] = mapped_column(String(120))
-    email: Mapped[str] = mapped_column(String(200), default="")
-    phone: Mapped[str] = mapped_column(String(40), default="")
-    page: Mapped[str] = mapped_column(String(300), default="")
-    message: Mapped[str] = mapped_column(Text)
-    status: Mapped[str] = mapped_column(String(20), default="open")  # open | handled
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
-    due_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
 def audit(db, actor_id: int | None, action: str, resource: str, **meta) -> None:

@@ -1,45 +1,32 @@
-// E2E + accessibility tests. Starts its own backend (fresh SQLite DB) and static frontend on separate ports,
-// so it never touches a developer's running servers or dev.db.
-const { defineConfig } = require("@playwright/test");
-const fs = require("fs");
-const os = require("os");
-const path = require("path");
+import { defineConfig } from "@playwright/test";
+import os from "node:os";
+import path from "node:path";
 
-const API_PORT = 8001, WEB_PORT = 5174;
-const backend = path.join(__dirname, "..", "backend");
-const venv = path.join(backend, ".venv", process.platform === "win32" ? "Scripts/python.exe" : "bin/python");
-const python = process.env.PYTHON || (fs.existsSync(venv) ? venv : "python");
-const db = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "nagaria-e2e-")), "e2e.db");
+// Own ports and a throwaway database, so tests never touch the dev servers on 8000/5173.
+export const API_PORT = 8100, WEB_PORT = 5273;
+const db = path.join(os.tmpdir(), `nagaria-e2e-${Date.now()}.db`);
+const py = process.env.PYTHON || (process.platform === "win32" ? ".venv/Scripts/python" : ".venv/bin/python");
 
-// Test-only admin for the throwaway database above (same pattern as backend/tests/conftest.py).
-process.env.E2E_ADMIN_EMAIL = "e2e-admin@example.com";
-process.env.E2E_ADMIN_PASSWORD = "e2e-admin-pass-123";
-process.env.E2E_API = `http://localhost:${API_PORT}`;
-
-module.exports = defineConfig({
-  testDir: "tests",
-  timeout: 45_000,
+export default defineConfig({
+  testDir: ".",
+  testMatch: /.*\.spec\.js/,
+  fullyParallel: false,
+  workers: 1,
   retries: process.env.CI ? 1 : 0,
-  reporter: process.env.CI ? "github" : "list",
-  // Locally: the installed Chrome (no browser download). CI installs Playwright's Chromium.
-  use: { baseURL: `http://localhost:${WEB_PORT}`, locale: "he-IL", trace: "retain-on-failure",
-         channel: process.env.CI ? undefined : "chrome" },
+  reporter: process.env.CI ? "list" : "line",
+  // Locally use the installed Chrome; CI installs Playwright's Chromium.
+  use: { baseURL: `http://localhost:${WEB_PORT}`, locale: "he-IL", trace: process.env.CI ? "retain-on-failure" : "off", channel: process.env.CI ? undefined : "chrome",
+         launchOptions: { slowMo: Number(process.env.SLOWMO) || 0 } }, // watch a test: SLOWMO=600 npx playwright test auth --headed
   webServer: [
     {
-      command: `"${python}" -m uvicorn app.main:app --port ${API_PORT}`,
-      cwd: backend,
+      command: `${py} -m uvicorn app.main:app --port ${API_PORT}`,
+      cwd: "../backend",
       url: `http://localhost:${API_PORT}/health`,
-      env: { ...process.env, APP_ENV: "development", DATABASE_URL: `sqlite:///${db}`, AI_ENABLED: "false",
-             CORS_ORIGINS: `http://localhost:${WEB_PORT}`, FRONTEND_URL: `http://localhost:${WEB_PORT}`,
-             PUBLIC_API_URL: `http://localhost:${API_PORT}`,
-             ADMIN_EMAIL: process.env.E2E_ADMIN_EMAIL, ADMIN_PASSWORD: process.env.E2E_ADMIN_PASSWORD },
       reuseExistingServer: false,
+      env: { ...process.env, DATABASE_URL: `sqlite:///${db}`, APP_ENV: "development", ADMIN_EMAIL: "admin@example.com",
+             ADMIN_PASSWORD: "admin-pass-123", AI_RATE_PER_MINUTE: "1000", A11Y_REQUEST_RATE_PER_MINUTE: "1000", LOGIN_RATE_PER_MINUTE: "1000",
+             CORS_ORIGINS: `http://localhost:${WEB_PORT}` },
     },
-    {
-      command: `"${python}" -m http.server ${WEB_PORT}`,
-      cwd: path.join(__dirname, "..", "frontend"),
-      url: `http://localhost:${WEB_PORT}/index.html`,
-      reuseExistingServer: false,
-    },
+    { command: `python3 -m http.server ${WEB_PORT}`, cwd: "../frontend", url: `http://localhost:${WEB_PORT}/index.html`, reuseExistingServer: false },
   ],
 });

@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>עיצוב ארון · הנגריה</title>
+  <script src="js/prefs.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;700&display=swap">
   <link rel="stylesheet" href="css/style.css">
@@ -12,38 +13,48 @@
     { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
                    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/" } }
   </script>
-  <script src="js/prefs.js"></script>
   <script src="js/env.js"></script>
 </head>
 <body class="designer">
+  <a class="skip-link" href="#main">דלג לתוכן</a>
   <header class="d-head">
     <a class="logo" href="index.html" aria-label="הנגריה, דף הבית"><span id="logo"></span><span>הנגריה</span></a>
     <nav class="stepper" aria-label="שלבי העיצוב" id="stepper"></nav>
     <span class="save-state" id="save-state" role="status"></span>
+    <button class="btn sm" type="button" id="a11y-btn">נגישות</button>
     <span id="head-actions"></span>
-    <button class="btn sm a11y-btn" type="button" data-a11y aria-label="הגדרות נגישות">נגישות</button>
   </header>
-  <main class="d-main">
+  <main class="d-main" id="main" tabindex="-1">
     <section class="panel" aria-label="שליטה">
       <div class="panel-body" id="panel"><p class="muted">טוען…</p></div>
-      <div class="panel-foot" id="price"></div>
+      <div class="panel-foot" id="price" aria-live="polite"></div>
     </section>
-    <section class="stage" aria-label="תצוגת תלת-ממד של הארון" tabindex="0" aria-describedby="stage-keys">
+    <section class="stage" aria-label="תצוגת תלת-ממד" aria-describedby="design-desc">
       <div class="tools">
         <div class="seg ink" role="group" aria-label="סגנון תצוגה">
           <button type="button" data-mode="wood" aria-pressed="true">עץ</button>
           <button type="button" data-mode="lines" aria-pressed="false">קווים ומידות</button>
         </div>
         <button class="btn sm" type="button" id="doors-btn" style="background:var(--bg)">סגירת דלתות</button>
+        <button class="btn sm" type="button" id="clothes-btn" aria-pressed="false">בגדים לדוגמה</button>
+        <button class="btn sm" type="button" id="light-btn" aria-pressed="false">תאורה</button>
+        <button class="btn sm" type="button" id="build-btn" style="background:var(--bg)">איך זה נבנה</button>
         <button class="btn sm" type="button" id="fit-btn" style="background:var(--bg)">מרכוז</button>
+        <div class="seg" role="group" aria-label="סיבוב וזום">
+          <button type="button" data-view="rotate" data-v="15" aria-label="סיבוב ימינה">↻</button>
+          <button type="button" data-view="rotate" data-v="-15" aria-label="סיבוב שמאלה">↺</button>
+          <button type="button" data-view="zoom" data-v="0.85" aria-label="הגדלה">+</button>
+          <button type="button" data-view="zoom" data-v="1.18" aria-label="הקטנה">−</button>
+        </div>
+        <button class="btn primary sm" type="button" id="skip-btn" hidden>דלג</button>
       </div>
-      <details class="describe" id="describe">
-        <summary>תיאור הארון בטקסט</summary>
-        <div class="body"><div id="describe-body"></div>
-          <p class="keys" id="stage-keys">שליטה במקלדת כשהתצוגה בפוקוס: חצים לסיבוב, + ו-− לזום, 0 למרכוז.</p></div>
-      </details>
       <div class="issues" id="issues" role="alert"></div>
-      <p class="hint">גררו או השתמשו בחצים לסיבוב · גלגלת או +/− לזום · לחצו על תא לעריכה · התצוגה להמחשה בלבד, לא שרטוט ייצור</p>
+      <section class="design-desc" id="design-desc" aria-labelledby="desc-h">
+        <h2 id="desc-h">תיאור הארון</h2>
+        <p id="design-summary"></p>
+        <div class="desc-cells" role="group" aria-label="בחירת תא · חצים למעבר, PageDown לקיר הבא"></div>
+      </section>
+      <p class="hint">גררו לסיבוב · גלגלת לזום · לחצו על תא לעריכה · התצוגה להמחשה בלבד, לא שרטוט ייצור</p>
     </section>
     <aside class="chat" id="chat" aria-label="נועה, העוזרת הדיגיטלית"></aside>
   </main>

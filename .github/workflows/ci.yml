@@ -12,6 +12,20 @@ jobs:
         with: { python-version: "3.12" }
       - run: pip install -r requirements.txt
       - run: python -m pytest -q
+  database:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v3
+        with: { version: 3.7.0 }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -r backend/requirements.txt
+      - run: supabase db start
+      - run: supabase test db
+      - run: python -m pytest -q
+        working-directory: backend
+        env: { TEST_DATABASE_URL: "postgresql+psycopg://postgres:postgres@127.0.0.1:54322/postgres" }
   frontend:
     runs-on: ubuntu-latest
     steps:
@@ -19,23 +33,24 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: "22" }
       - run: for f in frontend/js/*.js; do node --check "$f"; done
-  e2e:
-    # Accessibility (axe-core, WCAG 2.2 AA) and keyboard tests against a fresh backend + frontend.
+      - if: hashFiles('frontend/tests/*.mjs') != ''
+        run: node --test frontend/tests/
+  a11y:
     runs-on: ubuntu-latest
-    env: { CI: "1", PYTHON: python }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
-      - run: pip install -r backend/requirements.txt
       - uses: actions/setup-node@v4
         with: { node-version: "22" }
+      - run: pip install -r backend/requirements.txt
       - run: npm ci
         working-directory: e2e
       - run: npx playwright install --with-deps chromium
         working-directory: e2e
       - run: npx playwright test
         working-directory: e2e
+        env: { PYTHON: python }
       - if: failure()
         uses: actions/upload-artifact@v4
         with: { name: e2e-traces, path: e2e/test-results, retention-days: 7 }

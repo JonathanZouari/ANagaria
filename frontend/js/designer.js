@@ -2,16 +2,24 @@
 import { api, auth, guest } from "./api.js";
 import { createChat } from "./chat.js";
 import { renderPrice, renderStep, STEPS } from "./panel.js";
-import { announce, authModal, esc, LOGO, modal, money, mountA11y, specRows, specTable, toast } from "./ui.js";
+import { describeChange, describeDesign } from "./describe.js";
+import { announce, authModal, esc, LOGO, modal, setFieldError, toast } from "./ui.js";
 import { Viewer } from "./viewer3d.js";
+import { initA11yMenu } from "./a11y-menu.js";
 
 const params = new URLSearchParams(location.search);
 const $ = (sel) => document.querySelector(sel);
 const orderMode = auth.user?.role === "admin" && params.get("order") ? Number(params.get("order")) : null;
 
 let S = { view: null, options: null, step: Number(params.get("step")) || 1, visited: new Set([1]), selected: null,
-          mode: "wood", doorsOpen: true, order: null, materials: {} };
-const set = (patch) => { S = { ...S, ...patch }; render(); };
+          mode: "wood", doorsOpen: true, clothes: false, lighting: false, order: null, materials: {} };
+const set = (patch) => {
+  const prev = S.view;
+  S = { ...S, ...patch };
+  // Announce what the server's new state changed, whoever made the change (panel, Noa, reload after an error).
+  if (patch.view && prev && patch.view.version !== prev.version) announce(describeChange(prev.data, patch.view.data, S.materials));
+  render();
+};
 
 let viewer, chat, queue = Promise.resolve();
 
@@ -25,7 +33,7 @@ function change(op, args) {
         body: { expected_version: S.view.version, op, args } });
       set({ view });
     } catch (err) {
-      toast(err.message);
+      toast(err.message, undefined, { error: true });
       if (err.status === 409) await reload();
       else render();  // restore inputs to the server's values
     }
@@ -34,7 +42,7 @@ function change(op, args) {
 }
 
 async function reload() {
-  try { set({ view: await api(`/configurations/${S.view.id}`, { configId: S.view.id }) }); } catch (err) { toast(err.message); }
+  try { set({ view: await api(`/configurations/${S.view.id}`, { configId: S.view.id }) }); } catch (err) { toast(err.message, undefined, { error: true }); }
 }
 
 async function start() {
@@ -52,8 +60,9 @@ async function start() {
     history.replaceState(null, "", `?${next}`);
   }
   const visited = new Set(view.version > 1 || params.get("step") ? [1, 2, 3, 4] : [1]);
-  viewer = new Viewer($(".stage"), { onCellClick: (cell) => set({ selected: cell, step: 2, visited: new Set([...S.visited, 2]) }) });
+  viewer = new Viewer($(".stage"), { onCellClick: (cell) => set({ selected: cell, step: 2, visited: new Set([...S.visited, 2]) }), onAssembly });
   viewer.setMaterials(options.materials);
+  if (location.hostname === "localhost") window.__viewer = viewer;  // e2e tests only
   S = { ...S, options, view, visited, materials: Object.fromEntries(options.materials.map((m) => [m.code, m.name])) };
   chat = createChat($("#chat"), {
     getConfig: () => S.view, beforeSend: () => queue, onConfig: (view) => set({ view }), reload,
@@ -72,37 +81,8 @@ function suggestions() {
   return list;
 }
 
-// Re-rendering replaces the panel's buttons, so remember which control had focus and put focus back on its twin.
-const FOCUS_ATTRS = ["data-act", "data-v", "data-field", "data-delta", "data-wall", "data-cell", "data-step", "data-fix"];
-function focusKey(el) {
-  if (!el || el === document.body || !el.closest("#panel, #price, #stepper, #issues")) return null;
-  if (el.id) return `#${CSS.escape(el.id)}`;
-  const attrs = FOCUS_ATTRS.filter((a) => el.hasAttribute(a));
-  return attrs.length ? attrs.map((a) => `[${a}="${CSS.escape(el.getAttribute(a))}"]`).join("") : null;
-}
-function restoreFocus(key) {
-  if (!key || (document.activeElement && document.activeElement !== document.body)) return;
-  const target = document.querySelector(key);
-  if (target && !target.disabled) return target.focus();
-  const heading = $("#panel h1");  // the control is gone or disabled: land on the step heading, not the page top
-  if (heading) { heading.tabIndex = -1; heading.focus(); }
-}
-
-let lastTotal;
-function announcePrice(quote) {
-  const total = quote.available ? quote.total : null;
-  if (lastTotal !== undefined && total !== lastTotal) announce(total == null ? "אין מחיר לעיצוב הזה" : `המחיר עודכן: ${money(total, quote.currency)}`);
-  lastTotal = total;
-}
-
-function describe(view) {
-  const issues = view.issues.length ? `<p><strong>${view.issues.length} בעיות לתיקון:</strong> ${view.issues.map((i) => esc(i.message)).join(" · ")}</p>` : "";
-  $("#describe-body").innerHTML = specTable(specRows(view.data, S.materials)) + issues;
-}
-
 function render() {
   if (!S.view) return;
-  const focus = focusKey(document.activeElement);
   const { view, step } = S;
   const locked = view.locked && !orderMode;
   $("#logo").innerHTML = LOGO;
@@ -123,18 +103,75 @@ function render() {
       ${iss.fix && !locked ? `<button class="btn primary sm" data-fix="${i}">${esc(iss.fix.label)}</button>` : ""}</div>`).join("");
   document.querySelectorAll("[data-mode]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.mode === S.mode)));
   $("#doors-btn").textContent = S.doorsOpen ? "סגירת דלתות" : "פתיחת דלתות";
+  $("#clothes-btn").setAttribute("aria-pressed", String(S.clothes));
+  $("#build-btn").disabled = S.mode === "lines";
+  $("#clothes-btn").disabled = S.mode === "lines";  // the drawing view never shows clothes
+  const night = S.lighting && S.mode !== "lines";
+  $("#light-btn").setAttribute("aria-pressed", String(S.lighting));
+  $("#light-btn").disabled = S.mode === "lines";
+  $(".stage").classList.toggle("night", night);
   viewer.update(view.data, S.options.constraints, { selected: S.selected, mode: S.mode, doorsOpen: S.doorsOpen,
     badCells: view.issues.filter((i) => i.cell != null).map((i) => [i.wall, i.cell]) });
-  describe(view);
-  announcePrice(quote);
+  renderDescription();
   chat.refresh();
-  restoreFocus(focus);
+}
+
+/** The assembly started or ended. The two buttons swap, and keyboard focus goes with them. */
+function onAssembly(running) {
+  const build = $("#build-btn"), skip = $("#skip-btn"), focused = document.activeElement;
+  skip.hidden = !running;
+  if (running && focused === build) skip.focus();
+  build.disabled = running || S.mode === "lines";
+  if (!running && focused === skip) build.focus();
+}
+
+function renderDescription() {
+  const { summary, cells } = describeDesign(S.view.data, S.materials);
+  $("#design-summary").textContent = summary;
+  const box = $(".desc-cells");
+  const had = box.contains(document.activeElement) ? document.activeElement.dataset : null;
+  const sel = S.selected;
+  const active = had ? [Number(had.wall), Number(had.cell)] : sel ? [sel.wall, sel.cell] : [0, 0];
+  box.innerHTML = cells.map((c, i) => `${i && c.cell === 0 ? '<span class="wall-break" aria-hidden="true"></span>' : ""}<button type="button"
+      data-act="cell" data-wall="${c.wall}" data-cell="${c.cell}" aria-pressed="${!!sel && sel.wall === c.wall && sel.cell === c.cell}"
+      tabindex="${c.wall === active[0] && c.cell === active[1] ? 0 : -1}">${esc(c.label)}</button>`).join("");
+  if (!box.querySelector('[tabindex="0"]')) box.querySelector("button")?.setAttribute("tabindex", "0");
+  if (had) box.querySelector(`[data-wall="${had.wall}"][data-cell="${had.cell}"]`)?.focus();
+}
+
+/** Roving focus in the cell list. RTL: ArrowLeft is the next cell. Arrows stop at the end of a wall. */
+function onCellKey(e) {
+  const btn = e.target.closest(".desc-cells button");
+  if (!btn) return;
+  const all = [...document.querySelectorAll(".desc-cells button")];
+  const wall = Number(btn.dataset.wall), walls = S.view.data.walls.length;
+  const inWall = all.filter((b) => Number(b.dataset.wall) === wall);
+  const i = inWall.indexOf(btn);
+  let to = null;
+  if (e.key === "ArrowLeft" || e.key === "ArrowDown") {
+    to = inWall[i + 1];
+    if (!to) announce(walls > 1 ? `סוף קיר ${wall + 1}` : "התא האחרון");
+  } else if (e.key === "ArrowRight" || e.key === "ArrowUp") {
+    to = inWall[i - 1];
+    if (!to) announce(walls > 1 ? `תחילת קיר ${wall + 1}` : "התא הראשון");
+  } else if (e.key === "Home") to = inWall[0];
+  else if (e.key === "End") to = inWall[inWall.length - 1];
+  else if (e.key === "PageDown" || e.key === "PageUp") {
+    const w = wall + (e.key === "PageDown" ? 1 : -1);
+    to = all.find((b) => Number(b.dataset.wall) === w);
+    if (!to) announce(e.key === "PageDown" ? "זה הקיר האחרון" : "זה הקיר הראשון");
+  } else return;
+  e.preventDefault();
+  if (!to) return;
+  all.forEach((b) => b.setAttribute("tabindex", "-1"));
+  to.setAttribute("tabindex", "0");
+  to.focus();
 }
 
 // ---------- actions ----------
 
 const cellOf = () => S.selected && S.view.data.walls[S.selected.wall]?.cells[S.selected.cell];
-const goStep = (n) => { set({ step: n, visited: new Set([...S.visited, n]) }); announce(`שלב ${n} מתוך 4: ${STEPS[n - 1]}`); };
+const goStep = (n) => set({ step: n, visited: new Set([...S.visited, n]) });
 
 async function ensureUser(reason) {
   return auth.user || (await authModal(reason));
@@ -147,7 +184,7 @@ async function save() {
     set({ view: await api(`/configurations/${S.view.id}/save`, { method: "POST", configId: S.view.id }) });
     guest.drop(S.view.id);
     toast("העיצוב נשמר באזור האישי");
-  } catch (err) { toast(err.message); }
+  } catch (err) { toast(err.message, undefined, { error: true }); }
 }
 
 async function submit() {
@@ -159,7 +196,7 @@ async function submit() {
     S = { ...S, order };
     await reload();
   } catch (err) {
-    toast(err.message);
+    toast(err.message, undefined, { error: true });
     await reload();
   }
 }
@@ -169,7 +206,7 @@ async function revise() {
   try {
     await api(`/admin/orders/${orderMode}/revision`, { method: "POST", body: { notes: $("#rev-note")?.value || "" } });
     location.href = `admin.html?order=${orderMode}`;
-  } catch (err) { toast(err.message); }
+  } catch (err) { toast(err.message, undefined, { error: true }); }
 }
 
 async function saveToCatalog() {
@@ -188,16 +225,14 @@ async function saveToCatalog() {
     await api("/admin/catalog/models", { method: "POST", body: { config_id: S.view.id, title: result.title,
       description: result.description, fixed_price: result.price === "" ? null : Number(result.price) } });
     toast("הדגם נוסף לקטלוג");
-  } catch (err) { toast(err.message); }
+  } catch (err) { toast(err.message, undefined, { error: true }); }
 }
 
 function onDimension(input) {
-  const field = input.closest(".field");
   const [lo, hi] = [Number(input.min), Number(input.max)];
   const v = Number(input.value);
   const ok = input.value !== "" && Number.isFinite(v) && v >= lo && v <= hi;
-  field.classList.toggle("err", !ok);
-  input.setAttribute("aria-invalid", String(!ok));
+  setFieldError(input, ok ? null : `הערך חייב להיות בין ${lo} ל-${hi} ס״מ`);
   if (!ok) return;  // the 3D keeps the last valid value until the field is fixed
   change("set_dimensions", { [input.dataset.dim]: Math.round(v * 10), wall: Number(input.dataset.wall) });
 }
@@ -213,7 +248,7 @@ document.addEventListener("click", (e) => {
     case "category": return change("set_category", { category: v, walls: v === "walkin" ? 2 : 1 });
     case "walls": return change("set_category", { category: "walkin", walls: Number(v) });
     case "template": return change("apply_template", { name: v });
-    case "cell": return set({ selected: { wall: Number(t.dataset.wall), cell: Number(t.dataset.cell) } });
+    case "cell": return set({ selected: { wall: Number(t.dataset.wall), cell: Number(t.dataset.cell) }, step: 2, visited: new Set([...S.visited, 2]) });
     case "kind": return cell && change("update_cell", { ...S.selected, kind: v });
     case "count": return cell && change("update_cell", { ...S.selected, [t.dataset.field]: cell[t.dataset.field] + Number(t.dataset.delta) });
     case "material": return change("set_appearance", { material: v });
@@ -234,17 +269,18 @@ document.addEventListener("change", (e) => {
 });
 
 $("#doors-btn").addEventListener("click", () => { S = { ...S, doorsOpen: !S.doorsOpen }; viewer.setDoors(S.doorsOpen); render(); });
-$("#fit-btn").addEventListener("click", () => viewer.fit());
-
-// Keyboard alternative to dragging the 3D view (WCAG 2.5.7). Only when the stage itself has focus.
-const KEYS = { ArrowLeft: { yaw: -0.15 }, ArrowRight: { yaw: 0.15 }, ArrowUp: { pitch: -0.1 }, ArrowDown: { pitch: 0.1 },
-               "+": { zoom: 0.85 }, "=": { zoom: 0.85 }, "-": { zoom: 1.18 }, _: { zoom: 1.18 } };
-$(".stage").addEventListener("keydown", (e) => {
-  if (e.target !== e.currentTarget || !viewer) return;
-  if (e.key === "0") { e.preventDefault(); return viewer.fit(); }
-  if (KEYS[e.key]) { e.preventDefault(); viewer.nudge(KEYS[e.key]); }
+$("#clothes-btn").addEventListener("click", () => { S = { ...S, clothes: !S.clothes }; viewer.setClothes(S.clothes); render(); });
+$("#light-btn").addEventListener("click", () => { S = { ...S, lighting: !S.lighting }; viewer.setLighting(S.lighting); render(); });
+$("#build-btn").addEventListener("click", () => {
+  if (viewer.assemble()) announce("מציג איך הארון נבנה: גוף, מחיצות, מדפים, מגירות ודלתות, לפי מה שיש בארון");
 });
-mountA11y();
+$("#skip-btn").addEventListener("click", () => viewer.skipAssembly());
+$("#fit-btn").addEventListener("click", () => viewer.fit());
+document.querySelectorAll("[data-view]").forEach((b) => b.addEventListener("click", () => {
+  if (b.dataset.view === "rotate") viewer.rotate(Number(b.dataset.v)); else viewer.zoom(Number(b.dataset.v));
+}));
+$(".desc-cells").addEventListener("keydown", onCellKey);
+initA11yMenu($("#a11y-btn"));
 
 start().catch((err) => {
   $("#panel").innerHTML = `<div class="alert" role="alert">${esc(err.message)}</div><p><a href="index.html">חזרה לדף הבית</a></p>`;

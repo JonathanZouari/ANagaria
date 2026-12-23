@@ -1,31 +1,85 @@
 // Carpenter / admin: order inbox and professional review, customers, catalog, materials, price list, dimension limits.
 import { api, auth } from "./api.js";
-import { authModal, elevationSVG, esc, footer, header, LABELS, materialNames, money, priceLines, specRows, specTable, toast } from "./ui.js";
+import { createdAt, dayKey, filterByDay, groupByStatus } from "./orders-board.js";
+import { announce, authModal, elevationSVG, esc, footer, header, LABELS, materialNames, money, priceLines, specRows, specTable, toast } from "./ui.js";
 
 header("admin");
 footer();
 const params = new URLSearchParams(location.search);
 const view = document.getElementById("view");
-const TABS = { orders: "הזמנות", customers: "לקוחות", catalog: "קטלוג", materials: "חומרים", pricing: "מחירון", constraints: "מגבלות מידות", accessibility: "פניות נגישות" };
+const TABS = { orders: "הזמנות", customers: "לקוחות", catalog: "קטלוג", materials: "חומרים", pricing: "מחירון", constraints: "מגבלות מידות", a11y: "פניות נגישות" };
 let tab = params.get("tab") || "orders", names = {};
 
 function tabs() {
   document.getElementById("tabs").innerHTML = Object.entries(TABS).map(([k, l]) =>
-    `<a class="chip soft" style="display:inline-flex;align-items:center;text-decoration:none" href="admin.html?tab=${k}" ${k === tab ? 'aria-current="page"' : ""}>${l}</a>`).join("");
+    `<a class="chip soft" style="display:inline-flex;align-items:center;text-decoration:none" href="admin.html?tab=${k}" aria-pressed="${k === tab}" ${k === tab ? 'aria-current="page"' : ""}>${l}</a>`).join("");
 }
 
 // ---------- orders ----------
 
-async function orders() {
+const orderDate = (o) => createdAt(o).toLocaleDateString("he-IL");
+
+// The board is the default; the table opens with view=table, or from a link with a status filter.
+const orders = () => (params.get("view") === "table" || params.get("status") ? ordersTable() : ordersBoard());
+
+const orderCard = (o) => `<li><a class="order-card" href="admin.html?order=${o.id}">
+  <strong>הזמנה ${o.id}</strong><span>${esc(o.customer?.name)}</span>
+  <span class="order-meta"><span class="price">${money(o.current.quote?.total, o.current.quote?.currency)}</span>
+  <time datetime="${dayKey(createdAt(o))}">${orderDate(o)}</time></span></a></li>`;
+
+/** Read-only board: one column per status. Statuses change only through the actions in the order screen. */
+async function ordersBoard() {
+  const list = await api("/admin/orders");
+  view.innerHTML = `<div class="board-bar">
+      <form class="board-filter" aria-label="סינון לפי תאריך יצירה">
+        <div class="field"><label for="from">מתאריך</label><input id="from" type="date" value="${esc(params.get("from"))}"></div>
+        <div class="field"><label for="to">עד תאריך</label><input id="to" type="date" value="${esc(params.get("to"))}"></div>
+        <button class="btn" type="reset">ניקוי סינון</button>
+      </form>
+      <a class="btn" href="admin.html?tab=orders&view=table">תצוגת טבלה</a>
+    </div>
+    <p class="field-error" id="range-err" hidden>התאריך ב"מתאריך" מאוחר מהתאריך ב"עד תאריך".</p>
+    <div class="board" aria-live="off"></div>`;
+  const form = view.querySelector("form"), from = form.querySelector("#from"), to = form.querySelector("#to");
+  const err = view.querySelector("#range-err");
+
+  const draw = () => {
+    const shown = filterByDay(list, from.value, to.value), bad = Boolean(from.value && to.value && from.value > to.value);
+    view.querySelector(".board").innerHTML = groupByStatus(shown, Object.keys(LABELS.status)).map(([status, items], i) =>
+      `<section class="board-col" data-status="${esc(status)}" aria-labelledby="col-${i}">
+        <h2 id="col-${i}">${LABELS.status[status] || esc(status)} <span class="badge">${items.length}<span class="sr-only"> הזמנות</span></span></h2>
+        ${items.length ? `<ul>${items.map(orderCard).join("")}</ul>` : `<p class="small">אין הזמנות</p>`}</section>`).join("");
+    err.hidden = !bad;
+    for (const el of [from, to]) {
+      el.setAttribute("aria-invalid", bad);
+      bad ? el.setAttribute("aria-describedby", "range-err") : el.removeAttribute("aria-describedby");
+    }
+    return shown.length;
+  };
+  const update = () => {
+    const count = draw();
+    // Kept in the address, so going back from an order returns to the same filter.
+    for (const el of [from, to]) el.value ? params.set(el.id, el.value) : params.delete(el.id);
+    history.replaceState(null, "", `admin.html${params.size ? `?${params}` : ""}`);
+    if (err.hidden) announce(`מוצגות ${count} הזמנות`);
+  };
+  form.addEventListener("change", update);
+  form.addEventListener("submit", (e) => e.preventDefault());
+  // Not the native reset: it would restore the dates the page was opened with.
+  form.addEventListener("reset", (e) => { e.preventDefault(); from.value = to.value = ""; update(); });
+  draw();
+}
+
+async function ordersTable() {
   const status = params.get("status") || "";
   const list = await api(`/admin/orders${status ? `?status=${encodeURIComponent(status)}` : ""}`);
   const filter = [["", "הכול"], ...Object.entries(LABELS.status)].map(([k, l]) =>
-    `<a class="chip soft" style="display:inline-flex;align-items:center;text-decoration:none" href="admin.html?tab=orders&status=${k}" ${k === status ? 'aria-current="true"' : ""}>${l}</a>`).join("");
-  view.innerHTML = `<div class="chips" style="margin-bottom:16px">${filter}</div>${list.length ? `<table class="spec">
+    `<a class="chip soft" style="display:inline-flex;align-items:center;text-decoration:none" href="admin.html?tab=orders&view=table&status=${k}" aria-pressed="${k === status}">${l}</a>`).join("");
+  view.innerHTML = `<div class="board-bar"><div class="chips">${filter}</div><a class="btn" href="admin.html?tab=orders">תצוגת לוח</a></div>${list.length ? `<table class="spec">
     <tr><th>הזמנה</th><th>לקוח</th><th>מצב</th><th>סכום</th><th>תאריך</th></tr>
     ${list.map((o) => `<tr><td><a href="admin.html?order=${o.id}">הזמנה ${o.id}</a></td><td>${esc(o.customer?.name)}</td>
       <td><span class="badge ${o.status === "SUBMITTED" ? "on" : ""}">${LABELS.status[o.status] || esc(o.status)}</span></td>
-      <td class="price">${money(o.current.quote?.total, o.current.quote?.currency)}</td><td>${new Date(o.created_at).toLocaleDateString("he-IL")}</td></tr>`).join("")}</table>`
+      <td class="price">${money(o.current.quote?.total, o.current.quote?.currency)}</td><td>${orderDate(o)}</td></tr>`).join("")}</table>`
     : `<p class="muted">אין הזמנות.</p>`}`;
 }
 
@@ -41,10 +95,12 @@ async function orderDetail(id) {
   } else if (o.status !== "PAID") {
     actions = `<p><a class="btn" href="${editLink}">תיקון נוסף של העיצוב</a></p>`;
   } else {
-    actions = `<p class="ok-note"><strong>שולם.</strong> זה המפרט הסופי לייצור (אסמכתת תשלום נשמרה). <button class="btn sm" onclick="print()">הדפסה</button></p>`;
+    actions = `<p class="ok-note"><strong>שולם.</strong> זה המפרט הסופי לייצור (אסמכתת תשלום נשמרה).</p>
+      <button class="btn primary" type="button" data-pdf>הורדת מפרט PDF</button>
+      <p class="small">הקובץ נשמר באחסון בפעם הראשונה, ומאז מתקבל תמיד אותו קובץ.</p>`;
   }
   view.innerHTML = `<a class="small" href="admin.html">→ לכל ההזמנות</a>
-    <h2 style="font-size:28px;margin-top:8px">הזמנה ${o.id} · <span class="badge on">${LABELS.status[o.status] || esc(o.status)}</span></h2>
+    <h2 style="font-size:1.75rem;margin-top:8px">הזמנה ${o.id} · <span class="badge on">${LABELS.status[o.status] || esc(o.status)}</span></h2>
     <p>${esc(o.customer?.name)} · <span dir="ltr">${esc(o.customer?.email)}</span> · <span dir="ltr">${esc(o.customer?.phone)}</span></p>
     ${o.carpenter_note ? `<p class="small">הערה אחרונה: ${esc(o.carpenter_note)}</p>` : ""}
     <div style="display:flex;gap:24px;flex-wrap:wrap;align-items:flex-start;margin:16px 0">
@@ -53,13 +109,25 @@ async function orderDetail(id) {
       <div class="card" style="flex:1;min-width:280px"><h3>הצעת מחיר</h3>${priceLines(o.current.quote)}
         ${o.payment ? `<p class="small" style="margin-top:10px">תשלום: ${esc(o.payment.status)} · ${money(o.payment.amount, o.payment.currency)} · גרסה ${o.payment.version}</p>` : ""}</div>
     </div>${actions}`;
+  view.querySelector("[data-pdf]")?.addEventListener("click", async (e) => {
+    const button = e.currentTarget;
+    button.disabled = true;
+    try {
+      const url = URL.createObjectURL(await api(`/admin/orders/${o.id}/pdf`, { method: "POST", blob: true }));
+      const a = Object.assign(document.createElement("a"), { href: url, download: `order-${o.id}-v${o.current.version}.pdf` });
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+      toast("המפרט נשמר והורד");
+    } catch (err) { toast(err.message, undefined, { error: true }); }
+    button.disabled = false;
+  });
   view.querySelector("[data-approve]")?.addEventListener("click", async (e) => {
     e.target.disabled = true;
     try {
       await api(`/admin/orders/${o.id}/review`, { method: "POST", body: { notes: view.querySelector("#notes").value } });
       toast("ההזמנה אושרה. קישור לתשלום נשלח ללקוח.");
       orderDetail(id);
-    } catch (err) { toast(err.message); e.target.disabled = false; }
+    } catch (err) { toast(err.message, undefined, { error: true }); e.target.disabled = false; }
   });
 }
 
@@ -88,7 +156,7 @@ async function catalog() {
       await api(`/admin/catalog/models/${tr.dataset.id}`, { method: "PATCH", body: { title: tr.querySelector('[name="title"]').value,
         active: tr.querySelector('[name="active"]').checked, ...(price === "" ? { clear_fixed_price: true } : { fixed_price: Number(price) }) } });
       toast("נשמר");
-    } catch (err) { toast(err.message); }
+    } catch (err) { toast(err.message, undefined, { error: true }); }
   }));
 }
 
@@ -107,7 +175,7 @@ async function materials() {
     const body = { code: v("code").value.trim(), name: v("name").value, color: v("color").value, edge: v("edge").value,
                    sort: Number(v("sort").value), active: v("active").checked };
     try { await api(`/admin/materials/${encodeURIComponent(body.code)}`, { method: "PUT", body }); toast("נשמר"); materials(); }
-    catch (err) { toast(err.message); }
+    catch (err) { toast(err.message, undefined, { error: true }); }
   }));
 }
 
@@ -149,35 +217,29 @@ async function rules(kind) {
   view.querySelector("form").addEventListener("submit", async (e) => {
     e.preventDefault();
     try { const res = await api(`/admin/rules/${kind}`, { method: "PUT", body: collect(r.data) }); toast(`פורסמה גרסה ${res.version}`); rules(kind); }
-    catch (err) { toast(err.message); }
+    catch (err) { toast(err.message, undefined, { error: true }); }
   });
 }
 
-// ---------- accessibility requests (statement contact form) ----------
+// ---------- accessibility requests ----------
 
-async function accessibility() {
-  const list = await api("/admin/accessibility");
-  const today = new Date();
-  const row = (r) => {
-    const due = new Date(r.due_at), late = r.status === "open" && due < today;
-    return `<tr><td>${new Date(r.created_at).toLocaleDateString("he-IL")}</td>
-      <td>${esc(r.name)}<br><span dir="ltr" class="small">${esc(r.email || r.phone)}</span></td>
-      <td>${r.page ? `<span class="small">${esc(r.page)}</span><br>` : ""}${esc(r.message)}</td>
-      <td>${late ? `<strong style="color:var(--bad)">באיחור · ${due.toLocaleDateString("he-IL")}</strong>` : due.toLocaleDateString("he-IL")}</td>
-      <td><span class="badge ${r.status === "handled" ? "done" : "on"}">${r.status === "handled" ? "טופל" : "פתוח"}</span></td>
-      <td><button class="btn sm" data-req="${r.id}" data-to="${r.status === "handled" ? "open" : "handled"}">${r.status === "handled" ? "פתיחה מחדש" : "סימון כטופל"}</button></td></tr>`;
-  };
-  view.innerHTML = `<p class="small">פניות מטופס הצהרת הנגישות. לפי החוק יש 60 יום לתקן בעיה שדווחה.</p>
-    ${list.length ? `<table class="spec"><caption class="sr-only">פניות נגישות</caption>
-      <tr><th scope="col">התקבלה</th><th scope="col">פונה</th><th scope="col">הפנייה</th><th scope="col">לטפל עד</th><th scope="col">מצב</th><th scope="col"><span class="sr-only">פעולה</span></th></tr>
-      ${list.map(row).join("")}</table>` : `<p class="muted">אין פניות.</p>`}`;
-  view.querySelectorAll("[data-req]").forEach((b) => b.addEventListener("click", async () => {
+async function a11y() {
+  const list = await api("/admin/accessibility/requests");
+  view.innerHTML = list.length ? `<table class="spec stack">
+    <tr><th>תאריך</th><th>שם</th><th>פרטי קשר</th><th>עמוד</th><th>הפנייה</th><th>לטפל עד</th><th>מצב</th></tr>
+    ${list.map((r) => `<tr><td>${new Date(r.created_at).toLocaleDateString("he-IL")}</td><td>${esc(r.name)}</td>
+      <td><span dir="ltr">${esc(r.contact)}</span></td><td>${esc(r.page || "")}</td><td style="white-space:pre-wrap">${esc(r.message)}</td>
+      <td>${r.overdue ? `<strong style="color:var(--bad)">באיחור</strong> · ` : ""}${new Date(r.due_at).toLocaleDateString("he-IL")}</td>
+      <td><button class="btn sm" data-a11y-id="${r.id}" data-status="${r.status === "open" ? "handled" : "open"}">
+        ${r.status === "open" ? "סימון כטופל" : "פתיחה מחדש"}</button> <span class="badge ${r.status === "open" ? "on" : "done"}">${r.status === "open" ? "פתוחה" : "טופלה"}</span></td></tr>`).join("")}</table>`
+    : `<p class="muted">אין פניות נגישות.</p>`;
+  view.querySelectorAll("[data-a11y-id]").forEach((b) => b.addEventListener("click", async () => {
     try {
-      await api(`/admin/accessibility/${b.dataset.req}`, { method: "PATCH", body: { status: b.dataset.to } });
-      toast(b.dataset.to === "handled" ? "הפנייה סומנה כטופלה" : "הפנייה נפתחה מחדש");
-      await accessibility();
-      view.querySelector(`[data-req="${b.dataset.req}"]`)?.focus();
-    } catch (err) { toast(err.message); }
+      await api(`/admin/accessibility/requests/${b.dataset.a11yId}`, { method: "PATCH", body: { status: b.dataset.status } });
+      toast(b.dataset.status === "handled" ? "הפנייה סומנה כטופלה" : "הפנייה נפתחה מחדש");
+      await a11y();
+      view.querySelector(`[data-a11y-id="${b.dataset.a11yId}"]`)?.focus();
+    } catch (err) { toast(err.message, undefined, { error: true }); }
   }));
 }
 
@@ -193,7 +255,7 @@ async function boot() {
   names = await materialNames();
   try {
     if (params.get("order")) return await orderDetail(params.get("order"));
-    await { orders, customers, catalog, materials, pricing: () => rules("pricing"), constraints: () => rules("constraints"), accessibility }[tab]?.();
+    await { orders, customers, catalog, materials, pricing: () => rules("pricing"), constraints: () => rules("constraints"), a11y }[tab]?.();
   } catch (err) {
     view.innerHTML = `<div class="alert" role="alert">${esc(err.message)}</div>`;
   }
