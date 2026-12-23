@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>איך הארון נבנה · הנגריה</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;700&display=swap">
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/assembly.css">
+  <script type="importmap">
+    { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+                   "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/" } }
+  </script>
+  <script src="js/prefs.js"></script>
+  <script src="js/env.js"></script>
+</head>
+<body>
+<main>
+<div class="story" id="story">
+  <div class="story-stage" id="stage" role="group" tabindex="-1" aria-label="תצוגת תלת-ממד של הארון" aria-describedby="stage-keys"></div>
+  <p class="story-status" id="status" role="status">טוענים את הארון…</p>
+  <section><div class="story-card">
+    <h1>איך הארון נבנה</h1>
+    <p>גוללים למטה, והארון נפתח, מתפרק לחלקים ומורכב מחדש. בכל רגע אפשר לעצור, להתקרב ולהסתובב סביבו.</p>
+    <p class="small">ארון לדוגמה: 180 × 220 × 60 ס״מ.</p>
+  </div></section>
+  <section><div class="story-card">
+    <h2>קודם מציצים פנימה</h2>
+    <p>ארבע דלתות נפתחות אל תאי התלייה והמדפים. באמצע נשארים מדף פתוח ושלוש מגירות.</p>
+  </div></section>
+  <section><div class="story-card">
+    <h2>41 חלקים, כל אחד במידה שלו</h2>
+    <p>לוחות אלון, דלתות מחורצות בירוק, ידיות פליז ומסילות מתכת. כל חלק נחתך בנפרד.</p>
+  </div></section>
+  <section><div class="story-card">
+    <h2>מתחילים מהגוף</h2>
+    <p>הבסיס והדפנות עומדים ראשונים. אחריהם נכנסים המחיצות, הגב והלוח העליון.</p>
+  </div></section>
+  <section><div class="story-card">
+    <h2>ממלאים את הפנים</h2>
+    <p>המדפים ומוטות התלייה נכנסים למקום, ואז המגירות מחליקות על המסילות.</p>
+  </div></section>
+  <section><div class="story-card">
+    <h2>דלתות, ידיות, והארון מוכן</h2>
+    <p>בסוף מחברים את הארון לקיר בשתי זוויות. עכשיו תורכם לעצב ארון משלכם.</p>
+    <a class="btn primary" href="designer.html?category=wardrobe">מתחילים לעצב</a>
+  </div></section>
+  <div class="explore-bar" id="explore-bar" hidden>
+    <button class="btn primary" id="explore" type="button">עצירה וסיבוב 360°</button>
+    <p class="small">התצוגה להמחשה בלבד, לא שרטוט ייצור</p>
+  </div>
+  <div class="part-info" id="part-info" hidden>
+    <div><b id="part-name"></b><span class="small" id="part-size"></span></div>
+    <button class="btn" id="part-close" type="button">כל החלקים</button>
+  </div>
+  <div class="tools" id="tools" role="group" aria-label="חקירת הארון בתלת-ממד" hidden>
+    <div class="row">
+      <p class="state" id="t-state"></p>
+      <p class="small push">התצוגה להמחשה בלבד, לא שרטוט ייצור.</p>
+    </div>
+    <div class="steps-line">
+      <button class="btn" id="t-play" type="button">ניגון</button>
+      <input type="range" id="t-step" min="0" max="400" value="0" aria-label="שלב הפירוק וההרכבה">
+      <button class="btn" id="t-skip" type="button">דילוג לסוף</button>
+    </div>
+    <div class="row">
+      <button class="btn icon" id="t-in" type="button" aria-label="התקרבות"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+      <button class="btn icon" id="t-out" type="button" aria-label="התרחקות"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/></svg></button>
+      <button class="btn icon" id="t-right" type="button" aria-label="סיבוב ימינה"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 5v6h-6M20 11a8 8 0 1 0-2 6"/></svg></button>
+      <button class="btn icon" id="t-left" type="button" aria-label="סיבוב שמאלה"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5v6h6M4 11a8 8 0 1 1 2 6"/></svg></button>
+      <button class="btn" id="t-auto" type="button" aria-pressed="false">סיבוב אוטומטי</button>
+      <button class="btn" id="t-xray" type="button" aria-pressed="false">רנטגן</button>
+      <label for="t-part">חלק:</label>
+      <select id="t-part"><option value="">כל החלקים</option></select>
+      <button class="btn" id="t-reset" type="button">איפוס</button>
+      <button class="btn primary push" id="t-exit" type="button">חזרה לגלילה</button>
+    </div>
+    <p class="small keys" id="stage-keys">במקלדת, כשהתצוגה בפוקוס: חצים לסיבוב, + ו-− לזום, 0 לאיפוס. Escape חוזר לגלילה.</p>
+  </div>
+</div>
+<section class="wrap describe" aria-labelledby="describe-title">
+  <h2 id="describe-title">תיאור הארון בטקסט</h2>
+  <p>ארון לדוגמה ברוחב 180, בגובה 220 ובעומק 60 ס״מ, עם שלושה תאים ברוחב שווה. התצוגה להמחשה בלבד, לא שרטוט ייצור.</p>
+  <ul>
+    <li><b>תא שמאלי:</b> מדף למטה, מוט תלייה ומעליו מדף עליון, מאחורי שתי דלתות ירוקות מחורצות.</li>
+    <li><b>תא אמצעי, בלי דלתות:</b> שלוש מגירות, מדף פתוח מעליהן, מוט תלייה ומדף עליון.</li>
+    <li><b>תא ימני:</b> חמישה מדפים, מאחורי שתי דלתות ירוקות מחורצות.</li>
+  </ul>
+  <p>הגוף, המדפים וחזיתות המגירות בגוון אלון, והידיות בגוון פליז.</p>
+  <details>
+    <summary>כל 41 החלקים והמידות שלהם (מידות לדוגמה)</summary>
+    <div class="table-scroll" role="region" aria-label="טבלת החלקים" tabindex="0">
+      <table class="spec">
+        <thead><tr><th scope="col">חלק</th><th scope="col">כמות</th><th scope="col">מידות במ״מ</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">דפנות</th><td>2</td><td><bdi dir="ltr">2200 × 580 × 18</bdi></td></tr>
+          <tr><th scope="row">לוח עליון ולוח תחתון</th><td>2</td><td><bdi dir="ltr">1764 × 572 × 18</bdi></td></tr>
+          <tr><th scope="row">צוקל</th><td>1</td><td><bdi dir="ltr">1764 × 80 × 18</bdi></td></tr>
+          <tr><th scope="row">גב</th><td>1</td><td><bdi dir="ltr">2102 × 1764 × 8</bdi></td></tr>
+          <tr><th scope="row">מחיצות</th><td>2</td><td><bdi dir="ltr">2084 × 572 × 18</bdi></td></tr>
+          <tr><th scope="row">מדפים</th><td>9</td><td><bdi dir="ltr">576 × 550 × 18</bdi></td></tr>
+          <tr><th scope="row">מוטות תלייה</th><td>2</td><td><bdi dir="ltr">576 × 52 × 52</bdi></td></tr>
+          <tr><th scope="row">מסילות למגירות</th><td>6</td><td><bdi dir="ltr">450 × 42 × 14</bdi></td></tr>
+          <tr><th scope="row">ארגזי מגירות</th><td>3</td><td><bdi dir="ltr">544 × 480 × 150</bdi></td></tr>
+          <tr><th scope="row">חזיתות מגירות</th><td>3</td><td><bdi dir="ltr">570 × 200 × 18</bdi></td></tr>
+          <tr><th scope="row">דלתות</th><td>4</td><td><bdi dir="ltr">2116 × 297 × 18</bdi></td></tr>
+          <tr><th scope="row">ידיות</th><td>4</td><td><bdi dir="ltr">320 × 38 × 12</bdi></td></tr>
+          <tr><th scope="row">זוויות לקיר</th><td>2</td><td><bdi dir="ltr">60 × 60 × 50</bdi></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </details>
+</section>
+</main>
+<script type="module">
+  import { header, footer } from "./js/ui.js";
+  import { startStory } from "./js/assembly.js";
+  header("assembly"); footer();
+  startStory();
+</script>
+</body>
+</html>
