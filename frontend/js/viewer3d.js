@@ -5,10 +5,14 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { CSS2DObject, CSS2DRenderer } from "three/addons/renderers/CSS2DRenderer.js";
 import { cellWidth, doorCount, hasRail } from "./geometry.js";
 
+const PART_KINDS = ["body", "dividers", "shelves", "drawers", "doors"];  // the order a wall is assembled in
 const M = (mm) => mm / 1000;
 const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim() || "#888";
 // The device setting or the site's "stop animations" preference (js/prefs.js) turns motion off.
 const REDUCED = () => matchMedia("(prefers-reduced-motion: reduce)").matches || document.documentElement.classList.contains("a11y-calm");
+// Assembly animation ("how it is built"): total length (4 seconds at most, less one slow frame), door opening at its end, drop height in metres, camera sweep in radians.
+const ASSEMBLY = { ms: 3950, doorsMs: 700, drop: 2.2, sweep: 0.9, cameraInMs: 600 };
+const clamp01 = (t) => Math.max(0, Math.min(1, t));
 const ease = (t) => 1 - Math.pow(1 - t, 3); // close to cubic-bezier(.2,.7,.2,1)
 
 function woodTexture(color, edge) {
@@ -57,9 +61,10 @@ export class Viewer {
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.enableDamping = true;
     this.controls.maxPolarAngle = Math.PI * 0.55;
+    this.controls.addEventListener("start", () => this._releaseCamera());
     this.scene.add(new THREE.HemisphereLight(0xffffff, 0x8a7a66, 1.6));
     const sun = new THREE.DirectionalLight(0xffffff, 1.6);
-    sun.position.set(2, 4, 5);
+    sun.position.set(0, 4, 5);  // centred: a side light makes open doors with opposite hinges look like different colours
     this.scene.add(sun);
     this.grid = new THREE.GridHelper(12, 60, css("--ln"), css("--ln"));
     this.scene.add(this.grid);
@@ -94,12 +99,15 @@ export class Viewer {
   }
 
   update(data, c, { selected = null, badCells = [], mode = this.mode, doorsOpen = true } = {}) {
+    this._endAssembly("update");  // an edit always wins over a running assembly
     this.data = data;
     this.mode = mode;
     this.doorTarget = doorsOpen ? 1 : 0;
     this._dispose();
     this.doors = [];
     this.hits = [];
+    this.parts = [];  // { kind, wall, objs } in build order, for the assembly animation
+    this.marks = [];  // selection and problem highlights, hidden while assembling
     const mat = this.materials[data.material] || Object.values(this.materials)[0];
     data.walls.forEach((wall, wi) => this.root.add(this._wall(data, wall, wi, c, mat, selected, badCells)));
     this._dims(data);
@@ -113,6 +121,7 @@ export class Viewer {
 
   /** Keyboard alternative to dragging: rotate by angles (radians) around the target, and zoom by a factor. */
   nudge({ yaw = 0, pitch = 0, zoom = 1 } = {}) {
+    this._releaseCamera();
     const offset = this.camera.position.clone().sub(this.controls.target);
     const s = new THREE.Spherical().setFromVector3(offset);
     s.theta += yaw;
@@ -125,17 +134,105 @@ export class Viewer {
   setMode(mode) { this.mode = mode; this._applyMode(); }
 
   fit() {
+    this._releaseCamera();
+    const pose = this._fitPose();
+    this.controls.target.copy(pose.target);
+    this.camera.position.copy(pose.position);
+    this.controls.update();
+  }
+
+  _fitPose() {
     const box = new THREE.Box3().setFromObject(this.root);
     const size = box.getSize(new THREE.Vector3()), center = box.getCenter(new THREE.Vector3());
     const r = Math.max(size.x, size.y, size.z);
-    this.controls.target.copy(center);
     const walkin = this.data?.category === "walkin";
     // Distance that fits the largest side in the narrower field of view, plus margin for labels.
     const fov = THREE.MathUtils.degToRad(this.camera.fov) * Math.min(1, this.camera.aspect);
     const dist = (r / 2 / Math.tan(fov / 2)) * 1.9;
     const dir = new THREE.Vector3(walkin ? 0.45 : 0.2, 0.15, 1).normalize();
-    this.camera.position.copy(center).addScaledVector(dir, dist);
-    this.controls.update();
+    return { target: center, position: center.clone().addScaledVector(dir, dist) };
+  }
+
+  // ---------- assembly animation ----------
+
+  get assembling() { return !!this.run; }
+
+  /**
+   * Build the current wardrobe piece by piece: wall after wall, and in each wall body, dividers, shelves, drawers, doors.
+   * onStage({ kind, wall }) is called when a stage starts, onEnd("done" | "skip" | "update") once. Ends with the doors open.
+   * Returns the kinds that will be shown. With motion turned off, the stages simply appear and the camera does not sweep.
+   */
+  assemble({ onStage, onEnd }) {
+    this._endAssembly("skip");
+    this.doorT = this.doorTarget = 0;
+    this._animateDoors(true);
+    const order = ({ kind, wall }) => wall * PART_KINDS.length + PART_KINDS.indexOf(kind);
+    const stages = [];
+    [...this.parts].sort((a, b) => order(a) - order(b)).forEach((part) => {
+      const last = stages.at(-1);
+      if (last && last.kind === part.kind && last.wall === part.wall) last.parts.push(part);
+      else stages.push({ kind: part.kind, wall: part.wall, parts: [part] });
+    });
+    const buildMs = ASSEMBLY.ms - (this.doors.length ? ASSEMBLY.doorsMs : 0), slot = buildMs / stages.length;
+    const pieces = stages.flatMap((stage, si) => stage.parts.map(({ objs }, i) => {
+      stage.at = si * slot;
+      const skins = [];  // materials are shared between pieces, so each piece fades with its own copies
+      objs.forEach((obj) => obj.traverse((mesh) => {
+        if (!mesh.isMesh) return;
+        const shared = mesh.material;
+        mesh.material = shared.clone();
+        mesh.material.transparent = true;
+        skins.push({ mesh, shared });
+      }));
+      return { stage, skins, objs: objs.map((obj) => ({ obj, y: obj.position.y })), dur: slot * 0.6,
+               delay: stage.at + (stage.parts.length > 1 ? i / (stage.parts.length - 1) : 0) * slot * 0.4 };
+    }));
+    this.marks.forEach((m) => { m.visible = false; });
+    this.run = { stages, pieces, buildMs, onStage, onEnd, start: performance.now(), stage: null, still: REDUCED(),
+                 camera: { from: { position: this.camera.position.clone(), target: this.controls.target.clone() }, to: this._fitPose() } };
+    this._assemblyFrame(this.run.start);
+    return [...new Set(stages.map((s) => s.kind))];
+  }
+
+  skipAssembly() { this._endAssembly("skip"); }
+
+  /** The customer moved the camera: stop steering it, keep assembling. */
+  _releaseCamera() { if (this.run) this.run.camera = null; }
+
+  _assemblyFrame(now) {
+    const run = this.run, t = Math.max(0, now - run.start);
+    if (t >= ASSEMBLY.ms) return this._endAssembly("done");
+    run.pieces.forEach(({ stage, objs, skins, delay, dur }) => {
+      const p = run.still ? Number(t >= stage.at) : clamp01((t - delay) / dur);
+      // Only the height moves: sliding doors change their own x when they open.
+      objs.forEach(({ obj, y }) => { obj.visible = p > 0; obj.position.y = y + ASSEMBLY.drop * (1 - ease(p)); });
+      skins.forEach(({ mesh }) => { mesh.material.opacity = clamp01(p * 3); });
+    });
+    if (run.camera) {
+      const { from, to } = run.camera, k = run.still ? 1 : ease(clamp01(t / ASSEMBLY.cameraInMs));
+      const angle = run.still ? 0 : ASSEMBLY.sweep * (1 - t / ASSEMBLY.ms);
+      const position = to.position.clone().sub(to.target).applyAxisAngle(this.camera.up, angle).add(to.target);
+      this.camera.position.lerpVectors(from.position, position, k);
+      this.controls.target.lerpVectors(from.target, to.target, k);
+    }
+    if (t >= run.buildMs) this.doorTarget = 1;
+    const stage = run.stages.findLast((s) => t >= s.at);
+    if (stage !== run.stage) { run.stage = stage; run.onStage({ kind: stage.kind, wall: stage.wall }); }
+  }
+
+  /** Put every piece back exactly where it belongs, with the doors open. */
+  _endAssembly(reason) {
+    const run = this.run;
+    if (!run) return;
+    this.run = null;
+    run.pieces.forEach(({ objs, skins }) => {
+      objs.forEach(({ obj, y }) => { obj.visible = true; obj.position.y = y; });
+      skins.forEach(({ mesh, shared }) => { mesh.material.dispose(); mesh.material = shared; });
+    });
+    this.marks.forEach((m) => { m.visible = true; });
+    this.doorT = this.doorTarget = 1;
+    this._animateDoors(true);
+    run.onEnd(reason);
   }
 
   // ---------- building ----------
@@ -155,28 +252,29 @@ export class Viewer {
     if (wi === 1) { g.rotation.y = Math.PI / 2; g.position.set(0, 0, D + W); }
     if (wi === 2) { g.rotation.y = -Math.PI / 2; g.position.set(W0, 0, D); }
 
-    this._box(W, H, 0.006, mat.dark, W / 2, H / 2, 0.003, g);
-    this._box(p, H, D, mat.body, p / 2, H / 2, D / 2, g);
-    this._box(p, H, D, mat.body, W - p / 2, H / 2, D / 2, g);
-    this._box(W, p, D, mat.body, W / 2, p / 2, D / 2, g);
-    this._box(W, p, D, mat.body, W / 2, H - p / 2, D / 2, g);
+    const part = (kind, ...objs) => this.parts.push({ kind, wall: wi, objs });
+    part("body", this._box(W, H, 0.006, mat.dark, W / 2, H / 2, 0.003, g));
+    part("body", this._box(p, H, D, mat.body, p / 2, H / 2, D / 2, g));
+    part("body", this._box(p, H, D, mat.body, W - p / 2, H / 2, D / 2, g));
+    part("body", this._box(W, p, D, mat.body, W / 2, p / 2, D / 2, g));
+    part("body", this._box(W, p, D, mat.body, W / 2, H - p / 2, D / 2, g));
 
     const cw = M(cellWidth(wall)), n = wall.cells.length;
     wall.cells.forEach((cell, ci) => {
       const x0 = ci * cw + (ci === 0 ? p : p / 2), x1 = (ci + 1) * cw - (ci === n - 1 ? p : p / 2);
       const iw = x1 - x0, cx = (x0 + x1) / 2, top = H - p;
-      if (ci) this._box(p, H - 2 * p, D - 0.006, mat.body, ci * cw, H / 2, D / 2 + 0.003, g);
+      if (ci) part("dividers", this._box(p, H - 2 * p, D - 0.006, mat.body, ci * cw, H / 2, D / 2 + 0.003, g));
       let y = p;
       for (let d = 0; d < cell.drawers; d++) {
         const dh = M(c.drawer_height);
-        this._box(iw - 0.004, dh - 0.006, p, mat.body, cx, y + dh / 2, D - p / 2 - 0.02, g);
-        this._box(iw * 0.3, 0.012, 0.012, this.black, cx, y + dh * 0.75, D - 0.02 + 0.004, g);
+        part("drawers", this._box(iw - 0.004, dh - 0.006, p, mat.body, cx, y + dh / 2, D - p / 2 - 0.02, g),
+          this._box(iw * 0.3, 0.012, 0.012, this.black, cx, y + dh * 0.75, D - 0.02 + 0.004, g));
         y += dh;
       }
       const shelfTop = hasRail(cell) ? top - M(c.hang_height) : top;
       for (let s = 1; s <= cell.shelves; s++) {
         const sy = y + ((shelfTop - y) * s) / (cell.shelves + 1);
-        this._box(iw, p, D - 0.04, mat.body, cx, sy, D / 2, g);
+        part("shelves", this._box(iw, p, D - 0.04, mat.body, cx, sy, D / 2, g));
       }
       if (hasRail(cell)) {
         const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, iw, 16), this.metal);
@@ -184,17 +282,20 @@ export class Viewer {
         rail.position.set(cx, top - 0.08, D / 2);
         rail.userData.solid = true;
         g.add(rail);
+        part("shelves", rail);
       }
       const bad = badCells.some((b) => b[0] === wi && b[1] === ci);
       const isSel = selected && selected.wall === wi && selected.cell === ci;
       const hit = this._box(iw, H - 2 * p, D, bad ? this.badMat : isSel ? this.selFill : this.hitMat, cx, H / 2, D / 2, g, false);
       hit.userData.cell = { wall: wi, cell: ci };
       this.hits.push(hit);
+      if (bad || isSel) this.marks.push(hit);
       if (bad || (selected && selected.wall === wi && selected.cell === ci)) {
         const outline = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(iw - 0.01, H - 2 * p - 0.01, D)), bad ? this.badLine : this.selMat);
         outline.position.copy(hit.position);
         outline.userData.always = true;
         g.add(outline);
+        this.marks.push(outline);
       }
     });
     this._doors(data, wall, wi, c, mat, g, W, H, D, p);
@@ -224,6 +325,7 @@ export class Viewer {
         door.userData.door = true;
         addHandle(door, (leftHinge ? 1 : -1) * (cw / 2 - 0.05));
         g.add(pivot);
+        this.parts.push({ kind: "doors", wall: wi, objs: [pivot] });
         this.doors.push((t) => { pivot.rotation.y = (leftHinge ? -1 : 1) * t * THREE.MathUtils.degToRad(100); });
       }
     } else {
@@ -232,6 +334,7 @@ export class Viewer {
         const front = i % 2 === 1, baseX = Math.min(Math.max(pw / 2, (i + 0.5) * (W / count)), W - pw / 2);
         const door = this._box(pw, H - 0.004, p, i === mirrorAt ? this.mirror : mat.body, baseX, H / 2, D + p * (front ? 1.7 : 0.5), g);
         door.userData.door = true;
+        this.parts.push({ kind: "doors", wall: wi, objs: [door] });
         addHandle(door, (i % 2 ? -1 : 1) * (pw / 2 - 0.04));
         const shift = front ? -(W / count) : 0;
         this.doors.push((t) => { door.position.x = baseX + shift * t; });
@@ -334,6 +437,7 @@ export class Viewer {
     const tick = (now) => {
       const dt = (now - last) / 1000;
       last = now;
+      if (this.run) this._assemblyFrame(now);
       if (this.doorT !== this.doorTarget) {
         const step = dt / 0.7;
         this.doorT = this.doorTarget > this.doorT ? Math.min(1, this.doorT + step) : Math.max(0, this.doorT - step);

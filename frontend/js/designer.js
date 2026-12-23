@@ -234,6 +234,30 @@ document.addEventListener("change", (e) => {
 });
 
 $("#doors-btn").addEventListener("click", () => { S = { ...S, doorsOpen: !S.doorsOpen }; viewer.setDoors(S.doorsOpen); render(); });
+
+// "How it is built": display only, the design itself does not change. The stages change too fast to be read aloud,
+// so the caption is hidden from screen readers and they get one message at the start and one at the end.
+const STAGES = { body: "גוף", dividers: "מחיצות", shelves: "מדפים", drawers: "מגירות", doors: "דלתות" };
+const BUILD_END = { done: "ההרכבה הסתיימה", skip: "ההרכבה דולגה, הארון מוצג במלואו" };
+$("#build-btn").addEventListener("click", () => {
+  if (!viewer) return;
+  if (viewer.assembling) return viewer.skipAssembly();
+  const btn = $("#build-btn"), caption = $("#build-stage"), walls = S.view.data.walls.length;
+  S = { ...S, doorsOpen: true };  // the assembly always ends with the doors open
+  $("#doors-btn").textContent = "סגירת דלתות";
+  btn.textContent = "דילוג";
+  caption.hidden = false;
+  const kinds = viewer.assemble({
+    onStage: ({ kind, wall }) => { caption.textContent = STAGES[kind] + (walls > 1 ? `, קיר ${wall + 1}` : ""); },
+    onEnd: (reason) => {
+      btn.textContent = "איך זה נבנה";
+      caption.hidden = true;
+      caption.textContent = "";
+      if (BUILD_END[reason]) announce(BUILD_END[reason]);
+    },
+  });
+  announce(`ההרכבה התחילה: ${kinds.map((k) => STAGES[k]).join(", ")}`);
+});
 $("#fit-btn").addEventListener("click", () => viewer.fit());
 
 // Keyboard alternative to dragging the 3D view (WCAG 2.5.7). Only when the stage itself has focus.
