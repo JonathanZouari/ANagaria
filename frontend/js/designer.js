@@ -2,7 +2,7 @@
 import { api, auth, guest } from "./api.js";
 import { createChat } from "./chat.js";
 import { renderPrice, renderStep, STEPS } from "./panel.js";
-import { authModal, esc, LOGO, modal, toast } from "./ui.js";
+import { announce, authModal, esc, LOGO, modal, money, mountA11y, specRows, specTable, toast } from "./ui.js";
 import { Viewer } from "./viewer3d.js";
 
 const params = new URLSearchParams(location.search);
@@ -72,8 +72,37 @@ function suggestions() {
   return list;
 }
 
+// Re-rendering replaces the panel's buttons, so remember which control had focus and put focus back on its twin.
+const FOCUS_ATTRS = ["data-act", "data-v", "data-field", "data-delta", "data-wall", "data-cell", "data-step", "data-fix"];
+function focusKey(el) {
+  if (!el || el === document.body || !el.closest("#panel, #price, #stepper, #issues")) return null;
+  if (el.id) return `#${CSS.escape(el.id)}`;
+  const attrs = FOCUS_ATTRS.filter((a) => el.hasAttribute(a));
+  return attrs.length ? attrs.map((a) => `[${a}="${CSS.escape(el.getAttribute(a))}"]`).join("") : null;
+}
+function restoreFocus(key) {
+  if (!key || (document.activeElement && document.activeElement !== document.body)) return;
+  const target = document.querySelector(key);
+  if (target && !target.disabled) return target.focus();
+  const heading = $("#panel h1");  // the control is gone or disabled: land on the step heading, not the page top
+  if (heading) { heading.tabIndex = -1; heading.focus(); }
+}
+
+let lastTotal;
+function announcePrice(quote) {
+  const total = quote.available ? quote.total : null;
+  if (lastTotal !== undefined && total !== lastTotal) announce(total == null ? "אין מחיר לעיצוב הזה" : `המחיר עודכן: ${money(total, quote.currency)}`);
+  lastTotal = total;
+}
+
+function describe(view) {
+  const issues = view.issues.length ? `<p><strong>${view.issues.length} בעיות לתיקון:</strong> ${view.issues.map((i) => esc(i.message)).join(" · ")}</p>` : "";
+  $("#describe-body").innerHTML = specTable(specRows(view.data, S.materials)) + issues;
+}
+
 function render() {
   if (!S.view) return;
+  const focus = focusKey(document.activeElement);
   const { view, step } = S;
   const locked = view.locked && !orderMode;
   $("#logo").innerHTML = LOGO;
@@ -96,13 +125,16 @@ function render() {
   $("#doors-btn").textContent = S.doorsOpen ? "סגירת דלתות" : "פתיחת דלתות";
   viewer.update(view.data, S.options.constraints, { selected: S.selected, mode: S.mode, doorsOpen: S.doorsOpen,
     badCells: view.issues.filter((i) => i.cell != null).map((i) => [i.wall, i.cell]) });
+  describe(view);
+  announcePrice(quote);
   chat.refresh();
+  restoreFocus(focus);
 }
 
 // ---------- actions ----------
 
 const cellOf = () => S.selected && S.view.data.walls[S.selected.wall]?.cells[S.selected.cell];
-const goStep = (n) => set({ step: n, visited: new Set([...S.visited, n]) });
+const goStep = (n) => { set({ step: n, visited: new Set([...S.visited, n]) }); announce(`שלב ${n} מתוך 4: ${STEPS[n - 1]}`); };
 
 async function ensureUser(reason) {
   return auth.user || (await authModal(reason));
@@ -203,6 +235,16 @@ document.addEventListener("change", (e) => {
 
 $("#doors-btn").addEventListener("click", () => { S = { ...S, doorsOpen: !S.doorsOpen }; viewer.setDoors(S.doorsOpen); render(); });
 $("#fit-btn").addEventListener("click", () => viewer.fit());
+
+// Keyboard alternative to dragging the 3D view (WCAG 2.5.7). Only when the stage itself has focus.
+const KEYS = { ArrowLeft: { yaw: -0.15 }, ArrowRight: { yaw: 0.15 }, ArrowUp: { pitch: -0.1 }, ArrowDown: { pitch: 0.1 },
+               "+": { zoom: 0.85 }, "=": { zoom: 0.85 }, "-": { zoom: 1.18 }, _: { zoom: 1.18 } };
+$(".stage").addEventListener("keydown", (e) => {
+  if (e.target !== e.currentTarget || !viewer) return;
+  if (e.key === "0") { e.preventDefault(); return viewer.fit(); }
+  if (KEYS[e.key]) { e.preventDefault(); viewer.nudge(KEYS[e.key]); }
+});
+mountA11y();
 
 start().catch((err) => {
   $("#panel").innerHTML = `<div class="alert" role="alert">${esc(err.message)}</div><p><a href="index.html">חזרה לדף הבית</a></p>`;

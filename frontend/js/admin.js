@@ -6,12 +6,12 @@ header("admin");
 footer();
 const params = new URLSearchParams(location.search);
 const view = document.getElementById("view");
-const TABS = { orders: "הזמנות", customers: "לקוחות", catalog: "קטלוג", materials: "חומרים", pricing: "מחירון", constraints: "מגבלות מידות" };
+const TABS = { orders: "הזמנות", customers: "לקוחות", catalog: "קטלוג", materials: "חומרים", pricing: "מחירון", constraints: "מגבלות מידות", accessibility: "פניות נגישות" };
 let tab = params.get("tab") || "orders", names = {};
 
 function tabs() {
   document.getElementById("tabs").innerHTML = Object.entries(TABS).map(([k, l]) =>
-    `<a class="chip soft" style="display:inline-flex;align-items:center;text-decoration:none" href="admin.html?tab=${k}" aria-pressed="${k === tab}" ${k === tab ? 'aria-current="page"' : ""}>${l}</a>`).join("");
+    `<a class="chip soft" style="display:inline-flex;align-items:center;text-decoration:none" href="admin.html?tab=${k}" ${k === tab ? 'aria-current="page"' : ""}>${l}</a>`).join("");
 }
 
 // ---------- orders ----------
@@ -20,7 +20,7 @@ async function orders() {
   const status = params.get("status") || "";
   const list = await api(`/admin/orders${status ? `?status=${encodeURIComponent(status)}` : ""}`);
   const filter = [["", "הכול"], ...Object.entries(LABELS.status)].map(([k, l]) =>
-    `<a class="chip soft" style="display:inline-flex;align-items:center;text-decoration:none" href="admin.html?tab=orders&status=${k}" aria-pressed="${k === status}">${l}</a>`).join("");
+    `<a class="chip soft" style="display:inline-flex;align-items:center;text-decoration:none" href="admin.html?tab=orders&status=${k}" ${k === status ? 'aria-current="true"' : ""}>${l}</a>`).join("");
   view.innerHTML = `<div class="chips" style="margin-bottom:16px">${filter}</div>${list.length ? `<table class="spec">
     <tr><th>הזמנה</th><th>לקוח</th><th>מצב</th><th>סכום</th><th>תאריך</th></tr>
     ${list.map((o) => `<tr><td><a href="admin.html?order=${o.id}">הזמנה ${o.id}</a></td><td>${esc(o.customer?.name)}</td>
@@ -153,6 +153,34 @@ async function rules(kind) {
   });
 }
 
+// ---------- accessibility requests (statement contact form) ----------
+
+async function accessibility() {
+  const list = await api("/admin/accessibility");
+  const today = new Date();
+  const row = (r) => {
+    const due = new Date(r.due_at), late = r.status === "open" && due < today;
+    return `<tr><td>${new Date(r.created_at).toLocaleDateString("he-IL")}</td>
+      <td>${esc(r.name)}<br><span dir="ltr" class="small">${esc(r.email || r.phone)}</span></td>
+      <td>${r.page ? `<span class="small">${esc(r.page)}</span><br>` : ""}${esc(r.message)}</td>
+      <td>${late ? `<strong style="color:var(--bad)">באיחור · ${due.toLocaleDateString("he-IL")}</strong>` : due.toLocaleDateString("he-IL")}</td>
+      <td><span class="badge ${r.status === "handled" ? "done" : "on"}">${r.status === "handled" ? "טופל" : "פתוח"}</span></td>
+      <td><button class="btn sm" data-req="${r.id}" data-to="${r.status === "handled" ? "open" : "handled"}">${r.status === "handled" ? "פתיחה מחדש" : "סימון כטופל"}</button></td></tr>`;
+  };
+  view.innerHTML = `<p class="small">פניות מטופס הצהרת הנגישות. לפי החוק יש 60 יום לתקן בעיה שדווחה.</p>
+    ${list.length ? `<table class="spec"><caption class="sr-only">פניות נגישות</caption>
+      <tr><th scope="col">התקבלה</th><th scope="col">פונה</th><th scope="col">הפנייה</th><th scope="col">לטפל עד</th><th scope="col">מצב</th><th scope="col"><span class="sr-only">פעולה</span></th></tr>
+      ${list.map(row).join("")}</table>` : `<p class="muted">אין פניות.</p>`}`;
+  view.querySelectorAll("[data-req]").forEach((b) => b.addEventListener("click", async () => {
+    try {
+      await api(`/admin/accessibility/${b.dataset.req}`, { method: "PATCH", body: { status: b.dataset.to } });
+      toast(b.dataset.to === "handled" ? "הפנייה סומנה כטופלה" : "הפנייה נפתחה מחדש");
+      await accessibility();
+      view.querySelector(`[data-req="${b.dataset.req}"]`)?.focus();
+    } catch (err) { toast(err.message); }
+  }));
+}
+
 // ---------- boot ----------
 
 async function boot() {
@@ -165,7 +193,7 @@ async function boot() {
   names = await materialNames();
   try {
     if (params.get("order")) return await orderDetail(params.get("order"));
-    await { orders, customers, catalog, materials, pricing: () => rules("pricing"), constraints: () => rules("constraints") }[tab]?.();
+    await { orders, customers, catalog, materials, pricing: () => rules("pricing"), constraints: () => rules("constraints"), accessibility }[tab]?.();
   } catch (err) {
     view.innerHTML = `<div class="alert" role="alert">${esc(err.message)}</div>`;
   }
