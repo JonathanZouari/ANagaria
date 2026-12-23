@@ -34,6 +34,7 @@
           <button type="button" data-mode="wood" aria-pressed="true">עץ</button>
           <button type="button" data-mode="lines" aria-pressed="false">קווים ומידות</button>
         </div>
+        <button class="btn sm" type="button" id="build-btn" style="background:var(--bg)">איך זה נבנה</button>
         <button class="btn sm" type="button" id="doors-btn" style="background:var(--bg)">סגירת דלתות</button>
         <button class="btn sm" type="button" id="fit-btn" style="background:var(--bg)">מרכוז</button>
       </div>
@@ -42,6 +43,7 @@
         <div class="body"><div id="describe-body"></div>
           <p class="keys" id="stage-keys">שליטה במקלדת כשהתצוגה בפוקוס: חצים לסיבוב, + ו-− לזום, 0 למרכוז.</p></div>
       </details>
+      <p class="build-stage" id="build-stage" aria-hidden="true" hidden></p>
       <div class="issues" id="issues" role="alert"></div>
       <p class="hint">גררו או השתמשו בחצים לסיבוב · גלגלת או +/− לזום · לחצו על תא לעריכה · התצוגה להמחשה בלבד, לא שרטוט ייצור</p>
     </section>
