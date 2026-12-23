@@ -109,7 +109,7 @@ export class Viewer {
     this.mode = "wood";
     this.doorT = 1;
     this.doorTarget = 1;
-    this.clothes = true;
+    this.clothes = false;
     this.structureKey = null;
     this.lighting = false;
     this.lightT = 0;           // 0 day, 1 night; the room and every strip follow it
@@ -301,17 +301,21 @@ export class Viewer {
         g.add(outline);
       }
     });
-    this._items(shirts, this.itemGeo.shirt, this.fabric, g);
-    this._items(shirts.map((s) => ({ x: s.x, y: s.railY, z: s.z, w: 1, h: 1, d: 1, turn: s.turn })), this.itemGeo.hook, this.metal, g);
-    this._items(towels.map((t) => ({ ...t, w: t.d, d: t.w })), this.itemGeo.towel, this.fabric, g);
-    this._items(strips, this.itemGeo.strip, this.stripMat, g, "light");
-    this._items(spaces, this.itemGeo.space, this.glowMat, g, "light");
+    const decor = new THREE.Group();  // sample clothes stay apart from the cabinet's own parts
+    decor.name = "sample-clothes";
+    decor.userData.clothes = true;
+    this._items(shirts, this.itemGeo.shirt, this.fabric, decor);
+    this._items(shirts.map((s) => ({ x: s.x, y: s.railY, z: s.z, w: 1, h: 1, d: 1, turn: s.turn })), this.itemGeo.hook, this.metal, decor);
+    this._items(towels.map((t) => ({ ...t, w: t.d, d: t.w })), this.itemGeo.towel, this.fabric, decor);
+    g.add(decor);
+    this._items(strips, this.itemGeo.strip, this.stripMat, g, true);
+    this._items(spaces, this.itemGeo.space, this.glowMat, g, true);
     this._doors(data, wall, wi, c, mat, g, W, H, D, p, doors);
     return g;
   }
 
   /** One draw call for all items of a kind. d is the size along x (the rail), w the size along z (the depth). */
-  _items(list, geometry, material, parent, tag = "clothes") {
+  _items(list, geometry, material, parent, light = false) {
     if (!list.length) return;
     const mesh = new THREE.InstancedMesh(geometry, material, list.length), o = new THREE.Object3D(), color = new THREE.Color();
     list.forEach((it, i) => {
@@ -322,7 +326,7 @@ export class Viewer {
       mesh.setMatrixAt(i, o.matrix);
       if (it.color) mesh.setColorAt(i, color.set(it.color));
     });
-    mesh.userData[tag] = true;
+    mesh.userData.light = light;
     if (list[0].lit) mesh.userData.lit = list;
     parent.add(mesh);
   }

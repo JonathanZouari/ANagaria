@@ -13,8 +13,9 @@ export function doorCount(wall, doors, c) {
 const SHIRT = { width: 0.5, height: 0.72, thick: 0.044, pitch: 0.08, drop: 0.055, minHeight: 0.35, minWidth: 0.3 };
 const TOWEL = { width: 0.28, height: 0.045, depth: 0.32, gap: 0.04, maxLayers: 5 };
 const CLEAR = 0.03;  // free space kept between an item and any board
-export const SHIRT_COLORS = ["#f4f1ea", "#7f9bb3", "#2f4858", "#c8a27c", "#6f8a72", "#b5574a", "#d9d3c7", "#4a4a4f"];
-export const TOWEL_COLORS = ["#efe9dd", "#a9bcae", "#d8b9a0", "#8fa3b5"];
+// Neutrals only, so the clothes never compete with the material the customer is choosing.
+export const SHIRT_COLORS = ["#f4f1ea", "#8c8378", "#4a4a4f", "#b9a994", "#a3a6a8", "#5b5148", "#d9d3c7", "#6b6e72"];
+export const TOWEL_COLORS = ["#efe9dd", "#b8b0a4", "#d8cfc0", "#9a9a96"];
 
 /**
  * Shirts and towels that fit one cell, in meters. x is measured from the cell's centre, y from the floor, z from the back.
