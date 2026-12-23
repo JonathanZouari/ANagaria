@@ -16,6 +16,8 @@ const test = base.test.extend({
 
 /** WCAG 2.2 AA violations on the current page, as short readable lines (empty when the page passes). */
 async function axeViolations(page, { exclude = [] } = {}) {
+  // Judge the settled colours, not a frame in the middle of a transition.
+  await page.evaluate(() => Promise.allSettled(document.getAnimations().map((a) => a.finished)));
   let builder = new AxeBuilder({ page }).withTags(TAGS);
   for (const sel of exclude) builder = builder.exclude(sel);
   const { violations } = await builder.analyze();
