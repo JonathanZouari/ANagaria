@@ -69,8 +69,8 @@ function compareTable() {
   const rows = compareRows(ROW_LABELS, chosen.map(column));
   const head = chosen.map((m) => `<th scope="col"><div class="thumb">${elevationSVG(m.template, { width: 120 })}</div>
       <span class="small">${LABELS.category[m.template.category]}</span><div>${esc(m.title)}</div>
-      <div class="cmp-actions"><a class="btn primary sm" href="designer.html?model=${m.id}">התאמה אישית</a>
-        <button type="button" class="btn sm" data-unpick="${m.id}" aria-label="הסרת ${esc(m.title)} מההשוואה">הסרה</button></div></th>`).join("");
+      <div class="cmp-actions"><a class="btn primary sm" href="designer.html?model=${m.id}" aria-label="התאמה אישית: ${esc(m.title)}">התאמה אישית</a>
+        <button type="button" class="btn sm" data-unpick="${m.id}" aria-label="הסרה: ${esc(m.title)} מההשוואה">הסרה</button></div></th>`).join("");
   return `<div class="cmp-scroll" role="region" aria-label="טבלת השוואה" tabindex="0"><table class="cmp">
     <thead><tr><td></td>${head}</tr></thead><tbody>
     ${rows.map((r) => `<tr class="${r.differs ? "diff" : ""}"><th scope="row">${esc(r.label)}${r.differs ? ` <span class="badge on">שונה</span>` : ""}</th>
