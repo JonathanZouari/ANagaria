@@ -67,9 +67,15 @@ export function runTour(steps) {
       hole.hidden = false;
       Object.assign(hole.style, { top: `${r.top - pad}px`, left: `${r.left - pad}px`, width: `${r.width + pad * 2}px`, height: `${r.height + pad * 2}px` });
       const h = tip.offsetHeight, w = tip.offsetWidth;
-      // Below the element if it fits, else above, else over its top (a tall element such as the designer panel).
-      const top = r.bottom + pad + gap + h <= vh ? r.bottom + pad + gap : r.top - pad - gap - h >= 0 ? r.top - pad - gap - h : Math.max(16, Math.min(r.top + 16, vh - h - 16));
-      const left = Math.min(Math.max(16, r.right - w), vw - w - 16);  // RTL: line up with the element's right edge
+      // Below the element if it fits, else above, else beside it (a tall element such as the filters), else over its top.
+      let top, left = Math.min(Math.max(16, r.right - w), vw - w - 16);  // RTL: line up with the element's right edge
+      if (r.bottom + pad + gap + h <= vh) top = r.bottom + pad + gap;
+      else if (r.top - pad - gap - h >= 0) top = r.top - pad - gap - h;
+      else {
+        top = Math.max(16, Math.min(r.top + 16, vh - h - 16));
+        if (r.left - pad - gap - w >= 16) left = r.left - pad - gap - w;
+        else if (r.right + pad + gap + w <= vw - 16) left = r.right + pad + gap;
+      }
       Object.assign(tip.style, { top: `${top}px`, left: `${Math.max(16, left)}px` });
     }
 
