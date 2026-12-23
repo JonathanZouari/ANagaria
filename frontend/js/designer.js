@@ -3,6 +3,7 @@ import { api, auth, guest } from "./api.js";
 import { createChat } from "./chat.js";
 import { renderPrice, renderStep, STEPS } from "./panel.js";
 import { announce, authModal, esc, LOGO, modal, money, mountA11y, specRows, specTable, toast } from "./ui.js";
+import { maybeStartTour, startTour } from "./tour.js";
 import { Viewer } from "./viewer3d.js";
 
 const params = new URLSearchParams(location.search);
@@ -60,6 +61,7 @@ async function start() {
     selected: () => S.selected, suggestions,
   });
   render();
+  if (!orderMode && !view.locked) maybeStartTour();
 }
 
 // ---------- rendering ----------
@@ -235,6 +237,7 @@ document.addEventListener("change", (e) => {
 
 $("#doors-btn").addEventListener("click", () => { S = { ...S, doorsOpen: !S.doorsOpen }; viewer.setDoors(S.doorsOpen); render(); });
 $("#fit-btn").addEventListener("click", () => viewer.fit());
+$("#tour-btn").addEventListener("click", startTour);
 
 // Keyboard alternative to dragging the 3D view (WCAG 2.5.7). Only when the stage itself has focus.
 const KEYS = { ArrowLeft: { yaw: -0.15 }, ArrowRight: { yaw: 0.15 }, ArrowUp: { pitch: -0.1 }, ArrowDown: { pitch: 0.1 },
