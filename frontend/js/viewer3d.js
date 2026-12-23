@@ -36,7 +36,7 @@ function woodTexture(color, edge) {
 // Night lighting: LED strips under the shelves. The light is painted as additive quads just in front of the wood
 // instead of real lights: it cannot leak through closed doors, and it costs three draw calls per wall.
 const DAY = { hemi: 1.6, sun: 1.6 };
-const NIGHT = { stage: 0x14110e, hemi: 0.3, sun: 0.22, led: 0xffecd0, glow: 0xffd2a0 };
+const NIGHT = { stage: 0x14110e, hemi: 0.3, sun: 0.22, led: 0xffecd0, glow: 0xffd2a0, line: 0x8cc4b2 };
 const LED_Z = 0.03, LED_REACH = 1.6;  // metres: strip distance from the back panel, and how far its light travels
 
 /** Light falloff by distance from the strip: u = depth distance, v = height distance, both in units of LED_REACH. */
@@ -377,6 +377,9 @@ export class Viewer {
     this.scene.background = this.dayStage.clone().lerp(new THREE.Color(NIGHT.stage), night);
     this.hemi.intensity = THREE.MathUtils.lerp(DAY.hemi, NIGHT.hemi, night);
     this.sun.intensity = THREE.MathUtils.lerp(DAY.sun, NIGHT.sun, night);
+    // Measurement lines and the selected cell keep their contrast on the dark background.
+    this.dimMat.color.set(css("--grt")).lerp(new THREE.Color(NIGHT.line), night);
+    [this.selMat, this.selFill].forEach((m) => m.color.set(css("--gr")).lerp(new THREE.Color(NIGHT.line), night));
     const glow = night * open;
     [this.ledMat, ...Object.values(this.materials).flatMap((m) => [m.glowBody, m.glowDark])].forEach((m) => {
       m.opacity = glow;
