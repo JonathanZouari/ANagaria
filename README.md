@@ -36,6 +36,10 @@ Tests: `cd backend && .venv/Scripts/python -m pytest -q` (domain rules, pricing,
   the same mutation path. Tool results, not the model, decide whether something changed. Rate limited per IP.
 - **Voice** uses the browser's speech recognition/synthesis (he-IL) and the same agent endpoint.
 
+- **"How it is built" page** (`frontend/assembly.html`). A fixed example wardrobe, not the customer's configuration: scrolling takes it
+  apart and puts it together. The parts were exported from Claude 3D Builds; to rebuild `frontend/models/*.glb` run Blender 4.5 with
+  `tools/wardrobe-model/build_glb.py` and `build_room.py` (commands at the top of each file).
+
 ## Railway (D21)
 
 One project, two environments (`development` ← `dev` branch, `production` ← `main`), each with two services:

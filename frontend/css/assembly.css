@@ -1,0 +1,72 @@
+/* Scroll story (assembly.html): the 3D stage stays put while the text cards scroll over it.
+   --z undoes the reader's text size (body zoom, css/style.css) for sizes measured against the screen. */
+html { --z: 1; }
+html[data-size="1.15"] { --z: 1.15; }
+html[data-size="1.3"] { --z: 1.3; }
+.story { position: relative; background: var(--stage); }
+.story-stage { position: sticky; top: 0; height: calc(100vh / var(--z)); height: calc(100svh / var(--z)); overflow: hidden; }
+.story-stage:focus-visible { outline-offset: -4px; }
+.story-stage canvas { display: block; cursor: grab; }
+.story-stage canvas:active { cursor: grabbing; }
+.story-status { position: absolute; top: 45vh; inset-inline: 0; margin: 0; text-align: center; padding: 0 5vw; }
+.story-status:empty { display: none; }
+.story section { position: relative; height: 170vh; padding: 0 5vw; pointer-events: none; }
+.story section:first-of-type { margin-top: calc(-100vh / var(--z)); margin-top: calc(-100svh / var(--z)); }
+.story-card { position: sticky; top: calc(34vh / var(--z)); width: min(380px, 100%); padding: 24px; pointer-events: auto;
+              background: var(--bg); border: 1px solid var(--ln); border-radius: var(--r-card); }
+.story-card > :last-child { margin-bottom: 0; }
+
+/* Exploring: the page stands still, the wardrobe turns */
+html.exploring { overflow: hidden; }
+html.exploring .story section { visibility: hidden; }
+.explore-bar { position: fixed; bottom: 24px; left: 5vw; z-index: 20; display: grid; gap: 8px; justify-items: start; }
+.explore-bar p { margin: 0; padding: 4px 8px; background: var(--bg); border-radius: var(--r-btn); }
+.tools { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); z-index: 20; width: min(980px, calc(100vw / var(--z) - 24px));
+         max-height: calc(62vh / var(--z)); overflow: auto;
+         display: grid; gap: 10px; padding: 14px; background: var(--bg); border: 1px solid var(--ln); border-radius: var(--r-card); }
+.tools [hidden], .tools[hidden], .explore-bar[hidden], .part-info[hidden] { display: none; }
+.tools .row { align-items: center; gap: 8px; }
+.tools .btn.on, .tools .btn[aria-pressed="true"] { background: var(--gr); border-color: var(--gr); color: var(--on); }
+.tools .icon { min-width: 44px; padding: 0; }
+.tools .push { margin-inline-start: auto; }
+#t-play { min-width: 84px; }
+.tools p { margin: 0; }
+.tools .state { font-weight: 500; }
+.tools label { font-size: 14px; }
+.tools select { min-height: 44px; max-width: 220px; padding: 0 10px; font: inherit; font-size: 15px; color: var(--ink);
+                background: var(--bg); border: 1px solid var(--ctl); border-radius: var(--r-btn); }
+.tools .steps-line { display: flex; align-items: center; gap: 14px; }
+.tools input[type="range"] { flex: 1; min-width: 0; height: 44px; margin: 0; background: none; appearance: none; cursor: pointer; }
+.tools input[type="range"]::-webkit-slider-runnable-track { height: 6px; border-radius: 3px;
+  background: linear-gradient(to left, var(--gr) var(--done, 0%), var(--ctl) var(--done, 0%)); }
+.tools input[type="range"]::-moz-range-track { height: 6px; border-radius: 3px; background: var(--ctl); }
+.tools input[type="range"]::-moz-range-progress { height: 6px; border-radius: 3px; background: var(--gr); }
+.tools input[type="range"]::-webkit-slider-thumb { appearance: none; width: 24px; height: 24px; margin-top: -9px; border-radius: 50%;
+  background: var(--gr); border: 3px solid var(--bg); outline: 1px solid var(--gr); }
+.part-info { position: fixed; top: 18px; right: 5vw; z-index: 20; display: flex; align-items: center; gap: 16px; padding: 14px 18px;
+             background: var(--bg); border: 1px solid var(--ln); border-radius: var(--r-card); }
+.part-info b, .part-info span { display: block; }
+.part-info b { font-size: 18px; }
+/* The same information as text, below the story */
+.describe { padding-top: 56px; }
+.describe summary { min-height: 44px; display: list-item; align-content: center; cursor: pointer; font-weight: 500; }
+.describe .table-scroll { overflow-x: auto; }
+.describe table.spec { max-width: 640px; }
+
+@media (forced-colors: active) {
+  .tools input[type="range"] { appearance: auto; }
+  .tools .btn[aria-pressed="true"] { border-width: 3px; }
+}
+@media (max-width: 760px) {
+  .tools .keys { display: none; }
+  .story-card { top: auto; bottom: 16px; width: 100%; padding: 16px; }
+  .story section { display: flex; align-items: flex-end; }
+  .story h1 { font-size: 28px; }
+  .explore-bar { bottom: auto; top: 14px; }
+  .tools { gap: 6px; padding: 8px 10px; bottom: 8px; }
+  .tools .btn { padding: 0 10px; font-size: 14px; }
+  .tools .icon { padding: 0; }
+  .tools label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .tools select { flex: 1; min-width: 120px; }
+  .part-info { top: 14px; right: 14px; left: 14px; justify-content: space-between; }
+}
