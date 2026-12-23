@@ -37,6 +37,36 @@ function woodTexture(color, edge) {
   return tex;
 }
 
+// What the mirror door reflects: a stylized bright room (ceiling, walls, floor) with slanted glints.
+// A full metal with nothing to reflect renders black. Applied to the mirror material only, not to the scene,
+// so the wood, handles and knobs keep their look. The glints are narrow because a door reflects only a few degrees.
+function mirrorEnvironment() {
+  const c = document.createElement("canvas");
+  c.width = 1024;
+  c.height = 512;
+  const g = c.getContext("2d");
+  const room = g.createLinearGradient(0, 0, 0, c.height);
+  [[0, "#f6f8f9"], [0.4, "#d3dade"], [0.5, "#b4bec4"], [0.6, "#97a3aa"], [1, "#7d878d"]].forEach(([at, color]) => room.addColorStop(at, color));
+  g.fillStyle = room;
+  g.fillRect(0, 0, c.width, c.height);
+  g.strokeStyle = "#ffffff";
+  const glints = 32, step = c.width / glints, slant = 0.6 * c.height;
+  for (let i = -6; i <= glints + 6; i++) {  // drawn past both edges so the panorama wraps without a seam
+    [[0, 6, 0.8], [9, 2, 0.7]].forEach(([dx, width, alpha]) => {
+      g.globalAlpha = alpha;
+      g.lineWidth = width;
+      g.beginPath();
+      g.moveTo(i * step + dx + slant / 2, 0);
+      g.lineTo(i * step + dx - slant / 2, c.height);
+      g.stroke();
+    });
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.mapping = THREE.EquirectangularReflectionMapping;
+  return tex;
+}
+
 export class Viewer {
   constructor(container, { onCellClick }) {
     this.container = container;
@@ -77,7 +107,7 @@ export class Viewer {
     this.metal = new THREE.MeshStandardMaterial({ color: 0xb9bcc0, metalness: 0.9, roughness: 0.3 });
     this.black = new THREE.MeshStandardMaterial({ color: 0x1b1b1b, roughness: 0.5 });
     this.brass = new THREE.MeshStandardMaterial({ color: 0xb08d57, metalness: 0.8, roughness: 0.35 });
-    this.mirror = new THREE.MeshStandardMaterial({ color: 0xdfe7ea, metalness: 1, roughness: 0.06 });
+    this.mirror = new THREE.MeshStandardMaterial({ color: 0xdfe7ea, metalness: 1, roughness: 0.06, envMap: mirrorEnvironment() });
     this.hitMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false });
     this.badMat = new THREE.MeshBasicMaterial({ color: css("--bad"), transparent: true, opacity: 0.22, depthWrite: false });
     this.selMat = new THREE.LineBasicMaterial({ color: css("--gr") });
