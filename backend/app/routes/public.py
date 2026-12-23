@@ -83,6 +83,7 @@ def options(db: Session = Depends(get_db)):
         "constraints": active_rules(db, "constraints").data,
         "materials": [{"code": m.code, "name": m.name, "color": m.color, "edge": m.edge,
                        "price_pct": pricing.get("material_pct", {}).get(m.code)} for m in materials],
+        "front_price": pricing.get("front_per_door"),
         "currency": pricing.get("currency"),
         "example_prices": bool(pricing.get("example")),
     }

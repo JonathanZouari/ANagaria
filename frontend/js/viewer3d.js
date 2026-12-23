@@ -3,12 +3,14 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { CSS2DObject, CSS2DRenderer } from "three/addons/renderers/CSS2DRenderer.js";
+import { frontImage, FRONTS } from "./fronts.js";
 import { cellWidth, doorCount, hasRail } from "./geometry.js";
 
 const M = (mm) => mm / 1000;
 const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim() || "#888";
 // The device setting or the site's "stop animations" preference (js/prefs.js) turns motion off.
-const REDUCED = () => matchMedia("(prefers-reduced-motion: reduce)").matches || document.documentElement.classList.contains("a11y-calm");
+export const stillPreferred = () => matchMedia("(prefers-reduced-motion: reduce)").matches || document.documentElement.classList.contains("a11y-calm");
+const REDUCED = stillPreferred;
 const ease = (t) => 1 - Math.pow(1 - t, 3); // close to cubic-bezier(.2,.7,.2,1)
 
 function woodTexture(color, edge) {
@@ -33,8 +35,29 @@ function woodTexture(color, edge) {
   return tex;
 }
 
+// Door picture: the pixels shift by a guide image (tools/fronts/build.py): R depth, G sway, B drifting light.
+// uAmount fades all motion in and out, so at 0 the picture is exactly the original.
+const ART_VERTEX = `varying vec2 vUv; varying vec3 vN;
+void main() { vUv = uv; vN = normalize(mat3(modelMatrix) * normal); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
+const ART_FRAGMENT = `uniform sampler2D uMap, uGuide; uniform float uTime, uAmount; uniform vec2 uPointer; varying vec2 vUv; varying vec3 vN;
+void main() {
+  vec3 g = texture2D(uGuide, vUv).rgb;
+  vec2 depth = uPointer * (g.r - 0.45) * vec2(0.022, 0.014);
+  vec2 sway = vec2(sin(vUv.y * 13.0 + uTime * 1.7), cos(vUv.x * 11.0 + uTime * 1.3)) * g.g * 0.0065;
+  vec2 drift = vec2(sin(uTime * 0.45), 0.0) * g.b * 0.012;
+  vec3 color = texture2D(uMap, clamp(vUv - (depth + sway + drift) * uAmount, 0.0, 1.0)).rgb;
+  color *= 1.0 + g.b * uAmount * 0.09 * sin(vUv.x * 6.0 + vUv.y * 3.0 - uTime * 0.8);
+  color *= 0.8 + 0.2 * abs(normalize(vN).z);
+  gl_FragColor = vec4(color, 1.0);
+  #include <colorspace_fragment>
+}`;
+const ART_TOUCH_MS = 6000;  // how long a tap keeps the picture moving
+const ART_INSET = 0.02;     // margin that the motion may reveal without running off the picture
+
 export class Viewer {
-  constructor(container, { onCellClick }) {
+  constructor(container, { onCellClick, onArtError = () => {} }) {
+    this.onArtError = onArtError;
+    this.art = { cache: {}, meshes: [], playing: false, hover: false, until: 0, amount: 0, time: 0, aim: new THREE.Vector2() };
     this.container = container;
     this.onCellClick = onCellClick;
     this.materials = {};
@@ -100,6 +123,7 @@ export class Viewer {
     this._dispose();
     this.doors = [];
     this.hits = [];
+    this.art.meshes = [];
     const mat = this.materials[data.material] || Object.values(this.materials)[0];
     data.walls.forEach((wall, wi) => this.root.add(this._wall(data, wall, wi, c, mat, selected, badCells)));
     this._dims(data);
@@ -120,6 +144,72 @@ export class Viewer {
     s.radius = THREE.MathUtils.clamp(s.radius * zoom, 0.5, 40);
     this.camera.position.copy(this.controls.target).add(new THREE.Vector3().setFromSpherical(s));
     this.controls.update();
+  }
+
+  /** true: the door picture keeps moving; false: it moves only while a door is hovered or was just tapped. */
+  setArtPlaying(on) {
+    if (this.art.playing && !on) { this.art.until = 0; this.art.hover = false; }
+    this.art.playing = on;
+  }
+
+  /** Material of a door picture, loaded once. Stays hidden (plain door) until both files arrive. */
+  _artMaterial(code) {
+    const { cache } = this.art;
+    if (cache[code]) return cache[code];
+    const material = new THREE.ShaderMaterial({ vertexShader: ART_VERTEX, fragmentShader: ART_FRAGMENT, uniforms: {
+      uMap: { value: null }, uGuide: { value: null }, uTime: { value: 0 }, uAmount: { value: 0 }, uPointer: { value: new THREE.Vector2() } } });
+    cache[code] = material;
+    const loader = new THREE.TextureLoader();
+    Promise.all([loader.loadAsync(frontImage(code)), loader.loadAsync(frontImage(code, "guide"))]).then(([map, guide]) => {
+      map.colorSpace = THREE.SRGBColorSpace;
+      map.anisotropy = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
+      material.uniforms.uMap.value = map;
+      material.uniforms.uGuide.value = guide;
+      material.userData.aspect = map.image.width / map.image.height;
+      this._layoutArt();
+    }).catch(() => { delete cache[code]; this.onArtError(); });
+    return material;
+  }
+
+  /** Puts the slice of the picture that belongs to one door on its outer face. x: door centre along the wall (metres). */
+  _addArt(data, door, w, h, p, x, W, H) {
+    if (!data.front || !FRONTS[data.front]) return;
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), this._artMaterial(data.front));
+    mesh.position.z = p / 2 + 0.001;
+    mesh.visible = false;
+    mesh.userData.art = { from: (x - w / 2) / W, to: (x + w / 2) / W, aspect: W / H, focus: FRONTS[data.front].focus };
+    door.add(mesh);
+    this.art.meshes.push(mesh);
+  }
+
+  /** Crops the picture to the wall's proportions ("cover") and gives every door its part. */
+  _layoutArt() {
+    for (const mesh of this.art.meshes) {
+      const picture = mesh.material.userData.aspect;
+      mesh.visible = !!picture && this.mode !== "lines";
+      if (!picture) continue;
+      const { from, to, aspect, focus } = mesh.userData.art, room = 1 - 2 * ART_INSET;
+      const sx = Math.min(1, aspect / picture) * room, sy = Math.min(1, picture / aspect) * room;
+      const x0 = ART_INSET + (room - sx) * focus[0], y0 = ART_INSET + (room - sy) * (1 - focus[1]);
+      const uv = mesh.geometry.attributes.uv, u = (t) => x0 + sx * t;
+      [[from, 1], [to, 1], [from, 0], [to, 0]].forEach(([t, v], i) => uv.setXY(i, u(t), y0 + sy * v));
+      uv.needsUpdate = true;
+    }
+  }
+
+  _tickArt(now, dt) {
+    const a = this.art, showing = a.meshes.some((m) => m.visible);
+    const on = showing && !REDUCED() && (a.playing || a.hover || now < a.until);
+    a.amount = REDUCED() || !showing ? 0 : THREE.MathUtils.clamp(a.amount + (on ? dt : -dt) / 0.6, 0, 1);
+    this.container.dataset.art = on ? "moving" : "still";
+    if (!showing) return;
+    a.time += a.amount > 0 ? dt : 0;
+    const u = a.meshes[0].material.uniforms;
+    u.uTime.value = a.time;
+    u.uAmount.value = ease(a.amount);
+    // Without a pointer on the door, the viewpoint wanders slowly by itself.
+    if (!a.hover) a.aim.set(Math.sin(a.time * 0.7), Math.cos(a.time * 0.5) * 0.6);
+    u.uPointer.value.lerp(a.aim, Math.min(1, dt * 5));
   }
 
   setMode(mode) { this.mode = mode; this._applyMode(); }
@@ -222,6 +312,7 @@ export class Viewer {
         pivot.position.set(leftHinge ? i * cw : (i + 1) * cw, H / 2, D + p / 2);
         const door = this._box(cw - 0.003, H - 0.004, p, i === mirrorAt ? this.mirror : mat.body, (leftHinge ? 1 : -1) * cw / 2, 0, 0, pivot);
         door.userData.door = true;
+        this._addArt(data, door, cw - 0.003, H - 0.004, p, (i + 0.5) * cw, W, H);
         addHandle(door, (leftHinge ? 1 : -1) * (cw / 2 - 0.05));
         g.add(pivot);
         this.doors.push((t) => { pivot.rotation.y = (leftHinge ? -1 : 1) * t * THREE.MathUtils.degToRad(100); });
@@ -232,6 +323,7 @@ export class Viewer {
         const front = i % 2 === 1, baseX = Math.min(Math.max(pw / 2, (i + 0.5) * (W / count)), W - pw / 2);
         const door = this._box(pw, H - 0.004, p, i === mirrorAt ? this.mirror : mat.body, baseX, H / 2, D + p * (front ? 1.7 : 0.5), g);
         door.userData.door = true;
+        this._addArt(data, door, pw, H - 0.004, p, baseX, W, H);
         addHandle(door, (i % 2 ? -1 : 1) * (pw / 2 - 0.04));
         const shift = front ? -(W / count) : 0;
         this.doors.push((t) => { door.position.x = baseX + shift * t; });
@@ -289,6 +381,7 @@ export class Viewer {
     // Shared materials: restore visibility for the wood view.
     if (!lines) Object.values(this.materials).forEach((m) => { m.body.visible = m.dark.visible = true; });
     [this.metal, this.black, this.brass, this.mirror].forEach((m) => { m.visible = !lines; });
+    this._layoutArt();
   }
 
   _dispose() {
@@ -304,12 +397,32 @@ export class Viewer {
   _bindPointer() {
     const el = this.renderer.domElement, ray = new THREE.Raycaster(), v = new THREE.Vector2();
     let down = null;
-    el.addEventListener("pointerdown", (e) => { down = [e.clientX, e.clientY]; });
-    el.addEventListener("pointerup", (e) => {
-      if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 5) return;
+    const aim = (e) => {
       const r = el.getBoundingClientRect();
       v.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
       ray.setFromCamera(v, this.camera);
+    };
+    // The picture under the pointer, unless something in front of it (an open door, a side panel) hides it.
+    const artHit = () => {
+      if (!this.art.meshes.some((m) => m.visible)) return null;
+      const first = ray.intersectObjects(this.root.children, true).find((h) => h.object.isMesh && (h.object.userData.solid || h.object.userData.art));
+      return first?.object.userData.art ? first : null;
+    };
+    const point = (hit) => { const { from, to } = hit.object.userData.art, g = hit.object.geometry.parameters, p = hit.object.worldToLocal(hit.point.clone());
+      this.art.aim.set((from + (to - from) * (p.x / g.width + 0.5)) * 2 - 1, (p.y / g.height) * 2); };
+    el.addEventListener("pointermove", (e) => {
+      if (e.pointerType === "touch") return;  // touch uses taps, below
+      aim(e);
+      const hit = artHit();
+      this.art.hover = !!hit;
+      if (hit) point(hit);
+    });
+    el.addEventListener("pointerleave", () => { this.art.hover = false; });
+    el.addEventListener("pointerdown", (e) => { down = [e.clientX, e.clientY]; });
+    el.addEventListener("pointerup", (e) => {
+      if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 5) return;
+      aim(e);
+      if (artHit()) { this.art.until = performance.now() + ART_TOUCH_MS; return; }  // a tap on a picture wakes it, not the cell behind it
       const hit = ray.intersectObjects(this.hits || [], false)[0];
       if (hit) this.onCellClick(hit.object.userData.cell);
     });
@@ -339,6 +452,7 @@ export class Viewer {
         this.doorT = this.doorTarget > this.doorT ? Math.min(1, this.doorT + step) : Math.max(0, this.doorT - step);
         this._animateDoors(false);
       }
+      this._tickArt(now, Math.min(dt, 0.1));
       this.controls.update();
       this.renderer.render(this.scene, this.camera);
       this.labels.render(this.scene, this.camera);

@@ -1,4 +1,5 @@
 // Designer control panel: one HTML renderer per step. Events are delegated in designer.js via data-act.
+import { FRONT_CATEGORIES, frontImage, FRONTS, FUTURE_NOTE } from "./fronts.js";
 import { cellWidth } from "./geometry.js";
 import { cm, elevationSVG, esc, LABELS, money, specRows, specTable } from "./ui.js";
 
@@ -67,6 +68,23 @@ function stepInterior({ data, c, selected, issues, locked }) {
       }).join("")).join("")}</div>${editor}</div>`;
 }
 
+/** Still gallery of door pictures; the chosen one moves only on the wardrobe itself. */
+function frontsSection(data, options, hasDoors) {
+  if (!hasDoors) return `<div class="section"><h2>תמונה על החזית</h2><p class="small">כדי לבחור תמונה צריך ארון עם דלתות.</p></div>`;
+  const price = options.front_price == null ? "אין מחיר" : `+${money(options.front_price, options.currency)} לדלת`;
+  const tile = ([code, f]) => `<button type="button" class="tile" data-act="front" data-v="${esc(code)}" ${pressed(data.front === code)}>
+        <img class="pic" src="${esc(frontImage(code, "thumb"))}" alt="" width="320" height="320" loading="lazy"><div class="cap"><span>${esc(f.name)}</span></div></button>`;
+  return `<div class="section"><h2>תמונה על החזית</h2>
+      <p class="small">תמונה אחת על כל הדלתות · ${price}. התמונה זזה על הארון כשעוברים על הדלת או נוגעים בה.</p>
+      <p class="ok-note small">${FUTURE_NOTE}.</p>
+      <div class="chips">${chip("front", "", "בלי תמונה", !data.front)}</div>
+      ${Object.entries(FRONT_CATEGORIES).map(([key, title]) => {
+        const list = Object.entries(FRONTS).filter(([, f]) => f.category === key);
+        return list.length ? `<h3 class="front-cat">${title}</h3><div class="tiles">${list.map(tile).join("")}</div>` : "";
+      }).join("")}
+      ${data.mirror ? `<p class="small">בחירת תמונה תבטל את דלת המראה.</p>` : ""}</div>`;
+}
+
 function stepExterior({ data, options }) {
   const tex = (m) => `background: repeating-linear-gradient(170deg, ${m.color} 0 9px, ${m.edge}33 9px 11px, ${m.color} 11px 20px)`;
   const pct = (m) => (m.price_pct == null ? "אין מחיר" : m.price_pct === 100 ? "בסיס" : `${m.price_pct > 100 ? "+" : ""}${m.price_pct - 100}%`);
@@ -77,7 +95,9 @@ function stepExterior({ data, options }) {
         <div class="tex" style="${tex(m)}"></div><div class="cap"><span>${esc(m.name)}</span><span class="small">${pct(m)}</span></div></button>`).join("")}</div></div>
     <div class="section"><h2>דלתות</h2><div class="chips">
       ${Object.entries(LABELS.doors).map(([k, l]) => chip("doors", k, l, data.doors === k)).join("")}</div>
-      <label class="switch"><input type="checkbox" data-act="mirror" ${data.mirror ? "checked" : ""} ${hasDoors ? "" : "disabled"}> דלת מראה באמצע</label></div>
+      <label class="switch"><input type="checkbox" data-act="mirror" ${data.mirror ? "checked" : ""} ${hasDoors ? "" : "disabled"}> דלת מראה באמצע</label>
+      ${data.front ? `<p class="small">דלת מראה תחליף את התמונה שבחזית.</p>` : ""}</div>
+    ${frontsSection(data, options, hasDoors)}
     ${hasDoors ? `<div class="section"><h2>ידיות</h2><div class="chips">
       ${Object.entries(LABELS.handle).map(([k, l]) => chip("handle", k, l, data.handle === k)).join("")}</div></div>` : ""}`;
 }

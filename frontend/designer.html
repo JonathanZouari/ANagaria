@@ -35,11 +35,12 @@
           <button type="button" data-mode="lines" aria-pressed="false">קווים ומידות</button>
         </div>
         <button class="btn sm" type="button" id="doors-btn" style="background:var(--bg)">סגירת דלתות</button>
+        <button class="btn sm" type="button" id="art-btn" style="background:var(--bg)" hidden>הפעלת התמונה</button>
         <button class="btn sm" type="button" id="fit-btn" style="background:var(--bg)">מרכוז</button>
       </div>
       <details class="describe" id="describe">
         <summary>תיאור הארון בטקסט</summary>
-        <div class="body"><div id="describe-body"></div>
+        <div class="body" tabindex="0" role="region" aria-label="תיאור הארון בטקסט"><div id="describe-body"></div>
           <p class="keys" id="stage-keys">שליטה במקלדת כשהתצוגה בפוקוס: חצים לסיבוב, + ו-− לזום, 0 למרכוז.</p></div>
       </details>
       <div class="issues" id="issues" role="alert"></div>

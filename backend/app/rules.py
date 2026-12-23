@@ -29,6 +29,7 @@ DEFAULT_PRICING = {
     "material_pct": {"oak": 125, "walnut": 140, "ash": 110, "white": 100},
     "door": {"hinged": 350, "sliding": 900, "none": 0},
     "mirror": 650,
+    "front_per_door": 250,         # picture on the doors, per door
     "handle": {"bar": 60, "knob": 45, "push": 90},
     "shelf": 110,
     "drawer": 380,

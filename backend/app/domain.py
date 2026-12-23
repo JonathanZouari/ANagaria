@@ -8,6 +8,8 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
+from .fronts import FRONTS
+
 CellKind = Literal["hang", "shelves", "drawers", "combo"]
 RAIL_KINDS = {"hang", "combo"}
 TEMPLATES = ("mixed", "hang", "shelves", "drawers")
@@ -43,6 +45,7 @@ class Config(Strict):
     doors: Literal["hinged", "sliding", "none"]
     mirror: bool = False
     handle: Literal["bar", "knob", "push"] = "bar"
+    front: str | None = Field(default=None, max_length=40)  # picture across the doors; needs doors, replaces the mirror
     model_id: int | None = None
 
 
@@ -135,9 +138,14 @@ class SetAppearance(Strict):
     handle: Literal["bar", "knob", "push"] | None = None
 
 
+class SetFront(Strict):
+    front: str | None = Field(max_length=40)  # None removes the picture
+
+
 OPS: dict[str, type[Strict]] = {
     "set_dimensions": SetDimensions, "set_category": SetCategory, "apply_template": ApplyTemplate,
     "update_cell": UpdateCell, "set_appearance": SetAppearance,
+    "set_front": SetFront,
 }
 
 
@@ -189,6 +197,16 @@ def apply_op(cfg: Config, op: str, args: dict[str, Any], c: dict, materials: set
         if a.material is not None and a.material not in materials:
             raise OpError(f"חומר לא זמין: {a.material}")
         cfg = cfg.model_copy(update={k: v for k, v in a.model_dump().items() if v is not None})
+        if a.mirror:
+            cfg = cfg.model_copy(update={"front": None})  # a mirror door would hide part of the picture
+    elif isinstance(a, SetFront):
+        if a.front is not None and a.front not in FRONTS:
+            raise OpError(f"תמונה לא זמינה: {a.front}")
+        if a.front is not None and cfg.doors == "none":
+            raise OpError("כדי לבחור תמונה לחזית צריך ארון עם דלתות")
+        cfg = cfg.model_copy(update={"front": a.front, **({"mirror": False} if a.front else {})})
+    if cfg.doors == "none":
+        cfg = cfg.model_copy(update={"front": None})
     # Re-validate the whole object: model_copy does not run validators.
     return normalize(Config.model_validate(dump(cfg)), c)
 

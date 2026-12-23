@@ -3,6 +3,7 @@ A missing rule makes the quote unavailable; it is never priced as zero."""
 from decimal import ROUND_HALF_UP, Decimal
 
 from .domain import RAIL_KINDS, Config, door_count
+from .fronts import FRONTS
 
 LABELS = {"oak": "אלון טבעי", "walnut": "אגוז", "ash": "אפר בהיר", "white": "לבן מט"}
 DOOR_LABELS = {"hinged": "ציר", "sliding": "הזזה"}
@@ -15,7 +16,8 @@ def _money(value: Decimal) -> int:
 
 
 def comparable(cfg: dict) -> dict:
-    return {k: v for k, v in cfg.items() if k != "model_id"}
+    # Designs stored before fronts existed have no "front" key; that equals "no front".
+    return {k: v for k, v in cfg.items() if k != "model_id" and not (k == "front" and v is None)}
 
 
 def calculate(cfg: Config, p: dict, c: dict, fixed: tuple[str, int] | None = None) -> dict:
@@ -55,6 +57,11 @@ def calculate(cfg: Config, p: dict, c: dict, fixed: tuple[str, int] | None = Non
             mirror = rule("mirror")
             if mirror is not None:
                 lines.append({"key": "mirror", "label": "דלת מראה", "amount": _money(mirror)})
+        if cfg.front:
+            front = rule("front_per_door")
+            if front is not None:
+                lines.append({"key": "front", "label": f"תמונה בחזית ({FRONTS.get(cfg.front, cfg.front)}, {doors} דלתות)",
+                              "amount": _money(front * doors)})
         handle = rule("handle", cfg.handle)
         if handle is not None:
             lines.append({"key": "handles", "label": f"ידיות ({doors} × {HANDLE_LABELS[cfg.handle]})", "amount": _money(handle * doors)})
