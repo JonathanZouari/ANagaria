@@ -1,0 +1,204 @@
+<template>
+  <style>
+    @font-face { font-family: "Heebo"; src: url("assets/fonts/Heebo.ttf"); font-weight: 100 900; }
+    #root { position: absolute; inset: 0; overflow: hidden; background: #efdcbf; direction: rtl;
+            font-family: "Heebo", sans-serif; color: #3a2414; --ink: #3a2414; --accent: #9a4a1f; --green: #2f5d50; }
+    /* The world is three screens tall; the camera is its vertical position. */
+    #film-world { position: absolute; left: 0; top: 0; width: 1080px; height: 5760px; }
+    #film-grain { position: absolute; inset: 0; opacity: 0.35; }
+
+    /* ---- stop 1: logo and headline ---- */
+    #film-badge { position: absolute; left: 240px; top: 290px; width: 600px; height: 600px; border-radius: 40px; overflow: hidden;
+                  border: 10px solid var(--ink); box-shadow: 0 34px 70px rgba(58, 36, 20, 0.35); }
+    #film-badge img, #film-badge2 img { width: 100%; height: 100%; display: block; }
+    #film-title { position: absolute; left: 120px; right: 120px; top: 930px; text-align: center; line-height: 1.04; }
+    #film-t1 { display: table; margin: 0 auto; font-size: 116px; font-weight: 900; }
+    #film-t2 { display: table; margin: 0 auto; font-size: 150px; font-weight: 900; color: var(--accent); }
+    #film-underline { position: absolute; left: 290px; top: 1222px; width: 500px; height: 30px; overflow: visible; }
+
+    /* ---- stop 2: Noa's chat, as on the site, and the wardrobe she builds ---- */
+    #film-card { position: absolute; left: 120px; top: 2250px; width: 760px; height: 860px; background: #ffffff; border-radius: 34px;
+                 box-shadow: 0 30px 70px rgba(58, 36, 20, 0.28); }
+    #film-head { position: absolute; top: 0; left: 0; right: 0; height: 104px; border-bottom: 2px solid #e6e0d6;
+                 display: flex; align-items: center; gap: 18px; padding: 0 30px; }
+    #film-avatar { width: 68px; height: 68px; border-radius: 50%; background: var(--green); color: #fff; display: grid;
+                   place-items: center; font-size: 34px; font-weight: 800; flex: none; }
+    #film-who b { display: block; font-size: 36px; font-weight: 800; line-height: 1.1; }
+    #film-who small { display: block; font-size: 28px; color: #665f55; line-height: 1.2; }
+    .film-msg { position: absolute; font-size: 34px; line-height: 1.3; padding: 18px 26px; border-radius: 24px; max-width: 640px; white-space: nowrap; }
+    #film-me { left: 30px; top: 126px; background: var(--green); color: #fff; }
+    #film-noa { right: 30px; top: 742px; background: #f6f3ee; border: 2px solid #e6e0d6; }
+    #film-dots { position: absolute; right: 30px; top: 750px; height: 70px; width: 130px; border-radius: 24px; background: #f6f3ee;
+                 border: 2px solid #e6e0d6; display: flex; align-items: center; justify-content: center; gap: 12px; }
+    #film-dots i { width: 14px; height: 14px; border-radius: 50%; background: #8a8173; display: block; }
+
+    #film-wr { position: absolute; left: 160px; top: 236px; width: 440px; height: 480px; }
+    .film-p { position: absolute; }
+    #film-hang1, #film-hang2, #film-folds { left: 0; top: 0; width: 440px; height: 480px; }  /* groups share the wardrobe's frame */
+    .board-v { background: linear-gradient(90deg, #c08d58, #d6a86f 45%, #b88350),
+                           repeating-linear-gradient(0deg, rgba(90, 55, 25, 0.12) 0 2px, transparent 2px 11px);
+               background-blend-mode: multiply; box-shadow: inset 0 0 0 1.5px rgba(58, 36, 20, 0.55); }
+    .board-h { background: linear-gradient(180deg, #d9ab72, #c18e59),
+                           repeating-linear-gradient(90deg, rgba(90, 55, 25, 0.12) 0 2px, transparent 2px 13px);
+               background-blend-mode: multiply; box-shadow: inset 0 0 0 1.5px rgba(58, 36, 20, 0.55); }
+    #film-back { left: 0; top: 0; width: 440px; height: 480px; background: #a8784a;
+                 background-image: repeating-linear-gradient(0deg, rgba(70, 40, 15, 0.14) 0 2px, transparent 2px 15px); }
+    .rail { height: 7px; border-radius: 4px; background: linear-gradient(180deg, #e3e6ea, #8d939b); }
+    .hang { position: absolute; top: 66px; width: 15px; border-radius: 6px 6px 8px 8px; }
+    .hang::before { content: ""; position: absolute; left: 6px; top: -10px; width: 3px; height: 10px; background: #8d939b; }
+    .fold { position: absolute; width: 52px; height: 15px; border-radius: 6px; box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.12); }
+    .drawer { background: linear-gradient(180deg, #dcae75, #c4915b); box-shadow: inset 0 0 0 1.5px rgba(58, 36, 20, 0.6); border-radius: 3px; }
+    .drawer::after { content: ""; position: absolute; left: 38%; right: 38%; top: 46%; height: 5px; border-radius: 3px; background: #1f1d1a; }
+
+    /* ---- stop 3: end card ---- */
+    #film-badge2 { position: absolute; left: 310px; top: 4190px; width: 460px; height: 460px; border-radius: 34px; overflow: hidden;
+                   border: 9px solid var(--ink); box-shadow: 0 30px 64px rgba(58, 36, 20, 0.35); }
+    #film-cta { position: absolute; left: 250px; top: 4730px; width: 580px; height: 116px; border-radius: 58px; background: var(--ink);
+                color: #f6ead6; font-size: 56px; font-weight: 800; display: grid; place-items: center; }
+    #film-url { position: absolute; left: 120px; right: 120px; top: 4880px; text-align: center; font-size: 40px; font-weight: 600;
+                color: var(--ink); direction: ltr; }
+  </style>
+
+  <div id="root" data-composition-id="film" data-width="1080" data-height="1920">
+    <div id="film-world" data-layout-allow-overflow>
+      <svg id="film-grain" width="1080" height="5760" aria-hidden="true">
+        <filter id="film-wood" x="0" y="0" width="100%" height="100%">
+          <feTurbulence type="fractalNoise" baseFrequency="0.004 0.09" numOctaves="3" seed="7" />
+          <feColorMatrix values="0 0 0 0 0.45  0 0 0 0 0.28  0 0 0 0 0.12  0 0 0 0.55 0" />
+        </filter>
+        <rect width="1080" height="5760" filter="url(#film-wood)" />
+      </svg>
+
+      <!-- stop 1 -->
+      <div id="film-badge"><img src="assets/logo.png" alt="יונגר, סוכן ארונות" /></div>
+      <h1 id="film-title"><span id="film-t1" data-var-text="headline">הנגר שלך,</span><span id="film-t2" data-var-text="headline_accent">אונליין</span></h1>
+      <svg id="film-underline" viewBox="0 0 500 30" aria-hidden="true">
+        <path id="film-uline" d="M10 18 C 120 6, 260 28, 490 10" pathLength="100" fill="none" stroke="#9a4a1f" stroke-width="10" stroke-linecap="round"
+              style="stroke-dasharray: 100 120; stroke-dashoffset: 110" />
+      </svg>
+
+      <!-- stop 2 -->
+      <div id="film-card">
+        <div id="film-head">
+          <div id="film-avatar">נ</div>
+          <div id="film-who"><b>נועה</b><small>העוזרת הדיגיטלית · AI</small></div>
+        </div>
+        <div id="film-me" class="film-msg" data-var-text="user_msg">ארון 2.40 מ׳ עם מגירות ומוט תלייה</div>
+
+        <div id="film-wr">
+          <div id="film-back" class="film-p"></div>
+          <!-- carcass -->
+          <div id="film-side-r" class="film-p board-v" style="left:424px;top:0;width:16px;height:480px"></div>
+          <div id="film-side-l" class="film-p board-v" style="left:0;top:0;width:16px;height:480px"></div>
+          <div id="film-top" class="film-p board-h" style="left:0;top:0;width:440px;height:16px"></div>
+          <div id="film-bottom" class="film-p board-h" style="left:0;top:464px;width:440px;height:16px"></div>
+          <!-- dividers -->
+          <div id="film-div1" class="film-p board-v" style="left:141px;top:16px;width:16px;height:448px"></div>
+          <div id="film-div2" class="film-p board-v" style="left:283px;top:16px;width:16px;height:448px"></div>
+          <!-- shelves: middle cell three, right cell one -->
+          <div id="film-sh1" class="film-p board-h" style="left:157px;top:130px;width:126px;height:12px"></div>
+          <div id="film-sh2" class="film-p board-h" style="left:157px;top:232px;width:126px;height:12px"></div>
+          <div id="film-sh3" class="film-p board-h" style="left:157px;top:334px;width:126px;height:12px"></div>
+          <div id="film-sh4" class="film-p board-h" style="left:299px;top:300px;width:125px;height:12px"></div>
+          <!-- rails -->
+          <div id="film-rail1" class="film-p rail" style="left:20px;top:56px;width:117px"></div>
+          <div id="film-rail2" class="film-p rail" style="left:303px;top:56px;width:117px"></div>
+          <!-- drawers -->
+          <div id="film-dr1" class="film-p drawer" style="left:301px;top:368px;width:121px;height:46px"></div>
+          <div id="film-dr2" class="film-p drawer" style="left:301px;top:416px;width:121px;height:46px"></div>
+          <!-- hanging clothes: shirts, a jacket and coats, real proportions (2 px per cm) -->
+          <div id="film-hang1" class="film-p">
+            <i class="hang" style="left:26px;height:156px;background:#bcd3ea"></i>
+            <i class="hang" style="left:46px;height:210px;background:#b08458"></i>
+            <i class="hang" style="left:66px;height:156px;background:#f4f4f2;box-shadow:inset 0 0 0 1.5px #d8d2c6"></i>
+            <i class="hang" style="left:86px;height:210px;background:#26324a"></i>
+            <i class="hang" style="left:106px;height:144px;background:#6b7046"></i>
+          </div>
+          <div id="film-hang2" class="film-p">
+            <i class="hang" style="left:310px;height:144px;background:#3d5a80"></i>
+            <i class="hang" style="left:330px;height:156px;background:#e9c9c9"></i>
+            <i class="hang" style="left:350px;height:144px;background:#c8b08a"></i>
+            <i class="hang" style="left:370px;height:156px;background:#bcd3ea"></i>
+            <i class="hang" style="left:390px;height:144px;background:#7a2e2e"></i>
+          </div>
+          <!-- folded sweaters and towels -->
+          <div id="film-folds" class="film-p">
+            <i class="fold" style="left:162px;top:99px;background:#9c3b3b"></i><i class="fold" style="left:162px;top:114px;background:#d8cfc0"></i>
+            <i class="fold" style="left:224px;top:114px;background:#557a95"></i>
+            <i class="fold" style="left:162px;top:186px;background:#4e6b4e"></i><i class="fold" style="left:162px;top:201px;background:#c9a227"></i><i class="fold" style="left:162px;top:216px;background:#557a95"></i>
+            <i class="fold" style="left:224px;top:201px;background:#f2efe8"></i><i class="fold" style="left:224px;top:216px;background:#9fb7c9"></i>
+            <i class="fold" style="left:162px;top:303px;background:#d9b8a3"></i><i class="fold" style="left:162px;top:318px;background:#9c3b3b"></i>
+            <i class="fold" style="left:224px;top:318px;background:#d8cfc0"></i>
+            <i class="fold" style="left:162px;top:418px;background:#f2efe8"></i><i class="fold" style="left:162px;top:433px;background:#7f9c8a"></i><i class="fold" style="left:162px;top:448px;background:#d9b8a3"></i>
+            <i class="fold" style="left:224px;top:433px;background:#557a95"></i><i class="fold" style="left:224px;top:448px;background:#4e6b4e"></i>
+            <i class="fold" style="left:306px;top:254px;background:#f2efe8"></i><i class="fold" style="left:306px;top:269px;background:#9fb7c9"></i><i class="fold" style="left:306px;top:284px;background:#d9b8a3"></i>
+            <i class="fold" style="left:366px;top:269px;background:#c9a227"></i><i class="fold" style="left:366px;top:284px;background:#9c3b3b"></i>
+          </div>
+        </div>
+
+        <div id="film-dots"><i id="film-d1"></i><i id="film-d2"></i><i id="film-d3"></i></div>
+        <div id="film-noa" class="film-msg" data-var-text="noa_msg">מוכן! נגר יאשר לפני התשלום</div>
+      </div>
+
+      <!-- stop 3 -->
+      <div id="film-badge2"><img src="assets/logo.png" alt="יונגר, סוכן ארונות" /></div>
+      <div id="film-cta" data-var-text="cta">התחילו לעצב</div>
+      <div id="film-url" data-var-text="site_url">www.yongar.example</div>
+    </div>
+  </div>
+
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    // Strong hits in the owner's track (hyperframes audio): 3.23, 3.63, 3.87, 6.17, 7.52, 7.91, 8.14 s.
+    const PAN1 = 2.6, PAN2 = 6.95, MOVE = 0.6;
+
+    // ---- stop 1: logo already on screen at frame 0 (the thumbnail), settles; the accent word gets underlined
+    tl.fromTo("#film-badge", { scale: 1.06 }, { scale: 1, duration: 0.7, ease: "expo.out" }, 0);
+    tl.fromTo("#film-uline", { strokeDashoffset: 110 }, { strokeDashoffset: 0, duration: 0.6, ease: "power2.inOut", autoRound: false }, 0.55);
+
+    // ---- camera: one continuous shot, two vertical moves with a little motion blur at their fastest frames
+    const pan = (at, y) => {
+      tl.fromTo("#film-world", { y: y + 1920 }, { y, duration: MOVE, ease: "power2.inOut", immediateRender: false }, at);
+      tl.fromTo("#film-world", { filter: "blur(0px)" }, { filter: "blur(9px)", duration: MOVE / 2, ease: "power2.in", immediateRender: false }, at);
+      tl.fromTo("#film-world", { filter: "blur(9px)" }, { filter: "blur(0px)", duration: MOVE / 2, ease: "power2.out", immediateRender: false }, at + MOVE / 2);
+    };
+    tl.set("#film-world", { y: 0 }, 0);
+    pan(PAN1, -1920);
+    pan(PAN2, -3840);
+
+    // ---- stop 2: the customer's request arrives as the camera lands
+    tl.fromTo("#film-me", { opacity: 0, scale: 0.85, transformOrigin: "0% 100%" }, { opacity: 1, scale: 1, duration: 0.4, ease: "expo.out" }, 2.95);
+    // wardrobe pieces land on the music's hits, back to front
+    const drop = (sel, at, from = -70) =>
+      tl.fromTo(sel, { opacity: 0, y: from }, { opacity: 1, y: 0, duration: 0.38, ease: "back.out(1.5)" }, at);
+    tl.set("#film-wr .film-p", { opacity: 0 }, 0);
+    tl.fromTo("#film-back", { opacity: 0 }, { opacity: 1, duration: 0.25, ease: "power2.out" }, 3.1);
+    drop("#film-side-r", 3.23); drop("#film-side-l", 3.27); drop("#film-top", 3.31, -110); drop("#film-bottom", 3.35, -40);
+    drop("#film-div1", 3.63); drop("#film-div2", 3.69);
+    drop("#film-sh1", 3.87, -40); drop("#film-sh2", 3.92, -40); drop("#film-sh3", 3.97, -40); drop("#film-sh4", 4.02, -40);
+    drop("#film-rail1", 4.25, -30); drop("#film-rail2", 4.29, -30);
+    tl.fromTo(["#film-dr1", "#film-dr2"], { opacity: 0, x: 40 }, { opacity: 1, x: 0, duration: 0.35, ease: "expo.out", stagger: 0.08 }, 4.45);
+    drop("#film-hang1", 4.7, -50); drop("#film-hang2", 4.78, -50);
+    tl.fromTo("#film-folds", { opacity: 0, y: -24 }, { opacity: 1, y: 0, duration: 0.35, ease: "expo.out" }, 4.95);
+
+    // Noa types, then answers
+    tl.set("#film-dots", { opacity: 0 }, 0);
+    tl.set("#film-noa", { opacity: 0 }, 0);
+    tl.to("#film-dots", { opacity: 1, duration: 0.15 }, 4.5);
+    ["#film-d1", "#film-d2", "#film-d3"].forEach((d, i) => {
+      tl.fromTo(d, { opacity: 0.35, y: 0 }, { opacity: 1, y: -6, duration: 0.15, yoyo: true, repeat: 3, ease: "sine.inOut" }, 4.6 + i * 0.08);
+    });
+    tl.to("#film-dots", { opacity: 0, duration: 0.1 }, 5.25);
+    tl.fromTo("#film-noa", { opacity: 0, scale: 0.85, transformOrigin: "100% 100%" }, { opacity: 1, scale: 1, duration: 0.4, ease: "expo.out" }, 5.3);
+    // a small "settled" beat on the hit at 6.17: the finished wardrobe gives a single soft nod
+    tl.fromTo("#film-wr", { y: 0 }, { y: 6, duration: 0.12, ease: "power2.out", yoyo: true, repeat: 1 }, 6.17);
+
+    // ---- stop 3: the end card lands with the hits at 7.52 and 7.91; the address holds the last 2 s
+    tl.set(["#film-badge2", "#film-cta", "#film-url"], { opacity: 0 }, 0);
+    tl.fromTo("#film-badge2", { opacity: 0, scale: 0.7, filter: "blur(8px)" }, { opacity: 1, scale: 1, filter: "blur(0px)", duration: 0.55, ease: "expo.out" }, 7.45);
+    tl.fromTo("#film-cta", { opacity: 0, scaleX: 0.35, filter: "blur(10px)" }, { opacity: 1, scaleX: 1, filter: "blur(0px)", duration: 0.32, ease: "power3.out" }, 7.62);
+    tl.fromTo("#film-url", { opacity: 0, filter: "blur(8px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.2, ease: "power2.out" }, 7.91);
+
+    window.__timelines["film"] = tl;
+  </script>
+</template>

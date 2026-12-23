@@ -1,0 +1,6 @@
+# Rendered films and HyperFrames working files: rebuild with `npx hyperframes render`
+renders/
+.hyperframes/
+.thumbnails/
+.waveform-cache/
+node_modules/
