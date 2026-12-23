@@ -60,7 +60,7 @@ async function start() {
     history.replaceState(null, "", `?${next}`);
   }
   const visited = new Set(view.version > 1 || params.get("step") ? [1, 2, 3, 4] : [1]);
-  viewer = new Viewer($(".stage"), { onCellClick: (cell) => set({ selected: cell, step: 2, visited: new Set([...S.visited, 2]) }) });
+  viewer = new Viewer($(".stage"), { onCellClick: (cell) => set({ selected: cell, step: 2, visited: new Set([...S.visited, 2]) }), onAssembly });
   viewer.setMaterials(options.materials);
   if (location.hostname === "localhost") window.__viewer = viewer;  // e2e tests only
   S = { ...S, options, view, visited, materials: Object.fromEntries(options.materials.map((m) => [m.code, m.name])) };
@@ -104,6 +104,7 @@ function render() {
   document.querySelectorAll("[data-mode]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.mode === S.mode)));
   $("#doors-btn").textContent = S.doorsOpen ? "סגירת דלתות" : "פתיחת דלתות";
   $("#clothes-btn").setAttribute("aria-pressed", String(S.clothes));
+  $("#build-btn").disabled = S.mode === "lines";
   $("#clothes-btn").disabled = S.mode === "lines";  // the drawing view never shows clothes
   const night = S.lighting && S.mode !== "lines";
   $("#light-btn").setAttribute("aria-pressed", String(S.lighting));
@@ -113,6 +114,15 @@ function render() {
     badCells: view.issues.filter((i) => i.cell != null).map((i) => [i.wall, i.cell]) });
   renderDescription();
   chat.refresh();
+}
+
+/** The assembly started or ended. The two buttons swap, and keyboard focus goes with them. */
+function onAssembly(running) {
+  const build = $("#build-btn"), skip = $("#skip-btn"), focused = document.activeElement;
+  skip.hidden = !running;
+  if (running && focused === build) skip.focus();
+  build.disabled = running || S.mode === "lines";
+  if (!running && focused === skip) build.focus();
 }
 
 function renderDescription() {
@@ -261,6 +271,10 @@ document.addEventListener("change", (e) => {
 $("#doors-btn").addEventListener("click", () => { S = { ...S, doorsOpen: !S.doorsOpen }; viewer.setDoors(S.doorsOpen); render(); });
 $("#clothes-btn").addEventListener("click", () => { S = { ...S, clothes: !S.clothes }; viewer.setClothes(S.clothes); render(); });
 $("#light-btn").addEventListener("click", () => { S = { ...S, lighting: !S.lighting }; viewer.setLighting(S.lighting); render(); });
+$("#build-btn").addEventListener("click", () => {
+  if (viewer.assemble()) announce("מציג איך הארון נבנה: גוף, מחיצות, מדפים, מגירות ודלתות, לפי מה שיש בארון");
+});
+$("#skip-btn").addEventListener("click", () => viewer.skipAssembly());
 $("#fit-btn").addEventListener("click", () => viewer.fit());
 document.querySelectorAll("[data-view]").forEach((b) => b.addEventListener("click", () => {
   if (b.dataset.view === "rotate") viewer.rotate(Number(b.dataset.v)); else viewer.zoom(Number(b.dataset.v));

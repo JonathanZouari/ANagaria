@@ -84,3 +84,25 @@ export function openShare(a, b, doors) {
   }
   return 1 - covered / (b - a);
 }
+
+// ---------- assembly animation (display only: never part of the configuration, price or cut dimensions) ----------
+
+export const ASSEMBLY_ORDER = ["body", "partition", "shelf", "drawer", "door"];
+const ASSEMBLY = { step: 0.7, min: 2, partShare: 0.6 };  // seconds per kind and in total; share of a step that one part takes
+
+/**
+ * When each part moves, in seconds. kinds: the kind of every part, in any order. Kinds go one after the other, and the
+ * parts of one kind follow each other within its step. A kind that the cabinet does not have takes no time.
+ */
+export function assemblyPlan(kinds) {
+  const steps = ASSEMBLY_ORDER.filter((k) => kinds.includes(k));
+  const total = Math.max(ASSEMBLY.min, steps.length * ASSEMBLY.step), step = total / steps.length;
+  const seen = {}, count = {};
+  kinds.forEach((k) => { count[k] = (count[k] || 0) + 1; });
+  const parts = kinds.map((k) => {
+    const i = (seen[k] = (seen[k] ?? -1) + 1), alone = count[k] === 1;
+    const duration = alone ? step : step * ASSEMBLY.partShare;
+    return { start: steps.indexOf(k) * step + (alone ? 0 : ((step - duration) * i) / (count[k] - 1)), duration };
+  });
+  return { steps, parts, total };
+}
