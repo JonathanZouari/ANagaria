@@ -33,13 +33,14 @@ form.addEventListener("submit", async (e) => {
   button.disabled = true;
   try {
     const body = Object.fromEntries(new FormData(form));
-    await api("/accessibility/requests", { method: "POST", body });
+    const res = await api("/accessibility/requests", { method: "POST", body });
+    const done = `הפנייה התקבלה. נטפל בה עד ${new Date(res.due_at).toLocaleDateString("he-IL")}.`;
     form.reset();
-    announce("הפנייה התקבלה. נחזור אליכם בהקדם.");
+    announce(done);
     form.querySelector(".alert").hidden = true;
     const ok = document.createElement("p");
     ok.className = "ok-note";
-    ok.textContent = "הפנייה התקבלה. נחזור אליכם בהקדם.";
+    ok.textContent = done;
     form.querySelector(".ok-note")?.remove();
     form.prepend(ok);
   } catch (err) {

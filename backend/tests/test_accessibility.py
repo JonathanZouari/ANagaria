@@ -1,3 +1,6 @@
+from datetime import datetime, timedelta, timezone
+
+from app.db import AccessibilityRequest, SessionLocal
 from app.routes import public
 
 API = "/api/v1"
@@ -8,6 +11,23 @@ def test_create_request_public(client):
     r = client.post(f"{API}/accessibility/requests", json=REQ)
     assert r.status_code == 201, r.text
     assert isinstance(r.json()["id"], int)
+    left = datetime.fromisoformat(r.json()["due_at"]) - datetime.now(timezone.utc)
+    assert timedelta(days=59, hours=23) < left <= timedelta(days=60)
+
+
+def test_open_request_becomes_overdue_after_60_days(client, admin_headers):
+    rid = client.post(f"{API}/accessibility/requests", json=REQ).json()["id"]
+
+    def row():
+        return next(x for x in client.get(f"{API}/admin/accessibility/requests", headers=admin_headers).json() if x["id"] == rid)
+
+    assert row()["overdue"] is False
+    with SessionLocal() as db:
+        db.get(AccessibilityRequest, rid).created_at = datetime.now(timezone.utc) - timedelta(days=61)
+        db.commit()
+    assert row()["overdue"] is True
+    client.patch(f"{API}/admin/accessibility/requests/{rid}", json={"status": "handled"}, headers=admin_headers)
+    assert row()["overdue"] is False
 
 
 def test_create_request_validation(client):

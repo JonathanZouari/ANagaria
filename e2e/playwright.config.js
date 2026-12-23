@@ -15,7 +15,7 @@ export default defineConfig({
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? "list" : "line",
   // Locally use the installed Chrome; CI installs Playwright's Chromium.
-  use: { baseURL: `http://localhost:${WEB_PORT}`, locale: "he-IL", channel: process.env.CI ? undefined : "chrome",
+  use: { baseURL: `http://localhost:${WEB_PORT}`, locale: "he-IL", trace: process.env.CI ? "retain-on-failure" : "off", channel: process.env.CI ? undefined : "chrome",
          launchOptions: { slowMo: Number(process.env.SLOWMO) || 0 } }, // watch a test: SLOWMO=600 npx playwright test auth --headed
   webServer: [
     {

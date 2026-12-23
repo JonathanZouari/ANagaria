@@ -1,4 +1,6 @@
 """Auth, catalog and option endpoints."""
+from datetime import datetime, timedelta, timezone
+
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import select
@@ -6,7 +8,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from .. import services, settings
-from ..db import AccessibilityRequest, CatalogModel, Material, User, audit, get_db
+from ..db import AccessibilityRequest, CatalogModel, Material, User, audit, get_db, now
 from ..rules import active_rules
 from ..security import (MIN_PASSWORD, RateLimiter, client_ip, error, hash_password, make_token, require_user,
                         verify_password)
@@ -112,6 +114,7 @@ def options(db: Session = Depends(get_db)):
 # ---------- accessibility requests (accessibility.html) ----------
 
 a11y_limiter = RateLimiter(settings.A11Y_REQUEST_RATE_PER_MINUTE)
+ANSWER_WITHIN = timedelta(days=60)  # the window to fix a reported accessibility problem
 
 
 class AccessibilityRequestIn(BaseModel):
@@ -121,9 +124,15 @@ class AccessibilityRequestIn(BaseModel):
     message: str = Field(min_length=5, max_length=2000)
 
 
+def a11y_due(r: AccessibilityRequest) -> datetime:
+    created = r.created_at if r.created_at.tzinfo else r.created_at.replace(tzinfo=timezone.utc)  # SQLite drops the zone
+    return created + ANSWER_WITHIN
+
+
 def a11y_request_view(r: AccessibilityRequest) -> dict:
+    due = a11y_due(r)
     return {"id": r.id, "name": r.name, "contact": r.contact, "page": r.page, "message": r.message, "status": r.status,
-            "created_at": r.created_at.isoformat()}
+            "created_at": r.created_at.isoformat(), "due_at": due.isoformat(), "overdue": r.status == "open" and due < now()}
 
 
 @router.post("/accessibility/requests", status_code=201)
@@ -135,4 +144,4 @@ def create_accessibility_request(body: AccessibilityRequestIn, request: Request,
     db.flush()
     audit(db, None, "a11y_request", f"a11y:{row.id}")
     db.commit()
-    return {"id": row.id}
+    return {"id": row.id, "due_at": a11y_due(row).isoformat()}

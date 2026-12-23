@@ -226,9 +226,10 @@ async function rules(kind) {
 async function a11y() {
   const list = await api("/admin/accessibility/requests");
   view.innerHTML = list.length ? `<table class="spec stack">
-    <tr><th>תאריך</th><th>שם</th><th>פרטי קשר</th><th>עמוד</th><th>הפנייה</th><th>מצב</th></tr>
+    <tr><th>תאריך</th><th>שם</th><th>פרטי קשר</th><th>עמוד</th><th>הפנייה</th><th>לטפל עד</th><th>מצב</th></tr>
     ${list.map((r) => `<tr><td>${new Date(r.created_at).toLocaleDateString("he-IL")}</td><td>${esc(r.name)}</td>
       <td><span dir="ltr">${esc(r.contact)}</span></td><td>${esc(r.page || "")}</td><td style="white-space:pre-wrap">${esc(r.message)}</td>
+      <td>${r.overdue ? `<strong style="color:var(--bad)">באיחור</strong> · ` : ""}${new Date(r.due_at).toLocaleDateString("he-IL")}</td>
       <td><button class="btn sm" data-a11y-id="${r.id}" data-status="${r.status === "open" ? "handled" : "open"}">
         ${r.status === "open" ? "סימון כטופל" : "פתיחה מחדש"}</button> <span class="badge ${r.status === "open" ? "on" : "done"}">${r.status === "open" ? "פתוחה" : "טופלה"}</span></td></tr>`).join("")}</table>`
     : `<p class="muted">אין פניות נגישות.</p>`;
@@ -237,6 +238,7 @@ async function a11y() {
       await api(`/admin/accessibility/requests/${b.dataset.a11yId}`, { method: "PATCH", body: { status: b.dataset.status } });
       toast(b.dataset.status === "handled" ? "הפנייה סומנה כטופלה" : "הפנייה נפתחה מחדש");
       await a11y();
+      view.querySelector(`[data-a11y-id="${b.dataset.a11yId}"]`)?.focus();
     } catch (err) { toast(err.message, undefined, { error: true }); }
   }));
 }
