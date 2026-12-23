@@ -41,7 +41,16 @@ body.designer { height: 100vh; overflow: hidden; display: grid; grid-template-ro
 
 .stage { flex: 1; position: relative; background: var(--stage); min-width: 0; }
 .stage canvas { display: block; }
-.stage .tools { position: absolute; top: 14px; inset-inline-start: 14px; display: flex; gap: 10px; z-index: 2; flex-wrap: wrap; }
+/* Tools, then the text description below them however many rows the tools take. Gaps let drags reach the 3D view. */
+.stage-top { position: absolute; top: 14px; inset-inline: 14px; z-index: 3; display: grid; gap: 10px; justify-items: start; pointer-events: none; }
+.stage-top > * { pointer-events: auto; }
+.stage .tools { display: flex; gap: 10px; flex-wrap: wrap; }
+#light-btn { background: var(--bg); }
+#light-btn[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+/* The night background is dark in both themes, so what sits on it needs light colours (WCAG 1.4.3, 1.4.11). */
+.stage.night .hint { color: #d8cfc2; }
+.stage.night #light-btn { border-color: #d8cfc2; }
+.stage.night:focus-visible, .stage.night :focus-visible { outline-color: #d6a56c; }
 .stage .issues { position: absolute; bottom: 44px; inset-inline: 14px; display: grid; gap: 8px; z-index: 2; max-height: 40%; overflow: auto;
                  justify-items: center; }
 .issue-card { background: var(--bg); border: 1.5px solid var(--bad); border-radius: var(--r-tile); padding: 10px 14px; width: min(520px, 100%);
@@ -75,7 +84,7 @@ body.designer { height: 100vh; overflow: hidden; display: grid; grid-template-ro
 
 /* Text description of the 3D model (screen readers and anyone who prefers text) */
 .stage:focus-visible { outline: 3px solid var(--oak); outline-offset: -3px; }
-.describe { position: absolute; top: 64px; inset-inline-start: 14px; z-index: 3; max-width: min(420px, calc(100% - 28px)); }
+.describe { max-width: min(420px, 100%); }
 .describe summary { display: inline-flex; align-items: center; min-height: 38px; padding: 0 12px; border: 1px solid var(--ctl); border-radius: var(--r-btn);
                     background: var(--bg); cursor: pointer; font-size: 14px; font-weight: 500; }
 .describe[open] .body { margin-top: 8px; background: var(--bg); border: 1px solid var(--ln); border-radius: var(--r-tile); padding: 12px 14px;
