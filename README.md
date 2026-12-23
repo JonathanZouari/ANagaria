@@ -20,6 +20,7 @@ python -m http.server 5173          # open http://localhost:5173 (use "localhost
 
 Noa (the AI agent) needs Claude credentials on the backend: `ant auth login`, or set `ANTHROPIC_API_KEY`.
 Without them, the designer works manually and Noa reports that she is unavailable.
+The live voice/camera call needs `OPENAI_API_KEY` (paid per minute). Locally, put keys in `backend/.env`; without the key the call button is hidden.
 
 Tests: `cd backend && .venv/Scripts/python -m pytest -q` (domain rules, pricing, permissions, order/revision/payment flow, agent gateway with a fake Claude).
 
@@ -34,7 +35,10 @@ Tests: `cd backend && .venv/Scripts/python -m pytest -q` (domain rules, pricing,
   idempotent, and amount/version mismatches are recorded, never marked paid.
 - **Agent** (`agent.py`). Claude (`claude-opus-5-5`, server-side refusal fallback) with a fixed tool list that only calls
   the same mutation path. Tool results, not the model, decide whether something changed. Rate limited per IP.
-- **Voice** uses the browser's speech recognition/synthesis (he-IL) and the same agent endpoint.
+- **Dictation** uses the browser's speech recognition/synthesis (he-IL) and the same agent endpoint.
+- **Live call** (`live.py`, `live.js`). Audio and camera go from the browser to OpenAI GPT-Live over WebRTC. The server creates
+  the session and attaches to it, runs the same `Gateway` tools, and ends the call: 3 minutes, 30 seconds of silence, or a second
+  off-topic request. Only the transcript is stored. Call state is in process memory, so run one backend instance.
 
 ## Railway (D21)
 
@@ -51,7 +55,7 @@ See `backend/.env.example`. Nothing has been deployed yet.
 
 - **T02/T03/T05:** prices, dimension rules, materials and catalog are *example* values (admin can edit them as versioned rules).
 - **T06:** only a built-in **sandbox** payment provider exists; live payments are blocked in code.
-- **T01:** voice uses browser speech APIs, not a realtime voice provider.
+- **T16:** the live call's daily quota (`LIVE_DAILY_CALLS`, 20 for the whole site) is an example value.
 - **T09:** auth is email + password (scrypt, signed tokens); Supabase Auth not wired.
 - **T10:** no email/SMS notifications; customers see revisions and payment links in the portal.
 - **T15:** no reject/cancel/refund flow.
