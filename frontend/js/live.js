@@ -41,6 +41,9 @@ export async function startLive({ configId, conversationId, audio, on }) {
   } catch { throw new Error("אין גישה למיקרופון. אפשר לאשר אותו בהגדרות הדפדפן, או לכתוב לנועה."); }
 
   const pc = new RTCPeerConnection();
+  // A phone that locks its screen cuts the microphone. Not supported everywhere, and the call works without it.
+  const awake = navigator.wakeLock?.request("screen").catch(() => null);
+  const sleep = () => awake?.then((lock) => lock?.release());
   let camera = null, over = false, poll = null, giveUp = null, res = null;
   const send = (msg) => { if (events.readyState === "open") events.send(JSON.stringify(msg)); };
 
@@ -52,6 +55,7 @@ export async function startLive({ configId, conversationId, audio, on }) {
     [mic, camera].forEach((s) => s?.getTracks().forEach((t) => t.stop()));
     audio.srcObject = null;
     pc.close();
+    sleep();
     removeEventListener("pagehide", hangUp);
     on.ended(reason, res?.conversation_id ?? conversationId);
   }
@@ -110,6 +114,7 @@ export async function startLive({ configId, conversationId, audio, on }) {
     over = true;
     mic.getTracks().forEach((t) => t.stop());
     pc.close();
+    sleep();
     throw err.status ? err : new Error("לא הצלחנו להתחבר לשיחה. נסו שוב, או כתבו לנועה.");
   }
   addEventListener("pagehide", hangUp);

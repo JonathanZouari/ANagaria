@@ -89,8 +89,8 @@ test("captions of both sides show during the call and stay after it", async ({ p
   await expect(page.locator(".msg.noa").last()).toHaveText("אני רואה חלון");
   expect(await axeViolations(page)).toEqual([]);
 
-  server.state = "ended"; server.reason = "customer";
   await page.getByRole("button", { name: "סיום שיחה" }).click();
+  server.state = "ended"; server.reason = "customer";
   await expect(page.locator(".msg.note")).toContainText("השיחה הסתיימה");
   await expect(page.locator(".msg.me")).toHaveText("ומה הרוחב? <b>x</b>");
   await expect(page.locator("#chat-in")).toBeEnabled();
@@ -172,4 +172,57 @@ test("daily quota reached: the server's message, microphone released", async ({ 
   await call(page);
   await expect(page.locator(".msg.err")).toContainText("להיום נגמרו");
   expect(await page.evaluate(() => window.rtc.tracks[0].readyState)).toBe("ended");
+});
+
+test.describe("phone", () => {
+  test.use({ viewport: { width: 375, height: 667 } });
+  const box = (page, selector) => page.locator(selector).boundingBox();
+
+  test("the designer fits the screen, and Noa opens over the panel with the wardrobe in view", async ({ page }) => {
+    await page.goto("/designer.html");
+    await expect(page.locator("#panel h1")).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375);
+    const stage = await box(page, ".stage"), panel = await box(page, ".panel");
+    expect(stage.height).toBeGreaterThan(180);
+    expect(panel.y).toBeGreaterThanOrEqual(stage.y + stage.height - 1);
+    const small = await page.locator("button:visible, input:visible, select:visible, summary:visible").evaluateAll((all) =>
+      all.filter((el) => el.type !== "checkbox" && el.type !== "radio" && el.getBoundingClientRect().height < 43.5).map((el) => el.outerHTML.slice(0, 80)));
+    expect(small).toEqual([]);
+    expect(await axeViolations(page)).toEqual([]);
+
+    await page.getByRole("button", { name: "פתיחת הצ'אט עם נועה" }).click();
+    const chat = await box(page, ".chat");
+    expect(chat.y).toBeGreaterThanOrEqual(stage.y + stage.height - 1);
+    await expect(page.locator("#chat-in")).toBeInViewport();
+    expect(await axeViolations(page)).toEqual([]);
+  });
+
+  for (const colorScheme of ["light", "dark"]) {
+    test(`a call with the camera keeps captions and buttons in view (${colorScheme})`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme });
+      await fakeRtc(page);
+      await page.addInitScript(() => {
+        Object.defineProperty(navigator, "wakeLock", { value: { request: async () => { window.awake = true; return { release: async () => { window.awake = false; } }; } } });
+      });
+      const server = await fakeServer(page);
+      await page.goto("/designer.html");
+      await page.getByRole("button", { name: "פתיחת הצ'אט עם נועה" }).click();
+      await page.getByRole("button", { name: "שיחה חיה" }).click();
+      await page.getByRole("dialog").getByRole("button", { name: "התחלת שיחה" }).click();
+      await page.getByRole("button", { name: "פתיחת מצלמה" }).click();
+      await say(page, "noa", "אני רואה את הקיר. לפי הערכה הוא ברוחב של שלושה מטרים בערך.", 0, 900);
+      await say(page, "me", "כן, בערך.", 2500, 3000);
+      await expect(page.locator(".live video")).toBeInViewport({ ratio: 1 });
+      await expect(page.locator(".msg.me")).toBeInViewport({ ratio: 1 });
+      await expect(page.getByRole("button", { name: "סיום שיחה" })).toBeInViewport({ ratio: 1 });
+      expect((await box(page, ".msgs")).height).toBeGreaterThan(150);
+      expect(await axeViolations(page)).toEqual([]);
+      if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/call-${colorScheme}.png` });
+      expect(await page.evaluate(() => window.awake)).toBe(true);
+      await page.getByRole("button", { name: "סיום שיחה" }).click();
+      server.state = "ended"; server.reason = "customer";
+      await expect(page.locator(".msg.note")).toContainText("השיחה הסתיימה");
+      expect(await page.evaluate(() => window.awake)).toBe(false);
+    });
+  }
 });

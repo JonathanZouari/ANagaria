@@ -93,3 +93,41 @@ body.designer { height: 100vh; overflow: hidden; display: grid; grid-template-ro
 .voice-set { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 6px 14px; font-size: 14px; border-bottom: 1px solid var(--ln); }
 .voice-set select { min-height: 36px; font: inherit; font-size: 14px; border: 1px solid var(--ctl); border-radius: var(--r-btn); background: var(--bg); color: var(--ink); }
 .voice-set .switch { min-height: 36px; }
+
+/* Phone (U19): the wardrobe stays on top, the panel is under it, and Noa opens over the panel */
+@media (max-width: 820px) {
+  body.designer { height: 100dvh; grid-template-columns: minmax(0, 1fr); }
+  .d-head { flex-wrap: wrap; gap: 6px 10px; padding: 6px 12px; }
+  .d-head .logo { margin-inline-end: auto; }
+  .d-head .btn { min-height: 44px; }
+  .stepper { order: 1; flex: 1 0 100%; justify-content: flex-start; overflow-x: auto; }
+  .stepper button { flex: none; min-height: 44px; }
+  .d-main { flex-direction: column; position: relative; }
+  .stage { order: -1; flex: 0 0 38%; min-height: 0; }
+  .stage canvas { position: absolute; inset: 0; }  /* its own height must not stretch the stage */
+  .describe { top: auto; bottom: 8px; inset-inline-start: 8px; }
+  .describe .body { max-height: 130px; overflow: auto; }
+  .stage .tools { top: 8px; inset-inline: 8px; gap: 6px; }
+  .stage .tools button, .describe summary { min-height: 44px; }
+  .stage .issues { bottom: 8px; inset-inline: 8px; }
+  .stage .hint { display: none; }
+  .panel { width: 100%; flex: 1; border: 0; border-top: 1px solid var(--ln); overflow: auto; }
+  .panel-body { flex: none; overflow: visible; padding: 16px; }
+  .panel .chip { min-height: 44px; }
+  .panel-foot { padding: 14px 16px 84px; }  /* room for Noa's button */
+  .panel-foot .lines { max-height: none; }
+  .chat { position: absolute; inset: 38% 0 0; width: 100%; z-index: 5; border: 0; border-top: 1px solid var(--ln); background: var(--bg); }
+  .chat.collapsed { inset: auto auto 14px 14px; width: auto; padding: 0; border: 0; background: none; }
+  .chat.collapsed [data-expand] { width: auto; min-height: 52px; border-radius: 26px; padding: 0 16px 0 6px; display: flex; align-items: center; gap: 8px;
+                                  font: inherit; font-weight: 700; box-shadow: 0 4px 16px rgba(0,0,0,.25); }
+  .chat.collapsed [data-mic], .chat .voice-set { display: none; }
+  .chat.collapsed [data-expand]::after { content: "נועה"; }  /* the button's label already says it */
+  .chat-head { padding: 8px 14px; }
+  .chat-head .btn { min-height: 44px; }
+  .suggest { flex-wrap: nowrap; overflow-x: auto; }
+  .suggest .chip { flex: none; min-height: 44px; }
+  .composer input, .panel input, .panel select { font-size: 16px; }  /* iPhone zooms the page into smaller fields */
+  .chat:has(.live) :is(.chat-head, .composer) { display: none; }  /* a call needs the room for captions */
+  .live { padding: 8px 14px; gap: 8px; }
+  .live video { position: absolute; bottom: calc(100% + 8px); inset-inline-end: 8px; width: 110px; max-height: 150px; }  /* over the wardrobe */
+}

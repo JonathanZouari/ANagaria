@@ -22,6 +22,9 @@ Noa (the AI agent) needs Claude credentials on the backend: `ant auth login`, or
 Without them, the designer works manually and Noa reports that she is unavailable.
 The live voice/camera call needs `OPENAI_API_KEY` (paid per minute). Locally, put keys in `backend/.env`; without the key the call button is hidden.
 
+**On a phone:** `cd backend && .venv/bin/python phone.py` prints an `https://<this computer>:8443` address for phones in the same Wi-Fi
+(microphone and camera need HTTPS). The certificate is self-signed, so the phone warns once. Development only: anyone in that network can open it.
+
 Tests: `cd backend && .venv/Scripts/python -m pytest -q` (domain rules, pricing, permissions, order/revision/payment flow, agent gateway with a fake Claude).
 
 ## How it fits together
@@ -60,4 +63,4 @@ See `backend/.env.example`. Nothing has been deployed yet.
 - **T10:** no email/SMS notifications; customers see revisions and payment links in the portal.
 - **T15:** no reject/cancel/refund flow.
 - **U04:** UI strings are Hebrew in place, not yet extracted for translation.
-- **Not built:** image upload for catalog (Supabase Storage), DB migrations (uses `create_all`), mobile designer layout (U19).
+- **Not built:** image upload for catalog (Supabase Storage), DB migrations (uses `create_all`).

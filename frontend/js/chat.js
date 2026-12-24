@@ -21,7 +21,8 @@ const loadVoice = () => { try { return { auto: false, rate: "1", ...JSON.parse(l
  * onConfig(view) → apply agent result, reload() → refetch the server's state, suggestions() → [text]
  */
 export function createChat(root, hooks) {
-  let collapsed = false, conversationId = null, busy = false, listening = false, recog = null, spokenTurn = false, voice = loadVoice();
+  // On a phone (same width as in designer.css) the chat covers the panel, so it starts closed.
+  let collapsed = matchMedia("(max-width: 820px)").matches, conversationId = null, busy = false, listening = false, recog = null, spokenTurn = false, voice = loadVoice();
   let live = null;       // { box, tick, warned } from pressing "start" until the call ends
   let liveOn = false;    // the server offers live calls
   const saveVoice = (patch) => { voice = { ...voice, ...patch }; try { localStorage.setItem("noa-voice", JSON.stringify(voice)); } catch { /* this visit only */ } };
