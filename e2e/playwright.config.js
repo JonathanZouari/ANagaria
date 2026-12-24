@@ -29,7 +29,7 @@ module.exports = defineConfig({
       command: `"${python}" -m uvicorn app.main:app --port ${API_PORT}`,
       cwd: backend,
       url: `http://localhost:${API_PORT}/health`,
-      env: { ...process.env, APP_ENV: "development", DATABASE_URL: `sqlite:///${db}`, AI_ENABLED: "false",
+      env: { ...process.env, APP_ENV: "development", DATABASE_URL: `sqlite:///${db}`, AI_ENABLED: "false", OPENAI_API_KEY: "",
              CORS_ORIGINS: `http://localhost:${WEB_PORT}`, FRONTEND_URL: `http://localhost:${WEB_PORT}`,
              PUBLIC_API_URL: `http://localhost:${API_PORT}`,
              ADMIN_EMAIL: process.env.E2E_ADMIN_EMAIL, ADMIN_PASSWORD: process.env.E2E_ADMIN_PASSWORD },
