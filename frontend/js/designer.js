@@ -7,6 +7,7 @@ import { Viewer } from "./viewer3d.js";
 
 const params = new URLSearchParams(location.search);
 const $ = (sel) => document.querySelector(sel);
+const fromCatalog = Boolean(params.get("model"));  // read before the URL is rewritten to ?id=
 const orderMode = auth.user?.role === "admin" && params.get("order") ? Number(params.get("order")) : null;
 
 let S = { view: null, options: null, step: Number(params.get("step")) || 1, visited: new Set([1]), selected: null,
@@ -60,6 +61,7 @@ async function start() {
     selected: () => S.selected, suggestions,
   });
   render();
+  if (fromCatalog) requestAnimationFrame(startAssembly);  // a model picked from the catalog is built in front of the customer
 }
 
 // ---------- rendering ----------
@@ -233,8 +235,48 @@ document.addEventListener("change", (e) => {
   if (e.target.matches('[data-act="mirror"]')) change("set_appearance", { mirror: e.target.checked });
 });
 
-$("#doors-btn").addEventListener("click", () => { S = { ...S, doorsOpen: !S.doorsOpen }; viewer.setDoors(S.doorsOpen); render(); });
+$("#doors-btn").addEventListener("click", () => { viewer?.skipAssembly(); S = { ...S, doorsOpen: !S.doorsOpen }; viewer.setDoors(S.doorsOpen); render(); });
 $("#fit-btn").addEventListener("click", () => viewer.fit());
+
+// ---------- "how it's built" (TASKS #4) ----------
+
+// No assembly on narrow screens (same breakpoint as the landing page's still mode).
+const narrow = () => matchMedia("(max-width: 899px)").matches;
+
+function startAssembly() {
+  if (!viewer || !S.view || viewer.assembling || narrow()) return;
+  const stage = $(".stage"), box = $("#assembly"), fromButton = document.activeElement === $("#build-btn");
+  let shown = "";
+  const ok = viewer.assemble({
+    onFrame: (p, label) => {
+      if (label !== shown) { shown = label; $("#assembly-stage").textContent = label; }
+      $("#assembly-bar").style.width = `${(p * 100).toFixed(1)}%`;
+      stage.dataset.progress = p.toFixed(3);
+    },
+    onEnd: (completed) => {
+      const hadFocus = box.contains(document.activeElement);
+      box.hidden = true;
+      stage.dataset.assembly = completed ? "done" : "stopped";
+      if (hadFocus) $("#build-btn").focus();
+      if (!completed) return;  // cut short by a rebuild: the new render already set the doors
+      S = { ...S, doorsOpen: true };  // the run ends with the doors open
+      $("#doors-btn").textContent = "סגירת דלתות";
+      announce("הארון נבנה. הדלתות פתוחות.");
+    },
+  });
+  if (!ok) return;
+  stage.dataset.assembly = "running";
+  stage.dataset.assemblyMode = viewer.asm.fade ? "fade" : "move";
+  box.hidden = false;
+  announce("הארון נבנה שלב אחרי שלב: גוף, מחיצות, מדפים, מגירות ודלתות. אפשר לדלג.");
+  if (fromButton) $("#skip-btn").focus();
+}
+
+$("#build-btn").addEventListener("click", startAssembly);
+$("#skip-btn").addEventListener("click", () => viewer?.skipAssembly());
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && viewer?.assembling) { e.preventDefault(); viewer.skipAssembly(); }
+});
 
 // Keyboard alternative to dragging the 3D view (WCAG 2.5.7). Only when the stage itself has focus.
 const KEYS = { ArrowLeft: { yaw: -0.15 }, ArrowRight: { yaw: 0.15 }, ArrowUp: { pitch: -0.1 }, ArrowDown: { pitch: 0.1 },
