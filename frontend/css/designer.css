@@ -110,3 +110,19 @@ body.designer { height: 100vh; overflow: hidden; display: grid; grid-template-ro
 .voice-set select { min-height: 36px; font: inherit; font-size: 14px; border: 1px solid var(--ctl); border-radius: var(--r-btn); background: var(--bg); color: var(--ink); }
 .voice-set .switch { min-height: 36px; }
 .photo-bar + .composer { border-top: 0; }
+
+/* Live voice and video call with Noa */
+.chat-head .icon-btn.call { color: var(--gr); border-color: var(--gr); }
+.call-bar { padding: 10px 14px; border-bottom: 1px solid var(--ln); background: var(--grs); }
+.call-top { display: flex; align-items: center; gap: 8px; font-weight: 700; }
+.call-top .call-status { flex: 1; }
+.call-time { font-variant-numeric: tabular-nums; color: var(--mut); font-weight: 500; direction: ltr; }
+.call-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--ctl); flex: none; }
+.call-dot.on { background: var(--gr); box-shadow: 0 0 0 3px var(--grs), 0 0 0 4px var(--gr); }
+.call-cam video { display: block; width: 100%; max-height: 120px; object-fit: cover; border-radius: 10px; margin-top: 8px; background: #000; }
+.call-btns { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+.call-btns .btn { min-height: 40px; }
+.call-btns .btn[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.call-note { margin: 6px 0 0; font-size: 13px; color: var(--mut); }
+.msg.live.noa { border-style: dashed; }
+.chat [hidden] { display: none !important; }

@@ -8,7 +8,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from . import agent, seed, settings
+from . import agent, live, seed, settings
 from .routes import accessibility, admin, configs, orders, public
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
@@ -55,7 +55,7 @@ async def validation_error(request: Request, exc: RequestValidationError):
                          "request_id": getattr(request.state, "rid", None)}, status_code=422)
 
 
-for router in (public.router, accessibility.router, configs.router, orders.router, admin.router, agent.router):
+for router in (public.router, accessibility.router, configs.router, orders.router, admin.router, agent.router, live.router):
     app.include_router(router, prefix="/api/v1")
 
 
