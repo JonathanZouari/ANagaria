@@ -126,3 +126,8 @@ body.designer { height: 100vh; overflow: hidden; display: grid; grid-template-ro
 .call-note { margin: 6px 0 0; font-size: 13px; color: var(--mut); }
 .msg.live.noa { border-style: dashed; }
 .chat [hidden] { display: none !important; }
+.photo-btns { flex-wrap: wrap; }
+.photo-btns .call-cta { color: var(--grt); border-color: var(--gr); font-weight: 700; }
+.snap-view { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; background: #000; border-radius: 10px; margin-top: 8px; }
+.snap-tip { margin: 8px 0 0; font-size: 14px; color: var(--mut); }
+.snap-btns { display: flex; gap: 8px; margin-top: 14px; }

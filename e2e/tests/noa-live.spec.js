@@ -173,3 +173,41 @@ test("שיחה חיה: מקלדת בלבד", async ({ page }) => {
   await push(page, { type: "session.closed", reason: "close_requested" });
   await expect(page.getByRole("button", { name: "שיחה עם נועה בקול ובווידאו" })).toBeFocused();
 });
+
+test("צילום: המצלמה נפתחת בחלון עם תצוגה חיה, והתמונה מצטרפת להודעה לנועה", async ({ page }) => {
+  await page.getByRole("button", { name: "צילום", exact: true }).click();
+  const dlg = page.getByRole("dialog", { name: "צילום לנועה" });
+  await expect(dlg).toBeVisible();
+  await page.waitForFunction(() => document.querySelector(".snap-view")?.videoWidth > 0);
+  await expect(dlg.getByRole("button", { name: "צלם" })).toBeFocused();
+  expect(await axeViolations(page)).toEqual([]);
+  await dlg.getByRole("button", { name: "צלם" }).click();
+  await expect(dlg).toHaveCount(0);
+  await expect(page.getByRole("img", { name: "תמונה 1" })).toBeVisible();
+  await expect(page.getByLabel("הודעה לנועה")).toBeFocused();  // ready to add a few words and send
+  // Escape closes without a photo
+  await page.getByRole("button", { name: "צילום", exact: true }).click();
+  await expect(dlg).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dlg).toHaveCount(0);
+  await expect(page.locator(".thumbs img")).toHaveCount(1);
+});
+
+test("שיחה חיה: כפתור שיחת וידאו ליד הצילום, ו'צלם לנועה' שולח את מה שהמצלמה רואה", async ({ page }) => {
+  const calls = await scriptAgent(page, [
+    () => ({ reply: "רואה קיר בהיר עם גומחה ושקע מימין. מה גובה התקרה?" }),
+  ]);
+  await page.getByRole("button", { name: "שיחת וידאו עם נועה" }).click();
+  await expect(page.getByRole("region", { name: "שיחה עם נועה" })).toContainText("בשיחה עם נועה");
+  await expect(page.getByRole("button", { name: "צלם לנועה" })).toHaveCount(0);  // only with the camera on
+  await page.getByRole("button", { name: "מצלמה" }).click();
+  await page.waitForFunction(() => document.querySelector(".call-cam video")?.videoWidth > 0);
+  await push(page, { type: "session.input_transcript.delta", delta: "זה המקום של הארון" });
+  await page.getByRole("button", { name: "צלם לנועה" }).click();
+  await expect.poll(() => calls.length).toBe(1);
+  expect(calls[0].images).toHaveLength(1);
+  expect(calls[0].message).toContain("הלקוח צילם לך עכשיו במצלמה");
+  expect(calls[0].message).toContain("זה המקום של הארון");
+  await expect(page.getByRole("img", { name: "תמונה 1 שנשלחה לנועה" })).toBeVisible();
+  await expect.poll(async () => (await sent(page)).find((e) => e.type === "session.commentary.append")?.content).toContain("מה גובה התקרה");
+});

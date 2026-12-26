@@ -2,7 +2,7 @@
 // + photos of the wall (task 6): Noa estimates a size, the customer approves it on a card before anything changes.
 import { api } from "./api.js";
 import { startCall } from "./live.js";
-import { announce, esc, toast } from "./ui.js";
+import { announce, esc, modal, toast } from "./ui.js";
 
 const MIC = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>`;
 const SEND = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20 12H4M10 6l-6 6 6 6"/></svg>`;
@@ -80,7 +80,8 @@ export function createChat(root, hooks) {
         <div class="photo-btns"><button type="button" class="btn sm" data-noa="camera" ${busy || photos.length >= MAX_PHOTOS ? "disabled" : ""}>${CAM}צילום</button>
           <button type="button" class="btn sm" data-noa="upload" ${busy || photos.length >= MAX_PHOTOS ? "disabled" : ""}>${UPLOAD}העלאה</button>
           <input type="file" id="noa-cam" accept="image/*" capture="environment" hidden>
-          <input type="file" id="noa-file" accept="image/*" multiple hidden></div>
+          <input type="file" id="noa-file" accept="image/*" multiple hidden>
+          <button type="button" class="btn sm call-cta" id="noa-call-cta" data-noa="call" ${busy ? "disabled" : ""}>${VIDEO}שיחת וידאו עם נועה</button></div>
         ${photos.length ? `<ul class="thumbs" aria-label="תמונות שיישלחו לנועה">${photos.map((ph, i) => `<li><img src="${ph.url}" alt="תמונה ${i + 1}"><button type="button" class="x" data-noa="unphoto" data-i="${i}" aria-label="הסרת תמונה ${i + 1}">×</button></li>`).join("")}</ul>` : ""}
         <p class="photo-note">התמונה משמשת רק להערכת מידות וסגנון, ונמחקת מיד אחרי התשובה. עד ${MAX_PHOTOS} תמונות.</p>
       </div>
@@ -198,6 +199,7 @@ export function createChat(root, hooks) {
       <div class="call-btns">
         <button type="button" class="btn sm" id="noa-mute" data-noa="mute" aria-pressed="${!!muted}" ${live ? "" : "disabled"}>${muted ? "ביטול השתקה" : "השתקה"}</button>
         <button type="button" class="btn sm" id="noa-video" data-noa="video" aria-pressed="${!!cam}" ${live ? "" : "disabled"}>${VIDEO}${cam ? "כיבוי מצלמה" : "מצלמה"}</button>
+        ${cam ? `<button type="button" class="btn sm primary" id="noa-snap" data-noa="snapcall">${CAM}צלם לנועה</button>` : ""}
         <button type="button" class="btn sm danger" id="noa-hangup" data-noa="hangup">סיום שיחה</button></div>
       <p class="call-note">השיחה עוברת ל-OpenAI בזמן אמת ולא נשמרת. כשהמצלמה פתוחה, נועה רואה את מה שמצולם.</p>
     </div>`;
@@ -279,15 +281,29 @@ export function createChat(root, hooks) {
       call?.say("אין בקשה חדשה מהלקוח מאז התוצאה הקודמת, והיא עדיין בתוקף. אל תחזרי עליה; שאלי אם יש עוד משהו.", id);
       return;
     }
-    const before = history.filter((m) => m.live && m.who === "noa").pop()?.text.trim();
     let frame = null;
     if (call?.cameraOn && (framesSince === 0 || ABOUT_WALL.test(heard))) frame = await call.frame();
+    await askAgent(`הלקוח אמר: "${heard}"`, frame, id);
+  }
+
+  // The customer presses "צלם לנועה" in a call: this frame, and whatever they just said, go to the agent now.
+  async function snapForNoa() {
+    const frame = await call?.frame();
+    if (!frame) { toast("המצלמה עוד לא מוכנה. נסו שוב בעוד רגע."); return; }
+    const heard = heardLog.slice(heardSent).replace(/\s+/g, " ").trim();
+    heardSent = heardLog.length;
+    announce("התמונה נשלחה לנועה");
+    agentChain = agentChain.then(() => askAgent(`הלקוח צילם לך עכשיו במצלמה${heard ? ` ואמר: "${heard}"` : ""}. תארי בקצרה מה רואים (הקיר, הגומחה, הארון, מכשולים). אם יש מידה ידועה, כמו גובה התקרה, הציעי מידות עם propose_dimensions; אם אין, שאלי עליה.`, frame, null)).catch(() => {});
+  }
+
+  async function askAgent(said, frame, id) {
+    const before = history.filter((m) => m.live && m.who === "noa").pop()?.text.trim();
     if (frame) {
       framesSince++;
       history.push({ who: "me", text: "תמונה מהמצלמה נשלחה לנועה", imgs: [frame.url] });
       render();
     }
-    const message = `[בשיחה קולית] ${before ? `(נועה אמרה: "${before.slice(-300)}") ` : ""}הלקוח אמר: "${heard}"`.slice(0, 2000);
+    const message = `[בשיחה קולית] ${before ? `(נועה אמרה: "${before.slice(-300)}") ` : ""}${said}`.slice(0, 2000);
     try {
       await hooks.beforeSend();
       const conf = hooks.getConfig();
@@ -355,6 +371,37 @@ export function createChat(root, hooks) {
       <dl>${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>${obst}${ctl}</div>`;
   }
 
+  // "צילום": the device camera with a live preview and a capture button. Phones without camera access in the
+  // browser, and any refusal, fall back to the system picker.
+  async function snapCamera() {
+    if (!navigator.mediaDevices?.getUserMedia) return root.querySelector("#noa-cam").click();
+    let stream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment", width: { ideal: 1920 }, height: { ideal: 1080 } } });
+    } catch {
+      toast("אין הרשאה למצלמה. אפשר לאשר אותה בהגדרות הדפדפן, או להעלות תמונה.");
+      return;
+    }
+    const shot = await modal(`<h2>צילום לנועה</h2>
+      <video class="snap-view" autoplay playsinline muted aria-label="מה שהמצלמה רואה עכשיו"></video>
+      <p class="snap-tip">כוונו כך שיראו את כל הקיר או הארון, מהרצפה עד התקרה.</p>
+      <div class="snap-btns"><button type="button" class="btn primary" data-snap>${CAM}צלם</button><button type="button" class="btn" data-close>ביטול</button></div>`,
+    (box, close) => {
+      const view = box.querySelector("video");
+      view.srcObject = stream;
+      box.querySelector("[data-close]").onclick = () => close(null);
+      box.querySelector("[data-snap]").onclick = () => {
+        if (!view.videoWidth) return;
+        const c = Object.assign(document.createElement("canvas"), { width: view.videoWidth, height: view.videoHeight });
+        c.getContext("2d").drawImage(view, 0, 0);
+        c.toBlob((blob) => close(blob), "image/jpeg", 0.9);
+      };
+    });
+    stream.getTracks().forEach((t) => t.stop());
+    root.querySelector('[data-noa="camera"]')?.focus();
+    if (shot) await addPhotos([new File([shot], "camera.jpg", { type: "image/jpeg" })]);
+  }
+
   async function addPhotos(files) {
     const room = MAX_PHOTOS - photos.length;
     const list = [...files].filter((f) => f.type.startsWith("image/")).slice(0, room);
@@ -395,7 +442,8 @@ export function createChat(root, hooks) {
     if (!b || b.disabled) return;
     const i = Number(b.dataset.m), m = history[i];
     switch (b.dataset.noa) {
-      case "camera": return root.querySelector("#noa-cam").click();
+      case "camera": return snapCamera();
+      case "snapcall": return snapForNoa();
       case "call": return startLive();
       case "hangup":
         if (call) return call.hangup();
