@@ -30,7 +30,8 @@ FRONTEND_URL = _env("FRONTEND_URL", "http://localhost:5173").rstrip("/")
 ADMIN_EMAIL = _env("ADMIN_EMAIL")
 ADMIN_PASSWORD = _env("ADMIN_PASSWORD")
 
-AI_MODEL = _env("AI_MODEL", "claude-opus-5-5")
+# OpenAI model for Noa. Its own variable name, so an old AI_MODEL=claude-... line in .env is not picked up.
+AI_MODEL = _env("OPENAI_MODEL", "gpt-6.2-sol")
 AI_EFFORT = _env("AI_EFFORT", "medium")
 AI_ENABLED = _env("AI_ENABLED", "true") == "true"
 AI_MAX_TOOL_ROUNDS = int(_env("AI_MAX_TOOL_ROUNDS", "6"))

@@ -1,4 +1,4 @@
-"""Text agent "Noa" (D07/D19): Claude with a constrained tool gateway over the shared configuration.
+"""Text agent "Noa" (D07/D19): an OpenAI model (Responses API) with a constrained tool gateway over the shared configuration.
 
 Tools only call services.mutate(), the same version-checked path manual edits use, so a tool result,
 not the model's claim, decides whether the design changed. Voice input reuses this endpoint (browser
@@ -11,7 +11,7 @@ import logging
 import secrets
 from typing import Any, Literal
 
-import anthropic
+import openai
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from pydantic import BaseModel, Field, field_validator, model_validator
 from sqlalchemy import select
@@ -112,6 +112,9 @@ TOOLS: list[dict[str, Any]] = [
     {"name": "get_order_status", "description": "Status of the signed-in customer's orders (review, revision, payment).",
      "input_schema": {"type": "object", "properties": {}}},
 ]
+# Responses API function tools. Not strict: most parameters are optional, which strict mode does not allow.
+TOOLS = [{"type": "function", "name": t["name"], "description": t["description"], "parameters": t["input_schema"],
+          "strict": False} for t in TOOLS]
 
 
 def _cm_dims(data: dict) -> dict:
@@ -235,47 +238,59 @@ class Gateway:
         self.choices = options
         return {"ok": True, "shown_to_customer": True, "applied": False}
 
-    def execute(self, block) -> dict:
+    def execute(self, call) -> dict:
+        """Run one function_call item; errors go back to the model as {"error": ...}, never as a 500."""
         try:
-            result, is_error = self.run(block.name, block.input if isinstance(block.input, dict) else {}), False
+            args = json.loads(call.arguments or "{}")
+            result = self.run(call.name, args if isinstance(args, dict) else {})
         except HTTPException as exc:
             detail = exc.detail if isinstance(exc.detail, dict) else {"message": str(exc.detail)}
-            result, is_error = {"error": detail.get("message")}, True
-        except (ValueError, TypeError, KeyError, OverflowError) as exc:  # bad tool input is the model's error, not a 500
-            result, is_error = {"error": str(exc)}, True
-        return {"type": "tool_result", "tool_use_id": block.id, "content": json.dumps(result, ensure_ascii=False),
-                "is_error": is_error}
+            result = {"error": detail.get("message")}
+        except (ValueError, TypeError, KeyError, OverflowError) as exc:  # includes bad JSON from the model
+            result = {"error": str(exc)}
+        return {"type": "function_call_output", "call_id": call.call_id, "output": json.dumps(result, ensure_ascii=False)}
 
 
-_client: anthropic.Anthropic | None = None
+_client: openai.OpenAI | None = None
 
 
-def client() -> anthropic.Anthropic:
+def client() -> openai.OpenAI:
     global _client
     if _client is None:
-        _client = anthropic.Anthropic()  # credentials from ANTHROPIC_API_KEY or `ant auth login`
+        _client = openai.OpenAI()  # key from OPENAI_API_KEY; raises openai.OpenAIError when it is missing
     return _client
 
 
+REFUSED = "מצטערת, אני לא יכולה לעזור בבקשה הזו. אפשר להמשיך לעצב ידנית או לשאול משהו אחר על הארון."
+
+
+def _parts(item) -> list:
+    return list(getattr(item, "content", None) or []) if getattr(item, "type", None) == "message" else []
+
+
 def run_turn(history: list, gateway: Gateway) -> tuple[list, str]:
-    """Run the tool loop. Returns (new history, reply text). Raises anthropic errors to the caller."""
-    messages = list(history)
+    """Run the tool loop. Returns (new history, reply text). Raises openai errors to the caller.
+
+    Stateless (store=False): the whole history is sent each time, including the model's reasoning items in
+    encrypted form, which the Responses API needs back next to the function calls they led to.
+    """
+    items = list(history)
     for _ in range(settings.AI_MAX_TOOL_ROUNDS):
-        response = client().beta.messages.create(
-            model=settings.AI_MODEL, max_tokens=16000, system=SYSTEM, tools=TOOLS, messages=messages,
-            output_config={"effort": settings.AI_EFFORT},
-            betas=["server-side-fallback-2026-07-01"], fallbacks="default",
-            cache_control={"type": "ephemeral"},
+        response = client().responses.create(
+            model=settings.AI_MODEL, instructions=SYSTEM, input=items, tools=TOOLS,
+            reasoning={"effort": settings.AI_EFFORT}, max_output_tokens=16000,
+            store=False, include=["reasoning.encrypted_content"],
         )
-        if response.stop_reason == "refusal":
-            return history, "מצטערת, אני לא יכולה לעזור בבקשה הזו. אפשר להמשיך לעצב ידנית או לשאול משהו אחר על הארון."
-        messages.append({"role": "assistant", "content": [b.model_dump(mode="json", exclude_none=True) for b in response.content]})
-        tool_uses = [b for b in response.content if b.type == "tool_use"]
-        if response.stop_reason != "tool_use" or not tool_uses:
-            text = " ".join(b.text for b in response.content if b.type == "text").strip()
-            return messages, text or "סיימתי."
-        messages.append({"role": "user", "content": [gateway.execute(b) for b in tool_uses]})
-    return messages, "עצרתי כאן כדי לא לבצע יותר מדי שינויים בבת אחת. תגידו לי איך להמשיך."
+        output = list(response.output or [])
+        if any(getattr(p, "type", None) == "refusal" for item in output for p in _parts(item)):
+            return history, REFUSED
+        items += [item.model_dump(mode="json", exclude_none=True) for item in output]
+        calls = [item for item in output if getattr(item, "type", None) == "function_call"]
+        if not calls:
+            text = " ".join(p.text for item in output for p in _parts(item) if getattr(p, "type", None) == "output_text")
+            return items, text.strip() or "סיימתי."
+        items += [gateway.execute(c) for c in calls]
+    return items, "עצרתי כאן כדי לא לבצע יותר מדי שינויים בבת אחת. תגידו לי איך להמשיך."
 
 
 class Selected(BaseModel):
@@ -323,13 +338,23 @@ class ChatIn(BaseModel):
 
 
 def without_images(messages: list) -> list:
-    """Photos are never stored: each image block becomes a short note before the conversation is saved."""
+    """Photos are never stored: each image part becomes a short note before the conversation is saved."""
     out = []
     for m in messages:
         if m.get("role") == "user" and isinstance(m.get("content"), list):
-            m = {**m, "content": [{"type": "text", "text": IMAGE_GONE} if b.get("type") == "image" else b for b in m["content"]]}
+            m = {**m, "content": [{"type": "input_text", "text": IMAGE_GONE} if b.get("type") == "input_image" else b
+                                  for b in m["content"]]}
         out.append(m)
     return out
+
+
+CLAUDE_PARTS = {"text", "image", "tool_use", "tool_result"}
+
+
+def is_legacy(messages: list) -> bool:
+    """A conversation saved in the old Claude format cannot be replayed to OpenAI; it starts fresh."""
+    return any(isinstance(m, dict) and isinstance(m.get("content"), list)
+               and any(isinstance(b, dict) and b.get("type") in CLAUDE_PARTS for b in m["content"]) for m in messages)
 
 
 @router.post("/agent/chat")
@@ -344,7 +369,7 @@ def chat(body: ChatIn, request: Request, user: User | None = Depends(optional_us
     conf = services.load_config(db, body.config_id, user, x_guest_token)
 
     convo = db.get(Conversation, body.conversation_id) if body.conversation_id else None
-    if convo is None or convo.config_id != conf.id or len(convo.messages) > MAX_HISTORY:
+    if convo is None or convo.config_id != conf.id or len(convo.messages) > MAX_HISTORY or is_legacy(convo.messages):
         convo = Conversation(id=secrets.token_urlsafe(12), config_id=conf.id, messages=[])
         db.add(convo)
 
@@ -353,28 +378,26 @@ def chat(body: ChatIn, request: Request, user: User | None = Depends(optional_us
         summary["selected_in_ui"] = {"wall": body.selected.wall + 1, "cell": body.selected.cell + 1}
     summary["customer_prefs"] = {"address": body.address}
     current = json.dumps(summary, ensure_ascii=False)
-    photos = [{"type": "image", "source": {"type": "base64", "media_type": i.media_type, "data": i.data}} for i in body.images]
+    photos = [{"type": "input_image", "image_url": f"data:{i.media_type};base64,{i.data}", "detail": "high"} for i in body.images]
     said = body.message or "(הלקוח שלח תמונות בלי טקסט)"
     history = list(convo.messages) + [{"role": "user", "content": [
-        *photos, {"type": "text", "text": said},
-        {"type": "text", "text": f"<current_design>{current}</current_design>"}]}]
+        *photos, {"type": "input_text", "text": said},
+        {"type": "input_text", "text": f"<current_design>{current}</current_design>"}]}]
 
     gateway = Gateway(db, conf, user)
     try:
         messages, reply = run_turn(history, gateway)
-    except anthropic.AuthenticationError as exc:
+    except openai.AuthenticationError as exc:
         log.error("agent auth failed: %s", exc)
         raise error(503, "agent_unavailable", "נועה לא מחוברת כרגע. אפשר להמשיך לעצב ידנית.") from exc
-    except TypeError as exc:
-        if "authentication" not in str(exc):
-            raise
-        log.error("agent has no Claude credentials (set ANTHROPIC_API_KEY)")
-        raise error(503, "agent_unavailable", "נועה לא מחוברת כרגע. אפשר להמשיך לעצב ידנית.") from exc
-    except anthropic.RateLimitError as exc:
+    except openai.RateLimitError as exc:
         raise error(503, "agent_busy", "נועה עמוסה כרגע. נסו שוב בעוד רגע, או המשיכו ידנית.") from exc
-    except (anthropic.APIStatusError, anthropic.APIConnectionError) as exc:
+    except (openai.APIStatusError, openai.APIConnectionError) as exc:
         log.error("agent call failed: %s", exc)
         raise error(503, "agent_unavailable", "נועה לא זמינה כרגע. אפשר להמשיך לעצב ידנית.") from exc
+    except openai.OpenAIError as exc:  # no key configured: the client refuses to start
+        log.error("agent has no OpenAI key (set OPENAI_API_KEY): %s", type(exc).__name__)
+        raise error(503, "agent_unavailable", "נועה לא מחוברת כרגע. אפשר להמשיך לעצב ידנית.") from exc
     finally:
         if gateway.changed:
             db.refresh(conf)
