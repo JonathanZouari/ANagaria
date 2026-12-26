@@ -4,12 +4,14 @@ import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { CSS2DObject, CSS2DRenderer } from "three/addons/renderers/CSS2DRenderer.js";
 import { cellWidth, doorCount, hasRail } from "./geometry.js";
+import { doorsAt, DURATION, fadeAt, labelAt, orbitAt, partProgress, STAGES, zoomAt } from "./assembly.js";
 
 const M = (mm) => mm / 1000;
 const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim() || "#888";
 // The device setting or the site's "stop animations" preference (js/prefs.js) turns motion off.
 const REDUCED = () => matchMedia("(prefers-reduced-motion: reduce)").matches || document.documentElement.classList.contains("a11y-calm");
 const ease = (t) => 1 - Math.pow(1 - t, 3); // close to cubic-bezier(.2,.7,.2,1)
+const tag = (obj, stage) => { obj.userData.stage = stage; return obj; };  // assembly stage (assembly.js STAGES)
 
 function woodTexture(color, edge) {
   const c = document.createElement("canvas");
@@ -96,6 +98,7 @@ export class Viewer {
   update(data, c, { selected = null, badCells = [], mode = this.mode, doorsOpen = true } = {}) {
     this.data = data;
     this.mode = mode;
+    this._endAssembly(false);  // a rebuild replaces the parts it was moving
     this.doorTarget = doorsOpen ? 1 : 0;
     this._dispose();
     this.doors = [];
@@ -125,17 +128,22 @@ export class Viewer {
   setMode(mode) { this.mode = mode; this._applyMode(); }
 
   fit() {
-    const box = new THREE.Box3().setFromObject(this.root);
+    const { center, dist, dir } = this._fitPose(new THREE.Box3().setFromObject(this.root));
+    this.controls.target.copy(center);
+    this.camera.position.copy(center).addScaledVector(dir, dist);
+    this.controls.update();
+  }
+
+  /** Where the camera looks from to frame a box: its center, distance and direction. */
+  _fitPose(box) {
     const size = box.getSize(new THREE.Vector3()), center = box.getCenter(new THREE.Vector3());
     const r = Math.max(size.x, size.y, size.z);
-    this.controls.target.copy(center);
     const walkin = this.data?.category === "walkin";
     // Distance that fits the largest side in the narrower field of view, plus margin for labels.
     const fov = THREE.MathUtils.degToRad(this.camera.fov) * Math.min(1, this.camera.aspect);
     const dist = (r / 2 / Math.tan(fov / 2)) * 1.9;
     const dir = new THREE.Vector3(walkin ? 0.45 : 0.2, 0.15, 1).normalize();
-    this.camera.position.copy(center).addScaledVector(dir, dist);
-    this.controls.update();
+    return { center, dist, dir };
   }
 
   // ---------- building ----------
@@ -152,38 +160,40 @@ export class Viewer {
     const g = new THREE.Group();
     const W = M(wall.width), H = M(data.height), D = M(data.depth), p = M(c.panel);
     const W0 = M(data.walls[0].width);
+    g.userData.wall = { W, D };
     if (wi === 1) { g.rotation.y = Math.PI / 2; g.position.set(0, 0, D + W); }
     if (wi === 2) { g.rotation.y = -Math.PI / 2; g.position.set(W0, 0, D); }
 
-    this._box(W, H, 0.006, mat.dark, W / 2, H / 2, 0.003, g);
-    this._box(p, H, D, mat.body, p / 2, H / 2, D / 2, g);
-    this._box(p, H, D, mat.body, W - p / 2, H / 2, D / 2, g);
-    this._box(W, p, D, mat.body, W / 2, p / 2, D / 2, g);
-    this._box(W, p, D, mat.body, W / 2, H - p / 2, D / 2, g);
+    tag(this._box(W, H, 0.006, mat.dark, W / 2, H / 2, 0.003, g), "body");
+    tag(this._box(p, H, D, mat.body, p / 2, H / 2, D / 2, g), "body");
+    tag(this._box(p, H, D, mat.body, W - p / 2, H / 2, D / 2, g), "body");
+    tag(this._box(W, p, D, mat.body, W / 2, p / 2, D / 2, g), "body");
+    tag(this._box(W, p, D, mat.body, W / 2, H - p / 2, D / 2, g), "body");
 
     const cw = M(cellWidth(wall)), n = wall.cells.length;
     wall.cells.forEach((cell, ci) => {
       const x0 = ci * cw + (ci === 0 ? p : p / 2), x1 = (ci + 1) * cw - (ci === n - 1 ? p : p / 2);
       const iw = x1 - x0, cx = (x0 + x1) / 2, top = H - p;
-      if (ci) this._box(p, H - 2 * p, D - 0.006, mat.body, ci * cw, H / 2, D / 2 + 0.003, g);
+      if (ci) tag(this._box(p, H - 2 * p, D - 0.006, mat.body, ci * cw, H / 2, D / 2 + 0.003, g), "divider");
       let y = p;
       for (let d = 0; d < cell.drawers; d++) {
         const dh = M(c.drawer_height);
-        this._box(iw - 0.004, dh - 0.006, p, mat.body, cx, y + dh / 2, D - p / 2 - 0.02, g);
-        this._box(iw * 0.3, 0.012, 0.012, this.black, cx, y + dh * 0.75, D - 0.02 + 0.004, g);
+        // The handle is a child of the front, so the drawer moves as one piece in the assembly.
+        const front = tag(this._box(iw - 0.004, dh - 0.006, p, mat.body, cx, y + dh / 2, D - p / 2 - 0.02, g), "drawer");
+        this._box(iw * 0.3, 0.012, 0.012, this.black, 0, dh * 0.25, p / 2 + 0.004, front);
         y += dh;
       }
       const shelfTop = hasRail(cell) ? top - M(c.hang_height) : top;
       for (let s = 1; s <= cell.shelves; s++) {
         const sy = y + ((shelfTop - y) * s) / (cell.shelves + 1);
-        this._box(iw, p, D - 0.04, mat.body, cx, sy, D / 2, g);
+        tag(this._box(iw, p, D - 0.04, mat.body, cx, sy, D / 2, g), "shelf");
       }
       if (hasRail(cell)) {
         const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, iw, 16), this.metal);
         rail.rotation.z = Math.PI / 2;
         rail.position.set(cx, top - 0.08, D / 2);
         rail.userData.solid = true;
-        g.add(rail);
+        g.add(tag(rail, "shelf"));
       }
       const bad = badCells.some((b) => b[0] === wi && b[1] === ci);
       const isSel = selected && selected.wall === wi && selected.cell === ci;
@@ -218,7 +228,7 @@ export class Viewer {
       const cw = W / count;
       for (let i = 0; i < count; i++) {
         const leftHinge = i % 2 === 0;
-        const pivot = new THREE.Group();
+        const pivot = tag(new THREE.Group(), "door");
         pivot.position.set(leftHinge ? i * cw : (i + 1) * cw, H / 2, D + p / 2);
         const door = this._box(cw - 0.003, H - 0.004, p, i === mirrorAt ? this.mirror : mat.body, (leftHinge ? 1 : -1) * cw / 2, 0, 0, pivot);
         door.userData.door = true;
@@ -230,7 +240,7 @@ export class Viewer {
       const pw = W / count + 0.02;
       for (let i = 0; i < count; i++) {
         const front = i % 2 === 1, baseX = Math.min(Math.max(pw / 2, (i + 0.5) * (W / count)), W - pw / 2);
-        const door = this._box(pw, H - 0.004, p, i === mirrorAt ? this.mirror : mat.body, baseX, H / 2, D + p * (front ? 1.7 : 0.5), g);
+        const door = tag(this._box(pw, H - 0.004, p, i === mirrorAt ? this.mirror : mat.body, baseX, H / 2, D + p * (front ? 1.7 : 0.5), g), "door");
         door.userData.door = true;
         addHandle(door, (i % 2 ? -1 : 1) * (pw / 2 - 0.04));
         const shift = front ? -(W / count) : 0;
@@ -299,12 +309,148 @@ export class Viewer {
     this.root.clear();
   }
 
+  // ---------- assembly ("how it's built", TASKS #4) ----------
+
+  get assembling() { return !!this.asm; }
+
+  /**
+   * Builds the wardrobe in front of the user: every part starts in a flat-pack stack on the floor and rises to its
+   * place, stage by stage (assembly.js). Ends with the doors open and the camera back on the usual front framing.
+   * With reduced motion the parts stay in place and fade in by stage. onFrame(p, label) runs every frame;
+   * onEnd(completed) runs once: completed is false when a rebuild cut it short.
+   */
+  assemble({ onFrame = () => {}, onEnd = () => {} } = {}) {
+    this._endAssembly(false);
+    this.doorT = this.doorTarget = 0;  // build with closed doors; they open at the end
+    this._animateDoors(true);
+    const homeBox = new THREE.Box3().setFromObject(this.root);
+    const parts = this._assemblyParts();
+    if (!parts.length) return false;
+    const fade = REDUCED();
+    const hidden = [];
+    this.root.traverse((o) => {  // dimensions, labels and selection marks would float in the air: hide them
+      const inPart = parts.some((pt) => pt.obj === o || pt.obj.getObjectById(o.id));
+      if (o !== this.root && !o.userData.wall && !inPart && o.visible) { o.visible = false; hidden.push(o); }
+    });
+    this.labels.domElement.style.visibility = "hidden";
+    parts.forEach((pt) => {  // own material copies, for the lock flash and the fade
+      pt.mats = [];
+      pt.obj.traverse((o) => {
+        if (!o.isMesh || o.material === this.hitMat) return;
+        const own = o.material.clone();
+        pt.mats.push([o, o.material, own]);
+        o.material = own;
+      });
+    });
+    this.asm = { start: performance.now(), parts, fade, hidden, onFrame, onEnd,
+                 end: this._fitPose(homeBox), from: null };
+    this.controls.enabled = false;
+    this._assemblyFrame(0, this.asm.start);
+    this.asm.from = this._fitPose(new THREE.Box3().setFromObject(this.root));  // the wardrobe and the stack
+    this._assemblyFrame(0, this.asm.start);
+    return true;
+  }
+
+  skipAssembly() { this._endAssembly(true); }
+
+  /** Parts of every wall, in build order, with their place and their spot in the flat-pack stack (wall coordinates). */
+  _assemblyParts() {
+    const order = Object.fromEntries(STAGES.map(([s], i) => [s, i]));
+    const parts = [];
+    this.root.children.filter((g) => g.userData.wall).forEach((g) => {
+      const mine = g.children.filter((o) => o.userData.stage in order)
+        .map((obj) => ({ obj, stage: order[obj.userData.stage], home: { pos: obj.position.clone(), quat: obj.quaternion.clone() } }))
+        .sort((a, b) => a.stage - b.stage || a.home.pos.y - b.home.pos.y || a.home.pos.x - b.home.pos.x);
+      const { W, D } = g.userData.wall;
+      // The stack: the last parts to go up lie at the bottom, each board flat with its long side along the wall.
+      const laid = mine.map((pt) => ({ pt, ...this._flatPose(pt.obj) }));
+      const deep = Math.max(...laid.map((l) => l.depth));
+      let y = 0;
+      laid.slice().reverse().forEach((l) => {
+        const spot = new THREE.Vector3(W / 2, y + l.thick / 2 + 0.001, D + 0.35 + deep / 2);
+        y += l.thick + 0.002;
+        l.pt.flat = { pos: spot.sub(l.offset.clone().applyQuaternion(l.quat)), quat: l.quat };
+      });
+      parts.push(...mine);
+    });
+    // Index of each part inside its stage across walls, for the one-by-one rise.
+    STAGES.forEach((_, i) => { const st = parts.filter((pt) => pt.stage === i); st.forEach((pt, k) => { pt.k = k; pt.n = st.length; }); });
+    return parts;
+  }
+
+  /** How a part lies flat: rotation (thinnest side up, longest side along x), thickness, depth, and its board center. */
+  _flatPose(obj) {
+    const board = obj.isMesh ? obj : obj.children.find((c) => c.isMesh) || obj;
+    const g = board.geometry?.parameters || {};
+    const offset = board === obj ? new THREE.Vector3() : board.position.clone();
+    if (!("width" in g)) {  // a rail (cylinder): already horizontal, keep its rotation
+      return { quat: obj.quaternion.clone(), thick: 0.026, depth: 0.03, offset };
+    }
+    const dims = [[g.width, new THREE.Vector3(1, 0, 0)], [g.height, new THREE.Vector3(0, 1, 0)], [g.depth, new THREE.Vector3(0, 0, 1)]]
+      .sort((a, b) => b[0] - a[0]);  // longest, middle, thinnest
+    // Rotation that sends the longest local axis to x, the thinnest to y and the middle one to z.
+    const m = new THREE.Matrix4().makeBasis(dims[0][1], dims[2][1], dims[1][1]).transpose();
+    if (m.determinant() < 0) m.makeBasis(dims[0][1], dims[2][1], dims[1][1].clone().negate()).transpose();
+    return { quat: new THREE.Quaternion().setFromRotationMatrix(m), thick: dims[2][0], depth: dims[1][0], offset };
+  }
+
+  _assemblyFrame(p, now) {
+    const a = this.asm, lift = 0.35;
+    a.parts.forEach((pt) => {
+      if (a.fade) {
+        const o = fadeAt(pt.stage, p);
+        pt.obj.visible = o > 0.01;
+        pt.mats.forEach(([, , own]) => { own.transparent = o < 1; own.opacity = o; });
+        return;
+      }
+      const t = partProgress(pt.stage, pt.k, pt.n, p);
+      pt.obj.position.lerpVectors(pt.flat.pos, pt.home.pos, t);
+      pt.obj.position.y += Math.sin(Math.PI * t) * lift;  // an arc, so boards clear the ones still in the stack
+      pt.obj.quaternion.slerpQuaternions(pt.flat.quat, pt.home.quat, t);
+      if (t >= 1 && pt.locked == null) pt.locked = now;
+      const glow = pt.locked == null ? 0 : Math.max(0, 1 - (now - pt.locked) / 400) * 0.45;  // short flash on lock
+      pt.mats.forEach(([, , own]) => { if (own.emissive) { own.emissive.set(0xffd29a); own.emissiveIntensity = glow; } });
+    });
+    this.doorT = a.fade ? (p >= 1 ? 1 : 0) : doorsAt(p);
+    // Doors open only once every part is in place: before that their own pose belongs to the rise above.
+    if (this.doorT > 0) (this.doors || []).forEach((f) => f(ease(this.doorT)));
+    // Camera: frames the stack first, swings around while building, ends on the usual front framing.
+    const z = a.fade ? 1 : zoomAt(p), from = a.from || a.end, to = a.end;
+    const center = from.center.clone().lerp(to.center, z), dist = from.dist + (to.dist - from.dist) * z;
+    const dir = to.dir.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), a.fade ? 0 : orbitAt(p));
+    this.camera.position.copy(center).addScaledVector(dir, dist);
+    this.camera.lookAt(center);
+    this.controls.target.copy(center);
+    a.onFrame(p, labelAt(p));
+  }
+
+  _endAssembly(completed) {
+    const a = this.asm;
+    if (!a) return;
+    if (completed) this._assemblyFrame(1, performance.now() + 1e4);  // everything in place, doors open, front view
+    this.asm = null;
+    a.parts.forEach((pt) => {
+      pt.obj.position.copy(pt.home.pos);
+      pt.obj.quaternion.copy(pt.home.quat);
+      pt.obj.visible = true;
+      pt.mats.forEach(([mesh, original, own]) => { mesh.material = original; own.dispose(); });
+    });
+    a.hidden.forEach((o) => { o.visible = true; });
+    this.labels.domElement.style.visibility = "";
+    this.controls.enabled = true;
+    if (completed) { this.doorT = this.doorTarget = 1; this._animateDoors(true); this.controls.update(); }
+    a.onEnd(completed);
+  }
+
   // ---------- interaction / loop ----------
 
   _bindPointer() {
     const el = this.renderer.domElement, ray = new THREE.Raycaster(), v = new THREE.Vector2();
     let down = null;
-    el.addEventListener("pointerdown", (e) => { down = [e.clientX, e.clientY]; });
+    el.addEventListener("pointerdown", (e) => {
+      down = [e.clientX, e.clientY];
+      if (this.asm) { down = null; this.skipAssembly(); }  // a click on the stage skips the assembly
+    });
     el.addEventListener("pointerup", (e) => {
       if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 5) return;
       const r = el.getBoundingClientRect();
@@ -334,12 +480,16 @@ export class Viewer {
     const tick = (now) => {
       const dt = (now - last) / 1000;
       last = now;
-      if (this.doorT !== this.doorTarget) {
+      if (this.asm) {
+        const p = Math.min(1, (now - this.asm.start) / (DURATION * 1000));
+        if (p >= 1) this._endAssembly(true);
+        else this._assemblyFrame(p, now);
+      } else if (this.doorT !== this.doorTarget) {
         const step = dt / 0.7;
         this.doorT = this.doorTarget > this.doorT ? Math.min(1, this.doorT + step) : Math.max(0, this.doorT - step);
         this._animateDoors(false);
       }
-      this.controls.update();
+      if (!this.asm) this.controls.update();  // the assembly drives the camera itself
       this.renderer.render(this.scene, this.camera);
       this.labels.render(this.scene, this.camera);
       requestAnimationFrame(tick);

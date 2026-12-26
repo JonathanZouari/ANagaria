@@ -48,6 +48,16 @@ body.designer { height: 100vh; overflow: hidden; display: grid; grid-template-ro
               display: flex; gap: 12px; align-items: center; box-shadow: 0 6px 20px rgba(0,0,0,.12); }
 .issue-card p { margin: 0; flex: 1; font-size: 14px; }
 .issue-card strong { color: var(--bad); }
+/* "How it's built" (TASKS #4): stage name on top, skip and progress at the bottom. No animation on narrow screens. */
+.assembly { position: absolute; inset: 0; z-index: 3; pointer-events: none; }
+.assembly-stage { position: absolute; top: 64px; left: 50%; transform: translateX(-50%); margin: 0; padding: 4px 16px; border-radius: 16px;
+                  background: var(--bg); color: var(--grt); font-weight: 700; font-size: 16px; white-space: nowrap; box-shadow: 0 2px 10px rgba(0,0,0,.1); }
+.assembly-foot { position: absolute; bottom: 18px; inset-inline-start: 14px; display: flex; gap: 10px; align-items: center; pointer-events: auto; }
+.assembly-hint { font-size: 13px; color: var(--mut); background: var(--bg); padding: 2px 8px; border-radius: 8px; }
+.assembly-bar { position: absolute; bottom: 0; inset-inline: 0; height: 5px; background: var(--ln); }
+.assembly-bar i { display: block; height: 100%; width: 0; background: var(--oak); }
+.stage[data-assembly="running"] .hint, .stage[data-assembly="running"] .issues { visibility: hidden; }
+@media (max-width: 899px) { .build-btn { display: none; } }
 .stage .hint { position: absolute; bottom: 10px; inset-inline: 0; text-align: center; font-size: 13px; color: var(--mut); z-index: 2; pointer-events: none; }
 
 .chat { width: 340px; flex: none; border-inline-start: 1px solid var(--ln); display: flex; flex-direction: column; min-height: 0; }

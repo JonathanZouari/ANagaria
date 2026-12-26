@@ -36,6 +36,15 @@
         </div>
         <button class="btn sm" type="button" id="doors-btn" style="background:var(--bg)">סגירת דלתות</button>
         <button class="btn sm" type="button" id="fit-btn" style="background:var(--bg)">מרכוז</button>
+        <button class="btn sm build-btn" type="button" id="build-btn" style="background:var(--bg)">איך זה נבנה</button>
+      </div>
+      <div class="assembly" id="assembly" hidden>
+        <p class="assembly-stage" id="assembly-stage" aria-hidden="true"></p>
+        <div class="assembly-foot">
+          <button class="btn sm" type="button" id="skip-btn" style="background:var(--bg)">דילוג</button>
+          <span class="assembly-hint">אפשר גם ללחוץ על הבמה או על Esc</span>
+        </div>
+        <div class="assembly-bar" aria-hidden="true"><i id="assembly-bar"></i></div>
       </div>
       <details class="describe" id="describe">
         <summary>תיאור הארון בטקסט</summary>
