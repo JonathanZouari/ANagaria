@@ -73,18 +73,19 @@ def require_admin(user: User = Depends(require_user)) -> User:
 
 class RateLimiter:
     # shortcut: in-process memory, per instance; move to a shared store if the backend scales out
-    def __init__(self, per_minute: int):
-        self.per_minute = per_minute
+    def __init__(self, per_minute: int, window: int = 60, message: str = "יותר מדי בקשות. נסו שוב בעוד דקה."):
+        self.per_minute, self.window, self.message = per_minute, window, message
         self.hits: dict[str, deque] = defaultdict(deque)
 
-    def check(self, key: str) -> None:
+    def check(self, key: str, cost: int = 1) -> None:
+        """Count `cost` hits for key, or refuse (429) if that would pass the limit within the window."""
         now = time.monotonic()
         q = self.hits[key]
-        while q and now - q[0] > 60:
+        while q and now - q[0] > self.window:
             q.popleft()
-        if len(q) >= self.per_minute:
-            raise error(429, "rate_limited", "יותר מדי בקשות. נסו שוב בעוד דקה.")
-        q.append(now)
+        if len(q) + cost > self.per_minute:
+            raise error(429, "rate_limited", self.message)
+        q.extend([now] * cost)
 
 
 def client_ip(request: Request) -> str:
