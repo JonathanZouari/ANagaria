@@ -388,12 +388,12 @@ def chat(body: ChatIn, request: Request, user: User | None = Depends(optional_us
     try:
         messages, reply = run_turn(history, gateway)
     except openai.AuthenticationError as exc:
-        log.error("agent auth failed: %s", exc)
+        log.error("agent auth failed: %s %s", exc.status_code, type(exc).__name__)  # str(exc) carries key fragments
         raise error(503, "agent_unavailable", "נועה לא מחוברת כרגע. אפשר להמשיך לעצב ידנית.") from exc
     except openai.RateLimitError as exc:
         raise error(503, "agent_busy", "נועה עמוסה כרגע. נסו שוב בעוד רגע, או המשיכו ידנית.") from exc
     except (openai.APIStatusError, openai.APIConnectionError) as exc:
-        log.error("agent call failed: %s", exc)
+        log.error("agent call failed: %s %s", getattr(exc, "status_code", "-"), type(exc).__name__)
         raise error(503, "agent_unavailable", "נועה לא זמינה כרגע. אפשר להמשיך לעצב ידנית.") from exc
     except openai.OpenAIError as exc:  # no key configured: the client refuses to start
         log.error("agent has no OpenAI key (set OPENAI_API_KEY): %s", type(exc).__name__)
