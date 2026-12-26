@@ -180,3 +180,19 @@ def test_absurd_numbers_from_the_model_are_a_tool_error(client, monkeypatch):
         ("end_turn", [text("טעות")]),
     ], monkeypatch, message="x")
     assert r.status_code == 200 and fake.calls[1]["messages"][-1]["content"][0]["is_error"] is True
+
+
+def test_photo_notes_outlive_the_photo(client, monkeypatch):
+    """The photo is deleted, but Noa's own notes about it stay in the conversation for the next message."""
+    conf = new_conf(client)
+    notes = "גומחה: רוחב כ-1.3 מהגובה, החלק העליון בכ-0.95 מגובה התקרה. שקע מימין למטה."
+    r, _ = photo_chat(client, conf, [("tool_use", [tool_use("note_photo", {"notes": notes})]),
+                                     ("end_turn", [text("מה גובה התקרה?")])], monkeypatch,
+                      images=[{"media_type": "image/jpeg", "data": JPEG}])
+    assert r.status_code == 200 and r.json()["changed"] is False
+    with SessionLocal() as db:
+        stored = str(db.get(Conversation, r.json()["conversation_id"]).messages)
+    assert notes in stored and JPEG not in stored
+    r2, fake = photo_chat(client, conf, [("end_turn", [text("הנה הערכה")])], monkeypatch,
+                          message="260", conversation_id=r.json()["conversation_id"])
+    assert notes in str(fake.calls[0]["messages"]) and JPEG not in str(fake.calls[0]["messages"])

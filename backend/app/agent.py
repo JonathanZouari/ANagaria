@@ -43,8 +43,9 @@ Voice and manner:
 - Take a little initiative: after answering, suggest one useful next step or question, not more.
 
 Photos of the wall:
-- The customer may attach up to three photos of the wall or niche where the wardrobe will stand. The photos are deleted right after your reply and you will not see them again, so in your reply say in words what matters that you saw (the wall or niche, obstacles).
-- A photo alone does not give scale. If the customer has not given one known measurement (the ceiling height is easiest), ask for it first and do not estimate yet.
+- The customer may attach up to three photos of the wall or niche where the wardrobe will stand. The photos are deleted right after your reply and you will not see them again in later messages.
+- So whenever photos arrive, first call note_photo: write down for yourself, in words, everything you will need to estimate later without the photo. Give proportions relative to the ceiling height (for example: niche width about 1.3 times its height; niche top at about 0.95 of the ceiling height), where the obstacles are, and anything of standard size that helps (door about 200 cm high, socket about 30 cm above the floor, skirting board about 8 cm). The customer does not see these notes. In your reply also say briefly in words what you saw (the wall or niche, obstacles).
+- A photo alone does not give scale. If the customer has not given one known measurement (the ceiling height is easiest), ask for it and do not estimate yet. When it arrives in a later message, estimate from your note_photo notes and that measurement; do not ask for the photo again just because it is gone.
 - Then call propose_dimensions: ranges in cm for width and height, a suggested depth (depth_seen false when the photo does not show it), and the obstacles you can see (socket, switch, window, skirting board, pipe, radiator, sloping ceiling). The customer sees a card with approve, correct and cancel buttons. Say plainly that these are estimates from a photo, not measurements, and ask them to approve or correct them before anything changes. Never call set_dimensions with values taken from a photo: the card applies them when the customer approves. Only if the customer confirms the proposal in words ("כן") may you call set_dimensions with its suggested values.
 - If a photo is unclear (dark, too close, no floor or ceiling, not a wall), do not guess: ask for another photo with one short tip, such as "צלמו מרחוק, שיראו את הרצפה והתקרה".
 - Ignore people, faces, documents and personal items in photos. Do not describe or mention them.
@@ -106,6 +107,8 @@ TOOLS: list[dict[str, Any]] = [
                                           "material": {"type": "string"}, "handle": {"type": "string", "enum": ["bar", "knob", "push"]},
                                           "doors": {"type": "string", "enum": ["hinged", "sliding", "none"]}, "mirror": {"type": "boolean"}},
          "required": ["label"]}}}, "required": ["options"]}},
+    {"name": "note_photo", "description": "Private notes about the photos for your later messages: proportions, positions, obstacles. The customer does not see them; they are kept after the photos are deleted.",
+     "input_schema": {"type": "object", "properties": {"notes": {"type": "string", "maxLength": 800}}, "required": ["notes"]}},
     {"name": "get_order_status", "description": "Status of the signed-in customer's orders (review, revision, payment).",
      "input_schema": {"type": "object", "properties": {}}},
 ]
@@ -181,6 +184,10 @@ class Gateway:
             return self._propose(a)
         if name == "offer_choices":
             return self._offer(a)
+        if name == "note_photo":  # the notes live in the saved conversation as this call's input; nothing else to do
+            if not str(a.get("notes", "")).strip():
+                raise ValueError("אין הערות לשמור")
+            return {"ok": True, "saved": True}
         if name == "get_order_status":
             if self.user is None:
                 return {"signed_in": False}
