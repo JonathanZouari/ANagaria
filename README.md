@@ -59,6 +59,8 @@ the app itself would store. Names are invented, emails are `@example.com`, phone
    version, `ON DELETE RESTRICT`, and RLS on every table with no access for `anon`/`authenticated`.
 2. Give the generator its own login: `python -m synthetic.make_writer` (from `backend/`; needs the Session pooler
    URL already in `SYNTHETIC_DATABASE_URL`), then run `backend/synthetic/writer_role.sql` with the verifier it prints.
+   From then on `.env` holds only that limited login (schema `synthetic`), never the postgres password.
+   The connection is encrypted; set `SYNTHETIC_DATABASE_CA` to Supabase's CA file to also verify the server.
 3. Fill it: `python -m dotenv -f .env run -- python -m synthetic.generate` (same seed, same data; `--dry-run` only counts).
 
 `tests/test_synthetic.py` checks every relationship, every price and every order state against the app's own rules.
