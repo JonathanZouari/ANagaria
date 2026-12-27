@@ -1,0 +1,294 @@
+<!doctype html>
+<!-- The Nagaria promo video, 30 s, 16:9, Hebrew. Choices from the "promo video" questionnaire (27.12.2026):
+     kinetic text + 3D, logo opening, blueprint → wood "wow" moment, one-take camera, sliding-door transitions,
+     real wood, warm window light, words that slide in like planks, dimension lines, text only (no voice), soft music.
+     Everything on screen is a pure function of time t (render(t) below), so HyperFrames can seek any frame. -->
+<html lang="he" dir="rtl" data-resolution="landscape">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=1920, height=1080" />
+<script type="importmap">{ "imports": { "three": "./assets/vendor/three.module.js" } }</script>
+<style>
+@font-face{font-family:"Heebo";src:url("assets/fonts/heebo-hebrew.woff2") format("woff2");font-weight:400 900;unicode-range:U+0307-0308,U+0590-05FF,U+200C-2010,U+20AA,U+25CC,U+FB1D-FB4F;}
+@font-face{font-family:"Heebo";src:url("assets/fonts/heebo-latin.woff2") format("woff2");font-weight:400 900;unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;}
+:root{--stage:#f1ece4;--ink:#1f1d1a;--mut:#665f55;--oak:#8f5f2a;--wood:#cf9f68;--gr:#2f5d50;--bp:#1d4e89}
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{width:1920px;height:1080px;overflow:hidden;background:var(--stage)}
+#root{position:relative;width:1920px;height:1080px;overflow:hidden;font-family:"Heebo",sans-serif;color:var(--ink);direction:rtl}
+.clip{position:absolute;inset:0}
+/* the world keeps moving slowly: the one-take camera */
+#world{position:absolute;inset:-60px;background-color:var(--stage);
+  background-image:linear-gradient(rgba(47,93,80,.07) 1px,transparent 1px),linear-gradient(90deg,rgba(47,93,80,.07) 1px,transparent 1px);
+  background-size:48px 48px}
+.scene{position:absolute;inset:60px;opacity:0}
+#three{position:absolute;left:60px;top:60px;width:1920px;height:1080px;opacity:0}
+/* kinetic text: each word slides in like a plank, a wood bar grows under it */
+.kin{position:absolute;font-weight:900;line-height:1.12;letter-spacing:-.01em}
+.kin .w{display:inline-block;position:relative;isolation:isolate;margin-inline-start:.22em;white-space:nowrap}
+.kin .w::before{content:"";position:absolute;inset:.18em -.08em .04em;background:var(--wood);opacity:.3;border-radius:4px;
+  transform-origin:right;transform:scaleX(var(--bar,0));z-index:-1}
+.kin .w>span{display:inline-block}
+.brand{position:absolute;display:flex;align-items:center;gap:36px}
+.brand b{font-weight:900}
+.sub{position:absolute;font-size:44px;font-weight:500;color:var(--mut)}
+/* dimension lines */
+.dim{position:absolute;height:3px;background:var(--ink);transform-origin:right}
+.dim::before,.dim::after{content:"";position:absolute;top:-11px;width:3px;height:25px;background:inherit}
+.dim::before{right:0}.dim::after{left:0}
+.dim i{position:absolute;top:-56px;left:50%;transform:translateX(-50%);font-style:normal;font-size:34px;font-weight:700;white-space:nowrap;background:var(--stage);padding:0 12px}
+.vdim{position:absolute;width:3px;background:var(--ink);transform-origin:top}
+.vdim::before,.vdim::after{content:"";position:absolute;left:-11px;height:3px;width:25px;background:inherit}
+.vdim::before{top:0}.vdim::after{bottom:0}
+.vdim i{position:absolute;top:50%;right:-150px;transform:translateY(-50%);font-style:normal;font-size:34px;font-weight:700;white-space:nowrap}
+#floor{position:absolute;left:300px;right:300px;top:820px;height:4px;background:var(--ink);transform-origin:right}
+/* blueprint */
+#bp{position:absolute;left:520px;top:150px;width:800px;height:690px;background:var(--bp);border-radius:10px;
+  background-image:linear-gradient(rgba(255,255,255,.13) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.13) 1px,transparent 1px);background-size:32px 32px;
+  box-shadow:0 30px 60px rgba(29,78,137,.25)}
+#bp svg{position:absolute;inset:0}
+#bp .dim,#bp .vdim{background:#fff}
+#bp .dim i{background:var(--bp);color:#fff}#bp .vdim i{color:#fff}
+#bpTag{position:absolute;left:28px;bottom:22px;color:#fff;font-size:24px;font-weight:500;opacity:.85;direction:ltr}
+/* Noa and the price */
+.chat{position:absolute;left:260px;top:360px;width:760px;display:grid;gap:26px}
+.bub{font-size:40px;font-weight:500;padding:22px 34px;border-radius:26px;max-width:680px;box-shadow:0 12px 30px rgba(31,29,26,.08)}
+.bub.me{justify-self:start;background:#fff;border-bottom-right-radius:6px}
+.bub.noa{justify-self:end;background:var(--gr);color:#fff;border-bottom-left-radius:6px}
+.who{font-size:30px;font-weight:700;color:var(--mut);margin-bottom:-14px}
+.who.noa{justify-self:end}
+.price{position:absolute;right:260px;top:370px;width:560px;background:#fff;border-radius:22px;padding:34px 40px;box-shadow:0 20px 50px rgba(31,29,26,.1)}
+.price small{display:block;font-size:30px;color:var(--mut);font-weight:500}
+.price strong{display:block;font-size:96px;font-weight:900;direction:ltr;text-align:right;font-variant-numeric:tabular-nums}
+.price em{display:block;font-style:normal;font-size:28px;color:var(--gr);font-weight:700;margin-top:6px}
+.btn{position:absolute;background:var(--gr);color:#fff;font-size:46px;font-weight:700;padding:26px 64px;border-radius:14px;white-space:nowrap}
+/* overlays: window light, sliding door, captions */
+#light{position:absolute;inset:0;pointer-events:none}
+#door{position:absolute;top:0;bottom:0;width:2000px;right:-2000px;
+  background:repeating-linear-gradient(92deg,rgba(0,0,0,.08) 0 3px,transparent 3px 22px),linear-gradient(180deg,#d9ab73,#b98549);
+  box-shadow:-24px 0 50px rgba(0,0,0,.25)}
+#door::after{content:"";position:absolute;left:60px;top:420px;width:16px;height:240px;border-radius:8px;background:#1b1b1b}
+#cap{position:absolute;left:50%;bottom:54px;transform:translateX(-50%);background:rgba(31,29,26,.84);color:#fff;font-size:36px;font-weight:500;
+  padding:12px 34px;border-radius:12px;white-space:nowrap;opacity:0}
+#cap .cw{display:inline-block;margin-inline-start:.25em}
+</style>
+</head>
+<body>
+<div id="root" data-composition-id="main" data-start="0" data-duration="30" data-width="1920" data-height="1080" data-fps="30" data-no-timeline>
+  <audio id="music" src="assets/music.wav" data-start="0" data-duration="30" data-volume="0.9"></audio>
+
+  <div id="stage" class="clip" data-start="0" data-duration="30">
+    <div id="world">
+      <canvas id="three" width="1920" height="1080"></canvas>
+      <section class="scene" id="s1">
+        <div class="brand" style="right:520px;top:320px">
+          <svg id="logoSvg" width="230" height="230" viewBox="0 0 28 28" fill="none" stroke="#1f1d1a" stroke-width="1.6" stroke-linecap="round">
+            <rect pathLength="1" x="4" y="3" width="20" height="22" rx="1.5"/><line pathLength="1" x1="14" y1="3" x2="14" y2="25"/>
+            <line pathLength="1" x1="11" y1="12" x2="11" y2="16" stroke="#8f5f2a"/><line pathLength="1" x1="17" y1="12" x2="17" y2="16" stroke="#8f5f2a"/>
+          </svg>
+          <div class="kin" id="k1" style="position:static;font-size:160px">הנגריה</div>
+        </div>
+        <div class="sub" id="sub1" style="right:520px;top:620px">ארונות בהתאמה אישית, שאתם מעצבים</div>
+      </section>
+
+      <section class="scene" id="s2">
+        <div class="kin" id="k2" style="right:300px;top:150px;font-size:140px">קיר ריק.</div>
+        <div class="kin" id="k2b" style="right:300px;top:330px;font-size:84px;font-weight:700;color:var(--mut)">איזה ארון ייכנס כאן?</div>
+        <div class="dim" id="d2" style="left:300px;right:300px;top:640px"><i>240 ס"מ</i></div>
+        <div id="floor"></div>
+      </section>
+
+      <section class="scene" id="s3">
+        <div id="bp">
+          <svg viewBox="0 0 800 690" stroke="#fff" stroke-width="4" fill="none" stroke-linecap="round">
+            <rect id="b0" pathLength="1" x="150" y="120" width="500" height="500"/>
+            <line id="b1" pathLength="1" x1="317" y1="120" x2="317" y2="620"/>
+            <line id="b2" pathLength="1" x1="483" y1="120" x2="483" y2="620"/>
+            <line id="b3" pathLength="1" x1="300" y1="320" x2="300" y2="420" stroke-width="7"/>
+            <line id="b4" pathLength="1" x1="500" y1="320" x2="500" y2="420" stroke-width="7"/>
+            <line id="b5" pathLength="1" x1="335" y1="530" x2="465" y2="530" stroke-dasharray="10 10"/>
+          </svg>
+          <div class="dim" id="d3" style="left:150px;width:500px;top:76px"><i>240 ס"מ</i></div>
+          <div class="vdim" id="v3" style="left:690px;top:120px;height:500px"><i>240 ס"מ</i></div>
+          <div id="bpTag" data-layout-ignore>NAGARIA · 240 × 240 × 60 · 1:20</div>
+        </div>
+        <div class="kin" id="k3" style="right:110px;top:170px;font-size:100px;width:420px">מהשרטוט לעץ.</div>
+      </section>
+
+      <section class="scene" id="s4">
+        <div id="panel4" style="position:absolute;right:70px;top:120px;width:840px;height:640px;border-radius:24px;background:rgba(241,236,228,.88);box-shadow:0 20px 60px rgba(31,29,26,.08)"></div>
+        <div class="kin" id="k4" style="right:120px;top:160px;font-size:96px;width:760px">מעצבים מידות, פנים וחוץ.</div>
+        <div class="sub" id="sub4" style="right:120px;top:520px;width:640px;font-size:42px">ורואים כל שינוי בתלת-ממד, מכל זווית.</div>
+        <div class="sub" id="dims4" style="right:120px;top:660px;font-weight:700;color:var(--ink)">אלון טבעי · 240 × 240 × 60 ס"מ</div>
+      </section>
+
+      <section class="scene" id="s5">
+        <div class="kin" id="k5" style="right:260px;top:140px;font-size:100px">נועה מעצבת איתכם.</div>
+        <div class="chat">
+          <div class="who" id="w1">אתם</div>
+          <div class="bub me" id="m1">אפשר להוסיף מגירות?</div>
+          <div class="who noa" id="w2">נועה</div>
+          <div class="bub noa" id="m2">הוספתי שתיים בתא האמצעי ✓</div>
+        </div>
+        <div class="price" id="pr"><small>המחיר מתעדכן עם כל שינוי</small><strong id="prv">₪0</strong><em>ארון אלון 240 ס"מ, לדוגמה</em></div>
+      </section>
+
+      <section class="scene" id="s6">
+        <div class="kin" id="k6" style="right:0;left:0;top:240px;text-align:center;font-size:124px">מעצבים בעצמכם. הנגר מאשר.</div>
+        <div class="brand" id="brand6" style="right:0;left:0;justify-content:center;top:470px;gap:24px">
+          <svg width="110" height="110" viewBox="0 0 28 28" fill="none" stroke="#1f1d1a" stroke-width="1.8"><rect x="4" y="3" width="20" height="22" rx="1.5"/><line x1="14" y1="3" x2="14" y2="25"/><line x1="11" y1="12" x2="11" y2="16" stroke="#8f5f2a"/><line x1="17" y1="12" x2="17" y2="16" stroke="#8f5f2a"/></svg>
+          <b style="font-size:100px">הנגריה</b>
+        </div>
+        <div class="btn" id="cta" style="right:50%;top:690px">התחילו לעצב את הארון שלכם ←</div>
+      </section>
+    </div>
+    <div id="light"></div>
+    <div id="door"></div>
+    <div id="cap"></div>
+  </div>
+</div>
+
+<script>
+// ---------- timing, seconds ----------
+const SCENES = { s1:[0,4.2], s2:[4.2,8.6], s3:[8.6,13.4], s4:[13.4,20.4], s5:[20.4,25], s6:[25,30] };
+const DOORS = [4.2, 8.6, 20.4, 25];          // the sliding door covers each cut
+const CAPS = [[0.6,4,"הנגריה: ארונות בהתאמה אישית"],[4.6,8.4,"קיר ריק. איזה ארון ייכנס כאן?"],[9,13.2,"מהשרטוט לעץ"],
+  [13.8,20.2,"מעצבים מידות, פנים וחוץ, ורואים הכל בתלת-ממד"],[20.8,24.8,"נועה מעצבת איתכם, והמחיר מתעדכן"],[25.4,29.7,"התחילו לעצב את הארון שלכם"]];
+// The server's price for the default design (oak, 240 × 240 × 60, hinged doors):
+// pricing.calculate(domain.new_config("wardrobe", DEFAULT_CONSTRAINTS, "oak"), DEFAULT_PRICING, ...)["total"]. Never typed by hand.
+const PRICE = 13670;
+
+const $ = (id) => document.getElementById(id);
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const ease = (x) => 1 - Math.pow(1 - clamp(x), 3);
+const inout = (x) => { x = clamp(x); return x * x * (3 - 2 * x); };
+const ramp = (t, a, b) => clamp((t - a) / (b - a));
+
+function splitWords(el) {
+  el.innerHTML = el.textContent.trim().split(/\s+/).map((w) => `<span class="w"><span>${w}</span></span>`).join(" ");
+  return [...el.querySelectorAll(".w")];
+}
+const KIN = {};
+["k1","k2","k2b","k3","k4","k5","k6"].forEach((id) => KIN[id] = splitWords($(id)));
+function plank(id, t, start, gap = 0.18) {
+  KIN[id].forEach((w, i) => {
+    const a = start + i * gap, p = ease(ramp(t, a, a + 0.65));
+    w.firstChild.style.transform = `translateX(${(1 - p) * 90}px)`;
+    w.style.opacity = p;
+    w.style.setProperty("--bar", inout(ramp(t, a + 0.25, a + 0.9)));
+  });
+}
+function fade(id, t, a, len = 0.6, dy = 24) {
+  const p = ease(ramp(t, a, a + len)), el = $(id);
+  el.style.opacity = p;
+  el.style.transform = (el.dataset.base || "") + ` translateY(${(1 - p) * dy}px)`;
+}
+const draw = (el, p) => { el.style.strokeDasharray = 1; el.style.strokeDashoffset = 1 - p; };
+function grow(id, p, axis = "X") { $(id).style.transform = `scale${axis}(${p})`; $(id).querySelector("i").style.opacity = ramp(p, .7, 1); }
+$("cta").dataset.base = "translateX(50%)";
+
+function captions(t) {
+  const c = CAPS.find(([a, b]) => t >= a && t < b), cap = $("cap");
+  if (!c) { cap.style.opacity = 0; return; }
+  if (cap.dataset.text !== c[2]) { cap.dataset.text = c[2]; cap.innerHTML = c[2].split(" ").map((w) => `<span class="cw">${w}</span>`).join(" "); }
+  [...cap.children].forEach((w, i) => w.style.opacity = ease(ramp(t, c[0] + i * 0.12, c[0] + i * 0.12 + 0.3)));
+  cap.style.opacity = Math.min(ease(ramp(t, c[0], c[0] + .3)), 1 - ramp(t, c[1] - .3, c[1]));
+}
+
+let three = null;   // the 3D wardrobe, set by the module below
+
+function render(t) {
+  for (const [id, [a, b]] of Object.entries(SCENES)) $(id).style.opacity = t >= a && t < b ? 1 : 0;
+
+  // one-take camera: a slow drift and push that never stops
+  $("world").style.transform = `translate(${Math.sin(t * 0.21) * 18}px, ${Math.cos(t * 0.17) * 10}px) scale(${1 + 0.035 * Math.sin(t * 0.13 + 0.4)})`;
+
+  // 1. the logo draws itself, the name slides in
+  $("logoSvg").querySelectorAll("rect,line").forEach((el, i) => draw(el, inout(ramp(t, 0.2 + i * 0.25, 1.2 + i * 0.25))));
+  plank("k1", t, 1.1); fade("sub1", t, 2.2);
+
+  // 2. an empty wall: floor line, then the dimension
+  plank("k2", t, 4.6); plank("k2b", t, 5.4, 0.14);
+  $("floor").style.transform = `scaleX(${inout(ramp(t, 4.4, 5.4))})`;
+  grow("d2", inout(ramp(t, 5.8, 7)));
+
+  // 3. the blueprint draws, then the wood takes over
+  $("bp").style.opacity = 1 - ease(ramp(t, 11.8, 12.8));
+  $("bp").style.transform = `scale(${1 + 0.04 * ramp(t, 8.6, 12.8)})`;
+  ["b0","b1","b2","b3","b4","b5"].forEach((id, i) => draw($(id), inout(ramp(t, 8.8 + i * 0.3, 9.9 + i * 0.3))));
+  grow("d3", inout(ramp(t, 10, 10.9))); grow("v3", inout(ramp(t, 10.3, 11.2)), "Y");
+  plank("k3", t, 9.2);
+
+  // 4. text beside the 3D wardrobe
+  fade("panel4", t, 13.5, 0.6, 0); plank("k4", t, 13.9, 0.16); fade("sub4", t, 15.2); fade("dims4", t, 16);
+
+  // 5. Noa, and the price counting up
+  plank("k5", t, 20.8);
+  fade("w1", t, 21.3); fade("m1", t, 21.4); fade("w2", t, 22.4); fade("m2", t, 22.5); fade("pr", t, 21.6);
+  $("prv").textContent = "₪" + Math.round(PRICE * ease(ramp(t, 22.6, 24))).toLocaleString("en-US");
+
+  // 6. call to action
+  plank("k6", t, 25.4, 0.14); fade("brand6", t, 26.4); fade("cta", t, 27);
+
+  // the 3D canvas: in over the blueprint, out under the door
+  $("three").style.opacity = ease(ramp(t, 11.5, 12.5)) * (t < 20.4 ? 1 : 0);
+  if (three && t >= 11 && t < 20.5) three.render(t);
+
+  // warm window light from the upper right, travelling slowly
+  const lx = 78 - 12 * (t / 30);
+  $("light").style.background = `radial-gradient(ellipse 60% 85% at ${lx}% -12%, rgba(255,200,130,.32), rgba(255,200,130,0) 70%), linear-gradient(118deg, rgba(255,214,160,.16), transparent 45%)`;
+
+  // the sliding door crosses right → left, the cut happens behind it
+  const d = DOORS.map((c) => ramp(t, c - 0.5, c + 0.5)).find((p) => p > 0 && p < 1);
+  $("door").style.transform = d === undefined ? "none" : `translateX(${-inout(d) * 4000}px)`;
+
+  captions(t);
+}
+
+window.addEventListener("hf-seek", (e) => {
+  render(e.detail.time);
+  if (window.__threeReady) e.detail.waitUntil(window.__threeReady.then(() => render(e.detail.time)));
+});
+render(0);
+</script>
+<script type="module">
+import * as THREE from "three";
+import { loadModel } from "./assets/site/landing-model.js";
+import { partOffset } from "./assets/site/landing-timeline.js";
+
+window.__threeReady = (async () => {
+  const canvas = document.getElementById("three");
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, preserveDrawingBuffer: true });
+  renderer.setPixelRatio(1);
+  renderer.setSize(1920, 1080, false);
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(24, 16 / 9, 0.1, 60);
+  scene.add(new THREE.HemisphereLight(0xfff1dd, 0x3a2d20, 1.5));
+  const sun = new THREE.SpotLight(0xffd59e, 230, 0, 0.5, 0.8);         // warm window light, upper right
+  sun.position.set(3.4, 5.6, 5.2); sun.target.position.set(0, 1, 0.4);
+  sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.radius = 5; sun.shadow.bias = -0.0006;
+  const fill = new THREE.DirectionalLight(0xffe6c8, 0.6); fill.position.set(-5, 2, 4);
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(20, 20), new THREE.ShadowMaterial({ opacity: 0.45 }));
+  floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true;
+  const model = await loadModel();
+  scene.add(sun, sun.target, fill, floor, model);
+  const parts = model.children.map((part) => { part.traverse((o) => { o.castShadow = o.receiveShadow = true; }); return { part, home: part.position.clone() }; });
+
+  const s = (x) => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
+  three = {
+    render(t) {
+      // 13.6 → 18.4 the wardrobe opens and comes apart (the site's timeline 0 → 0.55), back together by 20.2
+      const p = t < 13.6 ? 0 : t < 18.4 ? 0.55 * s((t - 13.6) / 4.8) : 0.55 + 0.45 * s((t - 18.4) / 1.8);
+      for (const { part, home } of parts) { const [x, y, z] = partOffset(part.name, p); part.position.set(home.x + x, home.y + y, home.z + z); }
+      // one continuous camera move: front view (like the blueprint) → orbit to the side, a little higher
+      const k = s((t - 11.6) / 8.6), yaw = -0.08 - 0.62 * k, dist = 9.8 + 3.4 * Math.sin(Math.PI * k), cx = 1.55 + 1.1 * Math.sin(Math.PI * k);
+      camera.position.set(cx + Math.sin(yaw) * dist, 1.3 + 1.6 * k, 0.3 + Math.cos(yaw) * dist);
+      camera.lookAt(cx, 1.22, 0.3);
+      renderer.render(scene, camera);
+    },
+  };
+})();
+</script>
+</body>
+</html>
