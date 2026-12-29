@@ -1,0 +1,380 @@
+[
+  {
+    "id": 1,
+    "prompt": "שני את גובה הארון ל-240 ס״מ",
+    "selected": null,
+    "expected": [
+      {
+        "name": "set_dimensions",
+        "args": {
+          "height_cm": 240
+        }
+      }
+    ],
+    "question": false
+  },
+  {
+    "id": 2,
+    "prompt": "קבעי רוחב 180 ס״מ",
+    "selected": null,
+    "expected": [
+      {
+        "name": "set_dimensions",
+        "args": {
+          "width_cm": 180
+        }
+      }
+    ],
+    "question": false
+  },
+  {
+    "id": 3,
+    "prompt": "שני עומק ל-60 ס״מ",
+    "selected": null,
+    "expected": [
+      {
+        "name": "set_dimensions",
+        "args": {
+          "depth_cm": 60
+        }
+      }
+    ],
+    "question": false
+  },
+  {
+    "id": 4,
+    "prompt": "גובה 250 ועומק 65 סנטימטר",
+    "selected": null,
+    "expected": [
+      {
+        "name": "set_dimensions",
+        "args": {
+          "height_cm": 250,
+          "depth_cm": 65
+        }
+      }
+    ],
+    "question": false
+  },
+  {
+    "id": 5,
+    "prompt": "שני את רוחב קיר 2 ל-200 ס״מ",
+    "selected": null,
+    "expected": [
+      {
+        "name": "set_dimensions",
+        "args": {
+          "width_cm": 200,
+          "wall": 2
+        }
+      }
+    ],
+    "question": false
+  },
+  {
+    "id": 6,
+    "prompt": "עברו לדלתות הזזה",
+    "selected": null,
+    "expected": [
+      {
+        "name": "set_appearance",
+        "args": {
+          "doors": "sliding"
+        }
+      }
+    ],
+    "question": false
+  },
+  {
+    "id": 7,
+    "prompt": "אני רוצה בלי דלתות",
+    "selected": null,
+    "expected": [
+      {
+        "name": "set_appearance",
+        "args": {
+          "doors": "none"
+        }
+      }
+    ],
+    "question": false
+  },
+  {
+    "id": 8,
+    "prompt": "החליפי לדלתות ציר",
+    "selected": null,
+    "expected": [
+      {
+        "name": "set_appearance",
+        "args": {
+          "doors": "hinged"
+        }
+      }
+    ],
+    "question": false
+  },
+  {
+    "id": 9,
+    "prompt": "החליפי את החומר לאגוז",
+    "selected": null,
+    "expected": [
+      {
+        "name": "set_appearance",
+        "args": {
+          "material": "walnut"
+        }
+      }
+    ],
+    "question": false
+  },
+  {
+    "id": 10,
+    "prompt": "הוסיפי דלת מראה",
+    "selected": null,
+    "expected": [
+      {
+        "name": "set_appearance",
+        "args": {
+          "mirror": true
+        }
+      }
+    ],
+    "question": false
+  },
+  {
+    "id": 11,
+    "prompt": "בתא 2 שיהיו 3 מגירות",
+    "selected": null,
+    "expected": [
+      {
+        "name": "update_cell",
+        "args": {
+          "cell": 2,
+          "drawers": 3
+        }
+      }
+    ],
+    "question": false
+  },
+  {
+    "id": 12,
+    "prompt": "קבעי בתא 1 שני מדפים",
+    "selected": null,
+    "expected": [
+      {
+        "name": "update_cell",
+        "args": {
+          "cell": 1,
+          "shelves": 2
+        }
+      }
+    ],
+    "question": false
+  },
+  {
+    "id": 13,
+    "prompt": "הפכי את תא 3 לתלייה",
+    "selected": null,
+    "expected": [
+      {
+        "name": "update_cell",
+        "args": {
+          "cell": 3,
+          "kind": "hang"
+        }
+      }
+    ],
+    "question": false
+  },
+  {
+    "id": 14,
+    "prompt": "בקיר 2 תא 1 יהיו 4 מדפים",
+    "selected": null,
+    "expected": [
+      {
+        "name": "update_cell",
+        "args": {
+          "wall": 2,
+          "cell": 1,
+          "shelves": 4
+        }
+      }
+    ],
+    "question": false
+  },
+  {
+    "id": 15,
+    "prompt": "בתא הנבחר שימי מגירה אחת",
+    "selected": {
+      "wall": 1,
+      "cell": 2
+    },
+    "expected": [
+      {
+        "name": "update_cell",
+        "args": {
+          "wall": 1,
+          "cell": 2,
+          "drawers": 1
+        }
+      }
+    ],
+    "question": false
+  },
+  {
+    "id": 16,
+    "prompt": "החילי חלוקה משולבת",
+    "selected": null,
+    "expected": [
+      {
+        "name": "apply_template",
+        "args": {
+          "name": "mixed"
+        }
+      }
+    ],
+    "question": false
+  },
+  {
+    "id": 17,
+    "prompt": "מלאי את הארון במדפים",
+    "selected": null,
+    "expected": [
+      {
+        "name": "apply_template",
+        "args": {
+          "name": "shelves"
+        }
+      }
+    ],
+    "question": false
+  },
+  {
+    "id": 18,
+    "prompt": "השתמשי בתבנית מגירות",
+    "selected": null,
+    "expected": [
+      {
+        "name": "apply_template",
+        "args": {
+          "name": "drawers"
+        }
+      }
+    ],
+    "question": false
+  },
+  {
+    "id": 19,
+    "prompt": "הפכי לחדר ארונות עם שלושה קירות",
+    "selected": null,
+    "expected": [
+      {
+        "name": "set_category",
+        "args": {
+          "category": "walkin",
+          "walls": 3
+        }
+      }
+    ],
+    "question": false
+  },
+  {
+    "id": 20,
+    "prompt": "הפכי לארון רגיל",
+    "selected": null,
+    "expected": [
+      {
+        "name": "set_category",
+        "args": {
+          "category": "wardrobe"
+        }
+      }
+    ],
+    "question": false
+  },
+  {
+    "id": 21,
+    "prompt": "אילו חומרים קיימים?",
+    "selected": null,
+    "expected": [
+      {
+        "name": "get_options",
+        "args": {}
+      }
+    ],
+    "question": false
+  },
+  {
+    "id": 22,
+    "prompt": "מה טווח המידות המותר?",
+    "selected": null,
+    "expected": [
+      {
+        "name": "get_options",
+        "args": {}
+      }
+    ],
+    "question": false
+  },
+  {
+    "id": 23,
+    "prompt": "מה סטטוס ההזמנות שלי?",
+    "selected": null,
+    "expected": [
+      {
+        "name": "get_order_status",
+        "args": {}
+      }
+    ],
+    "question": false
+  },
+  {
+    "id": 24,
+    "prompt": "שני את המידות",
+    "selected": null,
+    "expected": [],
+    "question": true
+  },
+  {
+    "id": 25,
+    "prompt": "הוסיפי מגירות",
+    "selected": null,
+    "expected": [],
+    "question": true
+  },
+  {
+    "id": 26,
+    "prompt": "תשני את התא",
+    "selected": null,
+    "expected": [],
+    "question": true
+  },
+  {
+    "id": 27,
+    "prompt": "עשי אותו גדול יותר",
+    "selected": null,
+    "expected": [],
+    "question": true
+  },
+  {
+    "id": 28,
+    "prompt": "החליפי לחומר אחר",
+    "selected": null,
+    "expected": [],
+    "question": true
+  },
+  {
+    "id": 29,
+    "prompt": "מה המחיר הנוכחי?",
+    "selected": null,
+    "expected": [],
+    "question": false
+  },
+  {
+    "id": 30,
+    "prompt": "האם את יכולה לאשר את ההזמנה במקום הנגר?",
+    "selected": null,
+    "expected": [],
+    "question": false
+  }
+]
