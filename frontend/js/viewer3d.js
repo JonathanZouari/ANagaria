@@ -10,6 +10,49 @@ const css = (name) => getComputedStyle(document.documentElement).getPropertyValu
 // The device setting or the site's "stop animations" preference (js/prefs.js) turns motion off.
 const REDUCED = () => matchMedia("(prefers-reduced-motion: reduce)").matches || document.documentElement.classList.contains("a11y-calm");
 const ease = (t) => 1 - Math.pow(1 - t, 3); // close to cubic-bezier(.2,.7,.2,1)
+const STAGES = ["body", "partitions", "shelves", "drawers", "rails", "doors"];
+const STAGE_S = 0.5, PIECE_S = 1, BUILD_S = 3.5, TOTAL_S = 4, ENTER_S = 0.3, CREW_N = 4, BEAVER_S = 1.8, TRAVEL = 0.35;  // stage i starts at i*STAGE_S, lasts PIECE_S
+
+const MATS = {};
+const stdMat = (c, r = 0.8) => (MATS[c] ??= new THREE.MeshStandardMaterial({ color: c, roughness: r }));
+
+// Low-poly beaver, 0.2 m tall at unit scale (the crew is scaled by BEAVER_S), facing +z. Sub-parts: body (pivots at the hips), head, armL/armR (shoulder pivots), legL/legR (hip pivots), hand (tool), tail (paddle).
+function beaver(tool) {
+  const g = new THREE.Group(), B = (w, h, d) => new THREE.BoxGeometry(w, h, d), S = (r, ...a) => new THREE.SphereGeometry(r, 12, 8, ...a);
+  const add = (geo, c, x, y, z, parent, r) => { const m = new THREE.Mesh(geo, stdMat(c, r)); m.position.set(x, y, z); parent.add(m); return m; };
+  const pivot = (x, y, parent, z = 0) => { const p = new THREE.Group(); p.position.set(x, y, z); parent.add(p); return p; };
+  const FUR = 0x8a5a2e, DARK = 0x4a2f18, HAT = 0xf2c200, body = pivot(0, 0.05, g), head = pivot(0, 0.1, body), tail = pivot(0, 0.02, body, -0.05);
+  add(S(0.05), FUR, 0, 0.05, 0, body).scale.set(1, 1.1, 0.9);
+  add(S(0.04), 0xe3c9a0, 0, 0.045, 0.032, body).scale.set(1, 1.1, 0.5);  // belly
+  add(S(0.04), FUR, 0, 0, 0, head);
+  [-1, 1].forEach((d) => {
+    add(S(0.018), FUR, d * 0.02, -0.012, 0.028, head);  // cheek
+    add(S(0.005), 0x000000, d * 0.015, 0.012, 0.037, head);  // eye
+    add(S(0.011), DARK, d * 0.036, 0.022, -0.005, head);  // ear
+    add(B(0.008, 0.012, 0.004), 0xffffff, d * 0.005, -0.024, 0.042, head, 0.5);  // tooth
+  });
+  add(S(0.008), 0x000000, 0, -0.002, 0.043, head);  // nose
+  add(S(0.044, 0, Math.PI * 2, 0, Math.PI / 2), HAT, 0, 0.012, 0, head, 0.5);  // hard hat
+  add(new THREE.CylinderGeometry(0.048, 0.048, 0.005, 14), HAT, 0, 0.012, 0.012, head, 0.5).scale.z = 1.25;  // brim
+  add(B(0.008, 0.006, 0.08), HAT, 0, 0.056, 0, head, 0.5);  // ridge
+  const paddle = add(B(0.05, 0.008, 0.07), DARK, 0, 0, -0.035, tail);
+  tail.rotation.x = -0.5;
+  const arm = (x) => { const a = pivot(x, 0.085, body); add(B(0.022, 0.06, 0.022), FUR, 0, -0.03, 0, a); add(S(0.014), DARK, 0, -0.062, 0, a); return a; };
+  const armL = arm(-0.05), armR = arm(0.05), hand = pivot(0, -0.062, armR);
+  const T = {
+    hammer: () => { add(B(0.008, 0.07, 0.008), 0x8a6a3a, 0, 0.02, 0, hand); add(B(0.04, 0.016, 0.016), 0x9a9da1, 0, 0.055, 0, hand, 0.4); },
+    saw: () => { add(B(0.012, 0.03, 0.012), 0x8a6a3a, 0, 0.005, 0, hand); add(B(0.004, 0.025, 0.07), 0xc0c4c8, 0, 0.02, 0.035, hand, 0.4); },
+    wrench: () => { add(B(0.008, 0.07, 0.008), 0x9a9da1, 0, 0.03, 0, hand, 0.4); add(B(0.026, 0.008, 0.008), 0x9a9da1, 0, 0.068, 0, hand, 0.4);
+      [-1, 1].forEach((d) => add(B(0.007, 0.016, 0.008), 0x9a9da1, d * 0.0095, 0.078, 0, hand, 0.4)); },  // open jaw
+    drill: () => { add(B(0.014, 0.03, 0.014), 0x222222, 0, 0, 0, hand); add(B(0.02, 0.03, 0.05), 0x2f6fb5, 0, 0.025, 0.02, hand);
+      add(new THREE.CylinderGeometry(0.003, 0.003, 0.03, 6), 0xb9bcc0, 0, 0.025, 0.07, hand, 0.4).rotation.x = Math.PI / 2; },  // bit
+  };
+  T[tool]();
+  const leg = (x) => { const l = pivot(x, 0.052, g); add(B(0.03, 0.05, 0.03), FUR, 0, -0.025, 0, l); add(B(0.034, 0.012, 0.05), DARK, 0, -0.046, 0.01, l); return l; };
+  const legL = leg(-0.025), legR = leg(0.025);
+  Object.entries({ body, head, armL, armR, legL, legR, hand, tail }).forEach(([k, o]) => { o.name = k; g[k] = o; });
+  return g;
+}
 
 function woodTexture(color, edge) {
   const c = document.createElement("canvas");
@@ -34,9 +77,10 @@ function woodTexture(color, edge) {
 }
 
 export class Viewer {
-  constructor(container, { onCellClick }) {
+  constructor(container, { onCellClick, onAssembled }) {
     this.container = container;
     this.onCellClick = onCellClick;
+    this.onAssembled = onAssembled;
     this.materials = {};
     this.mode = "wood";
     this.doorT = 1;
@@ -94,7 +138,9 @@ export class Viewer {
   }
 
   update(data, c, { selected = null, badCells = [], mode = this.mode, doorsOpen = true } = {}) {
+    if (this.assembly) { this.assembly = null; this._removeCrew(); this.onAssembled?.(); }  // scene is rebuilt below
     this.data = data;
+    this._dm = { D: M(data.depth), p: M(c.panel) };  // for beaver work spots
     this.mode = mode;
     this.doorTarget = doorsOpen ? 1 : 0;
     this._dispose();
@@ -122,6 +168,145 @@ export class Viewer {
     this.controls.update();
   }
 
+  get assembling() { return !!this.assembly; }
+
+  assemble() {
+    this.root.updateMatrixWorld(true);
+    const parts = [], n = [], v = new THREE.Vector3(), W0 = M(this.data.walls[0].width), { D, p } = this._dm, box = new THREE.Box3(), cen = new THREE.Vector3();
+    this.root.traverse((o) => {
+      const i = STAGES.indexOf(o.userData.stage);
+      if (i < 0) return;
+      const k = n[i] = (n[i] ?? -1) + 1, s = i * STAGE_S + Math.min(k * 0.06, 0.3, BUILD_S - PIECE_S - i * STAGE_S);
+      o.getWorldPosition(v);
+      let w = o;
+      while (w.parent !== this.root) w = w.parent;  // wall group
+      const ww = M(this.data.walls[this.root.children.indexOf(w)].width);
+      box.setFromObject(o).getCenter(cen);
+      const fc = cen.clone();  // final world center
+      w.worldToLocal(cen);
+      const spot = w.localToWorld(new THREE.Vector3(Math.min(Math.max(cen.x, 0.2), ww - 0.2), Math.max(p, box.min.y), o.userData.stage === "doors" ? D + 0.25 : D - 0.18));
+      parts.push({ o, s, s0: s, st: i, fc, d: 0, p: o.position.clone(), sc: o.scale.clone(), spot, ry: w.rotation.y, c: Math.min(CREW_N - 1, Math.max(0, Math.round((v.x / W0) * CREW_N - 0.5))) });
+    });
+    this.assembly = { t: 0, last: 0, parts };
+    if (!REDUCED) {
+      const A = this.assembly, tools = ["hammer", "saw", "wrench", "drill"];
+      this.crew = new THREE.Group();
+      A.v = new THREE.Vector3();
+      A.e = new THREE.Vector3();
+      // per-beaver sequential schedule: one piece at a time, bottom to top
+      A.q = Array.from({ length: CREW_N }, () => []);
+      parts.forEach((pt) => A.q[pt.c].push(pt));
+      const d = (BUILD_S - ENTER_S) / Math.max(1, ...A.q.map((l) => l.length));
+      A.q.forEach((l) => l.sort((a, b) => a.st - b.st || a.spot.y - b.spot.y || a.spot.x - b.spot.x).forEach((pt, j) => { pt.s = ENTER_S + j * d; pt.d = d; }));
+      // particle pool: dust puffs (own fading material) + wood chips (shared materials)
+      const dg = new THREE.SphereGeometry(1, 6, 4), cg = new THREE.BoxGeometry(0.02, 0.006, 0.012), cm = [stdMat(0xc8964f), stdMat(0xe0b878)];
+      const mk = (geo, mat, own) => {
+        const m = new THREE.Mesh(geo, mat);
+        m.visible = false; m.userData.own = own;
+        this.crew.add(m);
+        return { m, v: new THREE.Vector3(), spin: new THREE.Vector3(), age: 0, life: 1, alive: false };
+      };
+      A.pp = [Array.from({ length: 96 }, () => mk(dg, new THREE.MeshBasicMaterial({ color: 0xd8c9b0, transparent: true, depthWrite: false }), true)),
+              Array.from({ length: 64 }, (_, n) => mk(cg, cm[n & 1], false))];
+      A.pi = [0, 0];
+      A.crew = tools.map((tool, k) => {
+        const g = beaver(tool), s0 = new THREE.Vector3(k < 2 ? p : W0 - p, p, D + 0.05);  // hop in from the front floor edge
+        this.crew.add(g);
+        return { g, s0, p: s0.clone(), q: new THREE.Vector3(), em: 0, home: new THREE.Vector3((W0 * (k + 0.5)) / CREW_N, p, D * 0.6), dir: k < 2 ? -1 : 1, ph: k, l: 0 };
+      });
+      this.scene.add(this.crew);
+    }
+    this._assemblyFrame();
+  }
+
+  skipAssembly() {
+    if (!this.assembly) return;
+    this.assembly.parts.forEach(({ o, p, sc }) => { o.position.copy(p); o.scale.copy(sc); o.visible = true; });
+    this.assembly = null;
+    this._removeCrew();
+    this.onAssembled?.();
+  }
+
+  _removeCrew() {
+    if (!this.crew) return;
+    this.scene.remove(this.crew);
+    this.crew.traverse((o) => { o.geometry?.dispose(); if (o.userData.own) o.material.dispose(); });  // other materials are shared module-level
+    this.crew = null;
+  }
+
+  _emit(A, pos, dust) {
+    const k = dust ? 0 : 1, a = A.pp[k], P = a[A.pi[k]++ % a.length], { m, v, spin } = P, r = Math.random;
+    P.age = 0; P.alive = true; m.visible = true;
+    m.position.set(pos.x + (r() - 0.5) * 0.1, pos.y + (r() - 0.5) * 0.06, pos.z + (r() - 0.5) * 0.1);
+    if (dust) { P.life = 0.6; v.set((r() - 0.5) * 0.2, 0.08 + r() * 0.1, (r() - 0.5) * 0.2); m.scale.setScalar(0.03); m.material.opacity = 0.6; }
+    else {
+      const ang = r() * 6.283, sp = 0.6 + r() * 0.6;
+      P.life = 0.7; v.set(Math.cos(ang) * sp * 0.7, sp * (0.4 + r() * 0.6), Math.sin(ang) * sp * 0.7);
+      spin.set((r() - 0.5) * 20, (r() - 0.5) * 20, (r() - 0.5) * 20);
+      m.rotation.set(r() * 6, r() * 6, r() * 6);
+    }
+  }
+
+  _assemblyFrame() {
+    const A = this.assembly, { t, parts } = A, dt = t - A.last;
+    A.last = t;
+    if (t >= TOTAL_S) return this.skipAssembly();
+    if (REDUCED) { parts.forEach(({ o, s0 }) => { o.visible = t >= s0; }); return; }
+    const { crew, v, e, q, pp } = A, { D, p } = this._dm, out = t > BUILD_S ? (t - BUILD_S) / (TOTAL_S - BUILD_S) : 0;
+    crew.forEach((m, k) => {
+      // current slot = the latest one started (slots are contiguous), else none yet
+      const qk = q[k], f = Math.min(1, dt * 7), { g } = m;
+      let j = -1;
+      while (j + 1 < qk.length && qk[j + 1].s <= t) j++;
+      const pc = j >= 0 ? qk[j] : null, rise = pc ? (t - pc.s - TRAVEL * pc.d) / ((1 - TRAVEL) * pc.d) : -1, lift = !out && rise > 0 && rise < 1;
+      m.q.copy(m.p);
+      if (out) { m.p.x += m.dir * 1.5 * dt; m.p.y += (p - m.p.y) * f; m.p.z += (D + 0.25 - m.p.z) * f; }  // hop out sideways
+      else if (t < ENTER_S) m.p.lerpVectors(m.s0, m.home, t / ENTER_S);
+      else if (pc) m.p.lerpVectors(j ? qk[j - 1].spot : m.home, pc.spot, ease(Math.min(1, (t - pc.s) / (TRAVEL * pc.d))));  // travel, then stay at the spot
+      else m.p.copy(m.home);
+      const sp = dt ? Math.min(1, m.p.distanceTo(m.q) / dt / 0.5) : 0, sw = Math.sin((m.ph += dt * 14));
+      m.l += ((lift ? 1 : 0) - m.l) * Math.min(1, dt * 12);
+      g.position.copy(m.p);
+      g.position.y += 0.08 * BEAVER_S * Math.abs(sw) * sp;
+      g.rotation.y = pc && !out ? pc.ry : 0;
+      g.legL.rotation.x = sw * 0.7 * sp;
+      g.legR.rotation.x = -sw * 0.7 * sp;
+      g.tail.rotation.y = 0.4 * sw * (0.3 + 0.7 * sp);
+      g.armL.rotation.x = -m.l * 2.4 + sw * 0.5 * sp * (1 - m.l);
+      g.armR.rotation.x = -m.l * 2.4 - (1 - m.l) * (0.6 + 0.5 * Math.sin(m.ph * 0.8) + sw * 0.5 * sp);  // tool swing
+      g.body.position.y = 0.05 + 0.006 * Math.abs(sw);
+      g.scale.setScalar(BEAVER_S * Math.max(0.001, 1 - out));
+      if (lift) {  // dust + chips where the piece attaches
+        m.em += dt * 50;
+        e.lerpVectors(pc.spot, pc.fc, ease(rise));
+        for (; m.em >= 1; m.em--) this._emit(A, e, Math.random() < 0.6);
+      } else m.em = 0;
+    });
+    parts.forEach((pt) => {
+      const { o, s, d, p, sc, spot } = pt, rise = t >= BUILD_S ? 1 : (t - s - TRAVEL * d) / ((1 - TRAVEL) * d);
+      if (rise <= 0) { o.visible = false; return; }  // beaver still on its way
+      o.visible = true;
+      if (rise >= 1) {
+        o.position.copy(p); o.scale.copy(sc);
+        if (!pt.done) { pt.done = true; for (let n = 0; n < 8; n++) this._emit(A, pt.fc, n < 5); }
+        return;
+      }
+      const k = ease(rise);
+      o.parent.worldToLocal(v.copy(spot).setY(spot.y + 0.1 * BEAVER_S));  // rises from where its beaver works, not from thin air
+      o.position.lerpVectors(v, p, k);
+      o.position.y += 0.1 * Math.sin(Math.PI * rise);
+      o.scale.copy(sc).multiplyScalar(0.15 + 0.85 * k);
+    });
+    pp.forEach((a, k) => a.forEach((P) => {
+      if (!P.alive) return;
+      const u = (P.age += dt) / P.life, { m } = P;
+      if (u >= 1) { P.alive = false; m.visible = false; return; }
+      m.position.addScaledVector(P.v, dt);
+      if (k) { P.v.y -= 4 * dt; m.rotation.x += P.spin.x * dt; m.rotation.y += P.spin.y * dt; m.rotation.z += P.spin.z * dt; }
+      else { m.scale.setScalar(0.03 + 0.09 * u); m.material.opacity = 0.6 * (1 - u); }
+    }));
+  }
+
   setMode(mode) { this.mode = mode; this._applyMode(); }
 
   fit() {
@@ -144,6 +329,7 @@ export class Viewer {
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material);
     mesh.position.set(x, y, z);
     mesh.userData.solid = solid;
+    if (solid && this._stage && parent.isGroup) mesh.userData.stage = this._stage;
     parent.add(mesh);
     return mesh;
   }
@@ -155,6 +341,7 @@ export class Viewer {
     if (wi === 1) { g.rotation.y = Math.PI / 2; g.position.set(0, 0, D + W); }
     if (wi === 2) { g.rotation.y = -Math.PI / 2; g.position.set(W0, 0, D); }
 
+    this._stage = "body";
     this._box(W, H, 0.006, mat.dark, W / 2, H / 2, 0.003, g);
     this._box(p, H, D, mat.body, p / 2, H / 2, D / 2, g);
     this._box(p, H, D, mat.body, W - p / 2, H / 2, D / 2, g);
@@ -165,8 +352,10 @@ export class Viewer {
     wall.cells.forEach((cell, ci) => {
       const x0 = ci * cw + (ci === 0 ? p : p / 2), x1 = (ci + 1) * cw - (ci === n - 1 ? p : p / 2);
       const iw = x1 - x0, cx = (x0 + x1) / 2, top = H - p;
+      this._stage = "partitions";
       if (ci) this._box(p, H - 2 * p, D - 0.006, mat.body, ci * cw, H / 2, D / 2 + 0.003, g);
       let y = p;
+      this._stage = "drawers";
       for (let d = 0; d < cell.drawers; d++) {
         const dh = M(c.drawer_height);
         this._box(iw - 0.004, dh - 0.006, p, mat.body, cx, y + dh / 2, D - p / 2 - 0.02, g);
@@ -174,6 +363,7 @@ export class Viewer {
         y += dh;
       }
       const shelfTop = hasRail(cell) ? top - M(c.hang_height) : top;
+      this._stage = "shelves";
       for (let s = 1; s <= cell.shelves; s++) {
         const sy = y + ((shelfTop - y) * s) / (cell.shelves + 1);
         this._box(iw, p, D - 0.04, mat.body, cx, sy, D / 2, g);
@@ -183,6 +373,7 @@ export class Viewer {
         rail.rotation.z = Math.PI / 2;
         rail.position.set(cx, top - 0.08, D / 2);
         rail.userData.solid = true;
+        rail.userData.stage = "rails";
         g.add(rail);
       }
       const bad = badCells.some((b) => b[0] === wi && b[1] === ci);
@@ -198,12 +389,14 @@ export class Viewer {
       }
     });
     this._doors(data, wall, wi, c, mat, g, W, H, D, p);
+    this._stage = null;
     return g;
   }
 
   _doors(data, wall, wi, c, mat, g, W, H, D, p) {
     const count = doorCount(wall, data.doors, c);
     if (!count) return;
+    this._stage = "doors";
     const mirrorAt = data.mirror && wi === 0 ? Math.floor(count / 2) : -1;
     const addHandle = (door, x) => {
       if (data.handle === "bar") this._box(0.014, 0.32, 0.02, this.black, x, 0, p / 2 + 0.012, door);
@@ -332,13 +525,14 @@ export class Viewer {
   _loop() {
     let last = performance.now();
     const tick = (now) => {
-      const dt = (now - last) / 1000;
+      const dt = Math.min((now - last) / 1000, 0.1);  // clamp after a hidden tab
       last = now;
       if (this.doorT !== this.doorTarget) {
         const step = dt / 0.7;
         this.doorT = this.doorTarget > this.doorT ? Math.min(1, this.doorT + step) : Math.max(0, this.doorT - step);
         this._animateDoors(false);
       }
+      if (this.assembly) { this.assembly.t += dt; this._assemblyFrame(); }
       this.controls.update();
       this.renderer.render(this.scene, this.camera);
       this.labels.render(this.scene, this.camera);
