@@ -2,6 +2,7 @@
 import { api, auth, guest } from "./api.js";
 import { createChat } from "./chat.js";
 import { renderPrice, renderStep, STEPS } from "./panel.js";
+import { suggestionsFor } from "./suggestions.js";
 import { announce, authModal, esc, LOGO, modal, money, mountA11y, specRows, specTable, toast } from "./ui.js";
 import { Viewer } from "./viewer3d.js";
 
@@ -64,13 +65,8 @@ async function start() {
 
 // ---------- rendering ----------
 
-function suggestions() {
-  const list = [];
-  if (S.view?.issues.length) list.push("תתקני את הבעיה");
-  if (S.selected) list.push("תוסיפי 2 מגירות בתא שנבחר");
-  list.push(S.view?.data.material === "walnut" ? "תחליפי לאלון טבעי" : "תחליפי לעץ אגוז", "כמה זה עולה ולמה?");
-  return list;
-}
+const suggestions = () => suggestionsFor({ view: S.view, step: S.step, selected: S.selected, orderMode,
+  c: S.options?.constraints, materials: S.options?.materials });
 
 // Re-rendering replaces the panel's buttons, so remember which control had focus and put focus back on its twin.
 const FOCUS_ATTRS = ["data-act", "data-v", "data-field", "data-delta", "data-wall", "data-cell", "data-step", "data-fix"];
