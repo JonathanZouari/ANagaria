@@ -6,15 +6,12 @@ const MIC = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke=
 const SEND = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20 12H4M10 6l-6 6 6 6"/></svg>`;
 const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
 const RATES = [["0.8", "איטי"], ["1", "רגיל"], ["1.25", "מהיר"], ["1.5", "מהיר מאוד"]];
-// walk: Noa walks to the cells she names. Off by default for anyone who asked for less motion; the customer can switch it.
-const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches || document.documentElement.classList.contains("a11y-calm");
-const loadVoice = () => { const d = { auto: false, rate: "1", walk: !calm() }; try { return { ...d, ...JSON.parse(localStorage.getItem("noa-voice") || "{}") }; } catch { return d; } };
+const loadVoice = () => { try { return { auto: false, rate: "1", ...JSON.parse(localStorage.getItem("noa-voice") || "{}") }; } catch { return { auto: false, rate: "1" }; } };
 
 /**
  * hooks: getConfig() → current view, beforeSend() → Promise (flush pending manual edits),
  * onConfig(view) → apply agent result, reload() → refetch after a failure, suggestions() → [text],
- * onPoint(cells, { motion }) → show the cells Noa talks about (motion: she walks there, by the customer's switch); returns a line she says first (her introduction) or nothing,
- * onWalk() → the motion switch was turned on: show the last cells again with motion; true when there were some
+ * onPoint(cells) → show the cells Noa talks about; returns a line she says first (her introduction) or nothing
  */
 export function createChat(root, hooks) {
   let collapsed = false, conversationId = null, busy = false, listening = false, recog = null, spokenTurn = false, voice = loadVoice();
@@ -37,7 +34,6 @@ export function createChat(root, hooks) {
       <div class="voice-set">
         <label class="switch"><input type="checkbox" id="noa-auto" ${voice.auto ? "checked" : ""}> הקראת תשובות</label>
         <label for="noa-rate">מהירות</label><select id="noa-rate">${RATES.map(([v, l]) => `<option value="${v}" ${v === voice.rate ? "selected" : ""}>${l}</option>`).join("")}</select>
-        <label class="switch"><input type="checkbox" id="noa-walk" ${voice.walk ? "checked" : ""}> נועה מראה בתנועה</label>
       </div>
       <div class="msgs" role="log" aria-label="השיחה עם נועה">${history.map((m) => `<div class="msg ${m.who}">${esc(m.text)}</div>`).join("")}
         ${busy ? `<div class="msg noa muted">נועה חושבת…</div>` : ""}</div>
@@ -53,13 +49,6 @@ export function createChat(root, hooks) {
     root.querySelector("[data-mic]").onclick = () => (listening ? stopVoice() : startVoice());
     root.querySelector("#noa-auto").onchange = (e) => { saveVoice({ auto: e.target.checked }); if (!e.target.checked) speechSynthesis?.cancel(); };
     root.querySelector("#noa-rate").onchange = (e) => saveVoice({ rate: e.target.value });
-    root.querySelector("#noa-walk").onchange = (e) => {
-      saveVoice({ walk: e.target.checked });
-      // Switched on: she shows the cells she last named right away; with none yet, say how to start.
-      const msg = !e.target.checked ? "נועה רק תדליק את התאים" : hooks.onWalk?.() ? "נועה הולכת לתאים" : "שאלו את נועה על תא, והיא תלך אליו ותצביע";
-      toast(msg);
-      announce(msg);
-    };
     renderSuggest();
     root.querySelector("form").onsubmit = (e) => {
       e.preventDefault();
@@ -88,7 +77,7 @@ export function createChat(root, hooks) {
         body: { config_id: conf.id, message: text, conversation_id: conversationId, selected: hooks.selected() } });
       conversationId = res.conversation_id;
       hooks.onConfig(res.config);
-      const intro = hooks.onPoint?.(res.point || [], { motion: voice.walk });  // the cells light up even when she names none: [] clears the last ones
+      const intro = hooks.onPoint?.(res.point || []);  // the cells light up even when she names none: [] clears the last ones
       const said = intro ? `${intro} ${res.reply}` : res.reply;
       if (intro) history.push({ who: "noa", text: intro });
       history.push({ who: "noa", text: res.reply });

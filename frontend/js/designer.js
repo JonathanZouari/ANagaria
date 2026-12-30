@@ -59,7 +59,7 @@ async function start() {
   viewer.setMaterials(options.materials);
   S = { ...S, options, view, visited, materials: Object.fromEntries(options.materials.map((m) => [m.code, m.name])) };
   chat = createChat($("#chat"), {
-    getConfig: () => S.view, beforeSend: () => queue, onConfig: (view) => set({ view }), reload, onPoint, onWalk,
+    getConfig: () => S.view, beforeSend: () => queue, onConfig: (view) => set({ view }), reload, onPoint,
     selected: () => S.selected, suggestions,
   });
   render();
@@ -69,15 +69,30 @@ async function start() {
 // Task 25: Noa points at the cells she talks about. The first time in a visit she introduces herself before.
 const NOA_INTRO = "שלום, אני נועה! מעכשיו אראה לכם על הארון כל תא שאני מדברת עליו.";
 let introduced = false;
+// "נועה מראה בתנועה" on the 3D toolbar: she walks to the cells. Off by default for anyone who asked for less motion.
+const CALM = matchMedia("(prefers-reduced-motion: reduce)").matches || document.documentElement.classList.contains("a11y-calm");
+let noaWalk = (() => { try { return JSON.parse(localStorage.getItem("noa-walk") ?? String(!CALM)); } catch { return !CALM; } })();
 let lastCells = [];
-const onWalk = () => lastCells.length > 0 && viewer.pointAt(lastCells, { motion: true });
-function onPoint(cells, { motion } = {}) {
+function onPoint(cells) {
   lastCells = cells;
   const intro = cells.length && !introduced;
   if (intro) introduced = true;
-  viewer.pointAt(cells, { intro, motion });
+  viewer.pointAt(cells, { intro, motion: noaWalk });
   return intro ? NOA_INTRO : null;
 }
+function toggleNoaWalk() {
+  noaWalk = !noaWalk;
+  try { localStorage.setItem("noa-walk", String(noaWalk)); } catch { /* this visit only */ }
+  $("#noa-btn").setAttribute("aria-pressed", String(noaWalk));
+  if (!noaWalk) { viewer.pointAt(lastCells, { motion: false }); return say("נועה רק תדליק את התאים"); }
+  // Switched on: she shows right away the cells she last named, or else the selected cell (cell 1 when none).
+  const cells = lastCells.length ? lastCells : [S.selected || { wall: 0, cell: 0 }];
+  const intro = !introduced;
+  introduced = true;
+  if (!viewer.pointAt(cells, { intro, motion: true })) return say("אפשר לראות את נועה בתצוגת עץ, אחרי שהארון נבנה");
+  say(intro ? NOA_INTRO : "נועה הולכת לתא");
+}
+const say = (msg) => { toast(msg); announce(msg); };
 
 // ---------- rendering ----------
 
@@ -299,6 +314,8 @@ $("#build-btn").addEventListener("click", () => {
 });
 $("#clothes-btn").addEventListener("click", () => { S = { ...S, clothes: !S.clothes }; viewer.setClothes(S.clothes); render(); });
 $("#light-btn").addEventListener("click", () => { if (S.view) set({ night: !S.night }); });
+$("#noa-btn").addEventListener("click", () => { if (S.view) toggleNoaWalk(); });
+$("#noa-btn").setAttribute("aria-pressed", String(noaWalk));
 $("#fit-btn").addEventListener("click", () => viewer.fit());
 $("#photo-btn").addEventListener("click", async (e) => {
   if (!S.view) return;
