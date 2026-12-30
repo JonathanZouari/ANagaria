@@ -5,6 +5,7 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { CSS2DObject, CSS2DRenderer } from "three/addons/renderers/CSS2DRenderer.js";
 import { shirtLength, shirtXs, TOWEL_H, TOWEL_W, towelStacks } from "./clothes.js";
 import { cellWidth, doorCount, hasRail } from "./geometry.js";
+import { clearance, EYE, floorPlan, settle, walk } from "./walk.js";
 
 const PART_KINDS = ["body", "dividers", "shelves", "drawers", "doors"];  // the order a wall is assembled in
 const M = (mm) => mm / 1000;
@@ -13,6 +14,13 @@ const css = (name) => getComputedStyle(document.documentElement).getPropertyValu
 const REDUCED = () => matchMedia("(prefers-reduced-motion: reduce)").matches || document.documentElement.classList.contains("a11y-calm");
 // Assembly animation ("how it is built"): total length (4 seconds at most, less one slow frame), door opening at its end, drop height in metres, camera sweep in radians.
 const ASSEMBLY = { ms: 3950, doorsMs: 700, drop: 2.2, sweep: 0.9, cameraInMs: 600 };
+// Walking inside a walk-in closet: what one press does (metres or radians), and the speed per second while held.
+const WALK = {
+  forward: { move: 1, step: 0.4, speed: 1.3 }, back: { move: -1, step: 0.4, speed: 1.3 },
+  left: { yaw: 1, step: Math.PI / 12, speed: 1.5 }, right: { yaw: -1, step: Math.PI / 12, speed: 1.5 },
+  up: { pitch: 1, step: 0.2, speed: 0.9 }, down: { pitch: -1, step: 0.2, speed: 0.9 },
+};
+const WALK_IN_MS = 900, LOOK_MS = 350, REPEAT_MS = 350, MAX_PITCH = 1.2;
 const clamp01 = (t) => Math.max(0, Math.min(1, t));
 const ease = (t) => 1 - Math.pow(1 - t, 3); // close to cubic-bezier(.2,.7,.2,1)
 
@@ -90,6 +98,23 @@ function falloffTexture() {
   return tex;
 }
 
+/** Floor under a visitor inside the closet; it fades out, so the room has no hard edge. */
+function walkFloor() {
+  const c = document.createElement("canvas");
+  c.width = c.height = 256;
+  const g = c.getContext("2d"), fade = g.createRadialGradient(128, 128, 40, 128, 128, 128);
+  fade.addColorStop(0, "#fff");
+  fade.addColorStop(1, "#000");
+  g.fillStyle = fade;
+  g.fillRect(0, 0, 256, 256);
+  const floor = new THREE.Mesh(new THREE.CircleGeometry(9, 48), new THREE.MeshStandardMaterial({
+    color: 0xa99a84, roughness: 1, alphaMap: new THREE.CanvasTexture(c), transparent: true, depthWrite: false }));
+  floor.rotation.x = -Math.PI / 2;
+  floor.renderOrder = -1;
+  floor.visible = false;
+  return floor;
+}
+
 /** Collects quads that share a material into one mesh. */
 class Quads {
   constructor() { this.pos = []; this.uv = []; this.uv1 = []; }
@@ -148,6 +173,8 @@ export class Viewer {
     this.scene.add(this.sun);
     this.grid = new THREE.GridHelper(12, 60, css("--ln"), css("--ln"));
     this.scene.add(this.grid);
+    this.floor = walkFloor();
+    this.scene.add(this.floor);
     this.root = new THREE.Group();
     this.scene.add(this.root);
 
@@ -190,6 +217,7 @@ export class Viewer {
   update(data, c, { selected = null, badCells = [], mode = this.mode, doorsOpen = true, clothes = this.clothesOn, night = false } = {}) {
     this._endAssembly("update");  // an edit always wins over a running assembly
     this.data = data;
+    this.c = c;
     this.mode = mode;
     this.clothesOn = clothes;
     this.doorTarget = doorsOpen ? 1 : 0;
@@ -205,11 +233,16 @@ export class Viewer {
     this._dims(data);
     this._applyMode();
     const key = `${data.category}:${data.walls.length}`;
+    if (this.walk) this._replanWalk(key !== this.structureKey);
     if (key !== this.structureKey) { this.structureKey = key; this.fit(); }
     this._animateDoors(false);  // place rebuilt doors at the current animation point
   }
 
-  setDoors(open) { this.doorTarget = open ? 1 : 0; if (REDUCED()) this.doorT = this.doorTarget; }
+  setDoors(open) {
+    this.doorTarget = open ? 1 : 0;
+    if (REDUCED()) this.doorT = this.doorTarget;
+    if (this.walk) this._settleWalk();
+  }
 
   /** Keyboard alternative to dragging: rotate by angles (radians) around the target, and zoom by a factor. */
   nudge({ yaw = 0, pitch = 0, zoom = 1 } = {}) {
@@ -228,6 +261,7 @@ export class Viewer {
   setClothes(on) { this.clothesOn = on; this._applyClothes(); }
 
   fit() {
+    if (this.walk) return this._walkToStart();
     this._releaseCamera();
     const pose = this._fitPose();
     this.controls.target.copy(pose.target);
@@ -247,6 +281,143 @@ export class Viewer {
     return { target: center, position: center.clone().addScaledVector(dir, dist) };
   }
 
+  // ---------- walking inside (task 19) ----------
+
+  get walking() { return !!this.walk; }
+
+  _floorPlan() { return floorPlan(this.data, this.c, this.doorTarget === 1); }
+
+  /** False when two facing walls leave no room to stand between them. */
+  canWalk() { return this.data?.category === "walkin" && floorPlan(this.data, this.c).fits; }
+
+  /**
+   * Go in at eye height. onLook(cell | null) is called when the visitor stops in front of another cell,
+   * onExit(reason) once: "exit" when asked to, "update" when the design no longer has a room to stand in.
+   */
+  enterWalk({ onLook = () => {}, onExit = () => {} } = {}) {
+    if (this.walk || !this.canWalk()) return false;
+    this._endAssembly("skip");
+    const { position, quaternion, fov } = this.camera;
+    this.walk = { onLook, onExit, held: new Map(), owed: {}, goal: null, look: undefined, movedAt: performance.now(),
+                  saved: { position: position.clone(), target: this.controls.target.clone(), fov } };
+    this.walk.plan = this._floorPlan();
+    this._walkToStart();
+    // Fly in only when the straight way is open: the camera must not pass through a wall.
+    const { at, plan } = this.walk;
+    const open = Array.from({ length: 101 }, (_, i) => i / 100)
+      .every((k) => clearance(plan, { x: THREE.MathUtils.lerp(position.x, at.x, k), z: THREE.MathUtils.lerp(position.z, at.z, k) }) > 0.05);
+    if (!REDUCED() && open) {
+      this.walk.fly = { start: performance.now(), position: position.clone(), quaternion: quaternion.clone(), fov };
+    }
+    this.controls.enabled = false;
+    this._applyWalk();
+    this._resize();
+    return true;
+  }
+
+  exitWalk(reason = "exit") {
+    const w = this.walk;
+    if (!w) return;
+    this.walk = null;
+    this.camera.position.copy(w.saved.position);
+    this.camera.fov = w.saved.fov;
+    this.controls.target.copy(w.saved.target);
+    this.controls.enabled = true;
+    this.controls.update();
+    this._applyWalk();
+    this._resize();
+    w.onExit(reason);
+  }
+
+  /** One step in a direction (a key of WALK); with `hold`, keep going until walkRelease. */
+  walkPress(dir, hold = false) {
+    const w = this.walk;
+    if (!w || w.held.has(dir)) return;
+    w.goal = null;
+    w.owed[dir] = (w.owed[dir] || 0) + WALK[dir].step;  // quick presses add up, none is lost
+    if (hold) w.held.set(dir, performance.now() + REPEAT_MS);
+  }
+
+  /** Stop one direction, or all of them. */
+  walkRelease(dir) { if (dir) this.walk?.held.delete(dir); else this.walk?.held.clear(); }
+
+  _walkToStart() { Object.assign(this.walk, { at: { ...this.walk.plan.start }, yaw: 0, pitch: -0.05, goal: null, owed: {}, movedAt: performance.now() }); }
+
+  /** The design changed around the visitor. */
+  _replanWalk(newRoom) {
+    const w = this.walk;
+    if (newRoom || !this.canWalk()) return this.exitWalk("update");
+    this._settleWalk();
+    w.look = undefined;  // the cells may have changed
+  }
+
+  _settleWalk() {
+    const w = this.walk;
+    w.plan = this._floorPlan();
+    w.at = settle(w.plan, w.at);
+    w.movedAt = performance.now();
+  }
+
+  /** The measurement lines float above the walls, so they are only for the view from outside. */
+  _applyWalk() {
+    this.floor.visible = !!this.walk && this.mode !== "lines";
+    this.root.children.forEach((o) => { if (!o.isGroup) o.visible = !this.walk; });
+  }
+
+  _walkFrame(now, dt) {
+    const w = this.walk, still = REDUCED(), before = [w.at.x, w.at.z, w.yaw, w.pitch].join();
+    for (const [dir, { move = 0, yaw = 0, pitch = 0, step, speed }] of Object.entries(WALK)) {
+      let owed = w.owed[dir] || 0;
+      const held = w.held.has(dir);
+      // With motion turned off a held button repeats whole steps instead of gliding.
+      if (still && held && now >= w.held.get(dir)) { owed += step; w.held.set(dir, now + REPEAT_MS); }
+      const by = still ? owed : held ? speed * dt : Math.min(owed, speed * dt);
+      w.owed[dir] = Math.max(0, owed - by);
+      if (!by) continue;
+      w.yaw += yaw * by;
+      w.pitch = THREE.MathUtils.clamp(w.pitch + pitch * by, -MAX_PITCH, MAX_PITCH);
+      if (move) w.at = walk(w.plan, w.at, -Math.sin(w.yaw) * move * by, -Math.cos(w.yaw) * move * by);
+    }
+    if (w.goal) {
+      const dx = w.goal.x - w.at.x, dz = w.goal.z - w.at.z, left = Math.hypot(dx, dz);
+      const k = still ? 1 : Math.min(1, (WALK.forward.speed * dt) / left), from = w.at;
+      if (left > 0.02) w.at = walk(w.plan, from, dx * k, dz * k);
+      if (left <= 0.02 || k === 1 || Math.hypot(w.at.x - from.x, w.at.z - from.z) < 1e-4) w.goal = null;
+    }
+    if (before !== [w.at.x, w.at.z, w.yaw, w.pitch].join()) w.movedAt = now;
+
+    this.camera.position.set(w.at.x, Math.min(EYE, M(this.data.height) - 0.1), w.at.z);
+    this.camera.quaternion.setFromEuler(new THREE.Euler(w.pitch, w.yaw, 0, "YXZ"));
+    if (w.fly) {
+      const k = ease(clamp01((now - w.fly.start) / WALK_IN_MS));
+      this.camera.position.lerpVectors(w.fly.position, this.camera.position.clone(), k);
+      this.camera.quaternion.slerpQuaternions(w.fly.quaternion, this.camera.quaternion.clone(), k);
+      this.camera.fov = THREE.MathUtils.lerp(w.fly.fov, this._walkFov(), k);
+      this.camera.updateProjectionMatrix();
+      if (k === 1) w.fly = null;
+      w.movedAt = now;
+    }
+    if (now - w.movedAt > LOOK_MS) this._walkLook();
+  }
+
+  /** Tell the page which cell is straight ahead, once the visitor stands still. */
+  _walkLook() {
+    const w = this.walk;
+    this.camera.updateMatrixWorld();
+    const hit = new THREE.Raycaster();
+    hit.setFromCamera(new THREE.Vector2(0, 0), this.camera);
+    const cell = hit.intersectObjects(this.hits, false)[0]?.object.userData.cell || null, key = cell ? `${cell.wall}:${cell.cell}` : "";
+    if (key === w.look) return;
+    w.look = key;
+    w.onLook(cell);
+  }
+
+  /** Wide enough to feel inside; in a tall narrow window, wider still, so both sides of the aisle stay in view. */
+  _walkFov() {
+    const wide = 2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(30)) / this.camera.aspect);
+    return THREE.MathUtils.clamp(THREE.MathUtils.radToDeg(wide), 60, 85);
+  }
+
   // ---------- assembly animation ----------
 
   get assembling() { return !!this.run; }
@@ -258,6 +429,7 @@ export class Viewer {
    */
   assemble({ onStage, onEnd }) {
     this._endAssembly("skip");
+    this.exitWalk();
     this.doorT = this.doorTarget = 0;
     this._animateDoors(true);
     const order = ({ kind, wall }) => wall * PART_KINDS.length + PART_KINDS.indexOf(kind);
@@ -340,6 +512,7 @@ export class Viewer {
   // fixed light background whatever the device theme. Returns a 2D canvas with the 3D render and the dimension labels.
   snapshot(width, height, { background = "#faf8f5", ink = "#2f5d50" } = {}) {
     this._endAssembly("skip");  // a still shows the finished wardrobe
+    this.exitWalk();
     const r = this.renderer, prevNight = this.nightT, prevSize = r.getSize(new THREE.Vector2()), prevRatio = r.getPixelRatio(), prevMode = this.mode;
     const hidden = [this.grid, this.selFill, this.selMat, this.badMat, this.badLine];
     const prevVisible = hidden.map((o) => o.visible), prevDim = this.dimMat.color.getHex();
@@ -647,6 +820,7 @@ export class Viewer {
     [this.metal, this.black, this.brass, this.mirror].forEach((m) => { m.visible = !lines; });
     this._applyClothes();
     this._applyLight();
+    this._applyWalk();
   }
 
   /** Dim the room by the night animation; the strips fade in with the doors (always on when there are none). */
@@ -679,15 +853,40 @@ export class Viewer {
 
   _bindPointer() {
     const el = this.renderer.domElement, ray = new THREE.Raycaster(), v = new THREE.Vector2();
-    let down = null;
-    el.addEventListener("pointerdown", (e) => { down = [e.clientX, e.clientY]; });
+    let down = null, drag = null;  // drag: the pointer that turns the head while walking inside
+    el.addEventListener("pointerdown", (e) => {
+      down = [e.clientX, e.clientY];
+      if (!this.walk || drag || e.button !== 0) return;
+      drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
+      el.setPointerCapture(e.pointerId);
+    });
+    el.addEventListener("pointermove", (e) => {
+      const w = this.walk;
+      if (!w || drag?.id !== e.pointerId) return;
+      if (!e.buttons) { drag = null; return; }  // the release was lost, for example to a menu
+      const perPixel = THREE.MathUtils.degToRad(this.camera.fov) / el.clientHeight;  // the point under the finger stays under it
+      w.yaw += (e.clientX - drag.x) * perPixel;
+      w.pitch = THREE.MathUtils.clamp(w.pitch + (e.clientY - drag.y) * perPixel, -MAX_PITCH, MAX_PITCH);
+      w.movedAt = performance.now();
+      drag.x = e.clientX;
+      drag.y = e.clientY;
+    });
+    ["pointerup", "pointercancel", "lostpointercapture"].forEach((type) => el.addEventListener(type, (e) => { if (drag?.id === e.pointerId) drag = null; }));
+    el.addEventListener("wheel", (e) => {
+      if (!this.walk || !e.deltaY) return;
+      e.preventDefault();
+      const dir = e.deltaY < 0 ? "forward" : "back", w = this.walk;
+      w.goal = null;
+      w.owed[dir] = Math.min(1, (w.owed[dir] || 0) + Math.min(0.3, Math.abs(e.deltaY) / 300));
+    }, { passive: false });
     el.addEventListener("pointerup", (e) => {
       if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 5) return;
       const r = el.getBoundingClientRect();
       v.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
       ray.setFromCamera(v, this.camera);
-      const hit = ray.intersectObjects(this.hits || [], false)[0];
-      if (hit) this.onCellClick(hit.object.userData.cell);
+      const hit = ray.intersectObjects([...(this.hits || []), ...(this.walk ? [this.floor] : [])], false)[0];
+      if (hit?.object === this.floor) this.walk.goal = { x: hit.point.x, z: hit.point.z };
+      else if (hit) this.onCellClick(hit.object.userData.cell);
     });
   }
 
@@ -703,6 +902,7 @@ export class Viewer {
     this.renderer.setSize(w, h);
     this.labels.setSize(w, h);
     this.camera.aspect = w / h;
+    if (this.walk && !this.walk.fly) this.camera.fov = this._walkFov();
     this.camera.updateProjectionMatrix();
   }
 
@@ -722,7 +922,7 @@ export class Viewer {
         this.nightT = this.nightTarget > this.nightT ? Math.min(1, this.nightT + step) : Math.max(0, this.nightT - step);
         this._applyLight();
       }
-      this.controls.update();
+      if (this.walk) this._walkFrame(now, Math.min(dt, 0.1)); else this.controls.update();
       this.renderer.render(this.scene, this.camera);
       this.labels.render(this.scene, this.camera);
       requestAnimationFrame(tick);

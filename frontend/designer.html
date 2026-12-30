@@ -37,6 +37,7 @@
           <button type="button" data-mode="wood" aria-pressed="true">עץ</button>
           <button type="button" data-mode="lines" aria-pressed="false">קווים ומידות</button>
         </div>
+        <button class="btn sm primary" type="button" id="walk-btn" hidden>כניסה פנימה</button>
         <button class="btn sm" type="button" id="build-btn" style="background:var(--bg)">איך זה נבנה</button>
         <button class="btn sm" type="button" id="doors-btn" style="background:var(--bg)">סגירת דלתות</button>
         <button class="btn sm" type="button" id="clothes-btn" style="background:var(--bg)">הסתרת בגדים</button>
@@ -47,12 +48,21 @@
       <details class="describe" id="describe">
         <summary>תיאור הארון בטקסט</summary>
         <div class="body"><div id="describe-body"></div>
-          <p class="keys" id="stage-keys">שליטה במקלדת כשהתצוגה בפוקוס: חצים לסיבוב, + ו-− לזום, 0 למרכוז.</p></div>
+          <p class="keys" id="stage-keys">שליטה במקלדת כשהתצוגה בפוקוס: חצים לסיבוב, + ו-− לזום, 0 למרכוז. בתוך חדר ארונות: חצים להליכה ולפנייה, Page Up ו-Page Down למבט למעלה ולמטה, 0 לחזרה לכניסה, Escape ליציאה.</p></div>
       </details>
       </div>
       <p class="build-stage" id="build-stage" aria-hidden="true" hidden></p>
+      <p class="build-stage" id="walk-look" aria-hidden="true" hidden></p>
+      <div class="walk-pad" id="walk-pad" role="group" aria-label="תנועה בתוך החדר" dir="ltr" hidden>
+        <button type="button" data-walk="up" aria-label="מבט למעלה">⤒</button>
+        <button type="button" data-walk="forward" aria-label="קדימה">▲</button>
+        <button type="button" data-walk="down" aria-label="מבט למטה">⤓</button>
+        <button type="button" data-walk="left" aria-label="פנייה שמאלה">◀</button>
+        <button type="button" data-walk="back" aria-label="אחורה">▼</button>
+        <button type="button" data-walk="right" aria-label="פנייה ימינה">▶</button>
+      </div>
       <div class="issues" id="issues" role="alert"></div>
-      <p class="hint">גררו או השתמשו בחצים לסיבוב · גלגלת או +/− לזום · לחצו על תא לעריכה · התצוגה להמחשה בלבד, לא שרטוט ייצור</p>
+      <p class="hint" id="stage-hint">גררו או השתמשו בחצים לסיבוב · גלגלת או +/− לזום · לחצו על תא לעריכה · התצוגה להמחשה בלבד, לא שרטוט ייצור</p>
     </section>
     <aside class="chat" id="chat" aria-label="נועה, העוזרת הדיגיטלית"></aside>
   </main>
