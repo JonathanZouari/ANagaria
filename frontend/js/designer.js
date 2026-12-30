@@ -5,6 +5,8 @@ import { renderPrice, renderStep, STEPS } from "./panel.js";
 import { suggestionsFor } from "./suggestions.js";
 import { announce, authModal, esc, LOGO, modal, money, mountA11y, specRows, specTable, toast } from "./ui.js";
 import { maybeStartTour, startTour } from "./tour.js";
+import { handConsent, handHelp } from "./hand-consent.js";
+import { createHandControl } from "./hand-control.js";
 import { saveImage } from "./share-image.js";
 import { Viewer } from "./viewer3d.js";
 
@@ -13,7 +15,7 @@ const $ = (sel) => document.querySelector(sel);
 const orderMode = auth.user?.role === "admin" && params.get("order") ? Number(params.get("order")) : null;
 
 let S = { view: null, options: null, step: Number(params.get("step")) || 1, visited: new Set([1]), selected: null,
-          mode: "wood", doorsOpen: true, clothes: true, night: false, order: null, materials: {} };
+          mode: "wood", doorsOpen: true, drawersOpen: false, clothes: true, night: false, order: null, materials: {} };
 const set = (patch) => { S = { ...S, ...patch }; render(); };
 
 let viewer, chat, queue = Promise.resolve();
@@ -123,13 +125,15 @@ function render() {
       ${iss.fix && !locked ? `<button class="btn primary sm" data-fix="${i}">${esc(iss.fix.label)}</button>` : ""}</div>`).join("");
   document.querySelectorAll("[data-mode]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.mode === S.mode)));
   $("#doors-btn").textContent = S.doorsOpen ? "סגירת דלתות" : "פתיחת דלתות";
+  $("#drawers-btn").textContent = S.drawersOpen ? "סגירת מגירות" : "פתיחת מגירות";
   $("#clothes-btn").textContent = S.clothes ? "הסתרת בגדים" : "הצגת בגדים";
   const lines = S.mode === "lines";  // the line drawing has no lighting, so the switch rests there
   $("#light-btn").setAttribute("aria-pressed", String(S.night));
   $("#light-btn").disabled = lines;
   $(".stage").classList.toggle("night", S.night && !lines);
-  viewer.update(view.data, S.options.constraints, { selected: S.selected, mode: S.mode, doorsOpen: S.doorsOpen, clothes: S.clothes, night: S.night,
+  viewer.update(view.data, S.options.constraints, { selected: S.selected, mode: S.mode, doorsOpen: S.doorsOpen, drawersOpen: S.drawersOpen, clothes: S.clothes, night: S.night,
     badCells: view.issues.filter((i) => i.cell != null).map((i) => [i.wall, i.cell]) });
+  $("#drawers-btn").disabled = !viewer.canOpenDrawers;
   describe(view);
   announcePrice(quote);
   chat.refresh();
@@ -259,7 +263,11 @@ document.addEventListener("change", (e) => {
   if (e.target.matches('[data-act="mirror"]')) change("set_appearance", { mirror: e.target.checked });
 });
 
-$("#doors-btn").addEventListener("click", () => { S = { ...S, doorsOpen: !S.doorsOpen }; viewer.setDoors(S.doorsOpen); render(); });
+// Drawers sit behind the doors: opening them opens the doors too, and closing the doors closes them first.
+const toggleDoors = (open) => { set({ doorsOpen: open, drawersOpen: S.drawersOpen && open }); announce(open ? "הדלתות נפתחו" : "הדלתות נסגרו"); };
+const toggleDrawers = (open) => { set({ drawersOpen: open, doorsOpen: S.doorsOpen || open }); announce(open ? "המגירות נפתחו" : "המגירות נסגרו"); };
+$("#doors-btn").addEventListener("click", () => { if (S.view) toggleDoors(!S.doorsOpen); });
+$("#drawers-btn").addEventListener("click", () => { if (S.view) toggleDrawers(!S.drawersOpen); });
 
 // "How it is built": display only, the design itself does not change. The stages change too fast to be read aloud,
 // so the caption is hidden from screen readers and they get one message at the start and one at the end.
@@ -269,7 +277,8 @@ $("#build-btn").addEventListener("click", () => {
   if (!viewer) return;
   if (viewer.assembling) return viewer.skipAssembly();
   const btn = $("#build-btn"), caption = $("#build-stage"), walls = S.view.data.walls.length;
-  S = { ...S, doorsOpen: true };  // the assembly always ends with the doors open
+  S = { ...S, doorsOpen: true, drawersOpen: false };  // the assembly always ends with the doors open and the drawers in
+  $("#drawers-btn").textContent = "פתיחת מגירות";
   $("#doors-btn").textContent = "סגירת דלתות";
   btn.textContent = "דילוג";
   caption.hidden = false;
@@ -299,6 +308,40 @@ $("#photo-btn").addEventListener("click", async (e) => {
   finally { btn.disabled = false; }
 });
 $("#tour-btn").addEventListener("click", startTour);
+
+// Hand control. Each movement does what a button, the mouse or the keyboard also does, and they all keep working next to it.
+const hasDoors = () => S.view.data.doors !== "none";
+const hands = createHandControl($("#hand-cam"), {
+  onMove: (move) => viewer.nudge(move),
+  canClose: () => S.drawersOpen || (hasDoors() && S.doorsOpen),
+  onAction: (action) => {
+    if (viewer.assembling) return;
+    if (action === "open") {
+      if (hasDoors() && !S.doorsOpen) toggleDoors(true);
+      else if (viewer.canOpenDrawers && !S.drawersOpen) toggleDrawers(true);
+    } else if (S.drawersOpen) toggleDrawers(false);
+    else if (hasDoors() && S.doorsOpen) toggleDoors(false);
+  },
+  onChange: (state, message) => {
+    $("#hands-btn").setAttribute("aria-pressed", String(state === "on"));
+    if (state === "on") announce("השליטה בידיים פועלת");
+    else if (state === "off") announce("השליטה בידיים והמצלמה כבויות");
+    else toast(message, 6000);
+  },
+});
+$("#hands-btn").addEventListener("click", async () => {
+  if (!viewer) return;
+  if (hands.active) return hands.stop();
+  if (!(await handConsent())) return;  // no approval: the camera is not touched
+  $("#hands-btn").setAttribute("aria-pressed", "true");
+  announce("מפעילים את המצלמה");
+  hands.start();
+});
+$("#hands-help").addEventListener("click", async () => {
+  if (!(await handHelp())) return;
+  hands.stop();
+  $("#hands-btn").focus();
+});
 
 // Keyboard alternative to dragging the 3D view (WCAG 2.5.7). Only when the stage itself has focus.
 const KEYS = { ArrowLeft: { yaw: -0.15 }, ArrowRight: { yaw: 0.15 }, ArrowUp: { pitch: -0.1 }, ArrowDown: { pitch: 0.1 },

@@ -36,6 +36,8 @@ Noa's behaviour evals: `cd backend && .venv/Scripts/python -m tests.evals` (call
   idempotent, and amount/version mismatches are recorded, never marked paid.
 - **Agent** (`agent.py`). Claude (`claude-opus-5-5`, server-side refusal fallback) with a fixed tool list that only calls
   the same mutation path. Tool results, not the model, decide whether something changed. Rate limited per IP.
+- **Hand control** (`gestures.js`, `hand-control.js`, `hand-worker.js`) turns, zooms and opens the wardrobe from the camera, only after the customer
+  agrees (`hand-consent.js`). MediaPipe runs in a worker in the browser: no frame leaves the device. The library is pinned to 0.10.32, because later versions (1.0.0 and up) send usage metrics to Google. Needs HTTPS or `localhost`.
 - **Voice** uses the browser's speech recognition/synthesis (he-IL) and the same agent endpoint.
 
 ## Railway (D21)
