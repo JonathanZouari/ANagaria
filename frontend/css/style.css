@@ -84,6 +84,15 @@ table.spec { width: 100%; border-collapse: collapse; font-size: 15px; }
 table.spec th, table.spec td { text-align: start; padding: 8px 6px; border-bottom: 1px solid var(--ln); vertical-align: top; }
 table.spec th { color: var(--mut); font-weight: 500; width: 40%; }
 table.spec tr.changed td, table.spec tr.changed th { background: var(--grs); }
+table.spec.cut th { width: auto; }
+
+/* Print (cut list, order spec): only the content, dark text on white paper even in dark mode. */
+@media print {
+  :root { --bg: #ffffff; --sf: #ffffff; --ink: #000000; --mut: #444444; --ln: #bbbbbb; --grt: #000000; color-scheme: light; }
+  .site-head, .site-foot, #tabs, main.wrap > h1, .no-print, .toast { display: none !important; }
+  main.wrap { padding: 0 !important; max-width: none; }
+  table.spec tr { break-inside: avoid; }
+}
 .alert { border: 1.5px solid var(--bad); background: var(--bads); color: var(--ink); border-radius: var(--r-tile); padding: 12px 14px; }
 .ok-note { border: 1.5px solid var(--gr); background: var(--grs); border-radius: var(--r-tile); padding: 12px 14px; }
 .statusbar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
