@@ -19,9 +19,12 @@ const LINES = [
   ["נועה", "אין בעיה. אני מבצעת לכם הזמנה, ומכניסה אותו לעבודה."],
 ];
 
+// A phone gets a lighter file (854x480, about a third of the size); the captions are the same.
+const PHONE = () => matchMedia("(max-width: 700px)").matches;
+
 document.querySelector("#welcome-video-btn")?.addEventListener("click", () => modal(`
   <h2>נועה מקבלת את פניכם בנגריה</h2>
-  <video class="welcome-video" src="video/noa-showroom.mp4" poster="img/noa-video-poster.webp" controls playsinline preload="metadata"
+  <video class="welcome-video" src="video/noa-showroom${PHONE() ? "-phone" : ""}.mp4" poster="img/noa-video-poster.webp" controls playsinline preload="metadata"
          aria-describedby="welcome-lines"></video>
   <details class="welcome-lines" id="welcome-lines"><summary>הטקסט של הסרטון</summary>
     <ol>${LINES.map(([who, line]) => `<li><strong>${who}:</strong> ${line}</li>`).join("")}</ol></details>

@@ -21,3 +21,10 @@ test("נועה מקבלת את הפנים, והסרטון נפתח ונסגר ב
   await expect(dialog).toHaveCount(0);
   await expect(open).toBeFocused();
 });
+
+test("בטלפון נטען סרטון קל יותר", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto("/noa.html");
+  await page.getByRole("button", { name: /צפו בסרטון/ }).click();
+  await expect(page.getByRole("dialog").locator("video")).toHaveAttribute("src", "video/noa-showroom-phone.mp4");
+});
