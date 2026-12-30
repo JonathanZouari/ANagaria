@@ -16,7 +16,11 @@ def material_codes(db: Session) -> set[str]:
 
 
 def can_read(conf: Configuration, user: User | None, guest_token: str | None) -> bool:
-    if user is not None and (user.role == "admin" or conf.owner_id == user.id):
+    return (user is not None and user.role == "admin") or is_owner(conf, user, guest_token)
+
+
+def is_owner(conf: Configuration, user: User | None, guest_token: str | None) -> bool:
+    if user is not None and conf.owner_id == user.id:
         return True
     return conf.owner_id is None and bool(guest_token) and conf.guest_token is not None and \
         hmac.compare_digest(conf.guest_token, guest_token or "")

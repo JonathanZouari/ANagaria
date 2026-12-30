@@ -78,3 +78,25 @@ def test_refusal_is_not_stored(client, monkeypatch):
     conf = new_conf(client)
     r, _ = run(client, monkeypatch, [("refusal", [])], conf)
     assert r.status_code == 200 and r.json()["changed"] is False
+
+
+def test_customer_and_carpenter_never_share_a_conversation(client, monkeypatch, customer, admin_headers):
+    conf = client.post(f"{API}/configurations", json={"category": "wardrobe"}, headers=customer).json()
+    fake = FakeClient([("end_turn", [text("תשובה")])] * 5)
+    monkeypatch.setattr(agent, "_client", fake)
+
+    def chat(headers, message, conversation_id=None):
+        r = client.post(f"{API}/agent/chat", headers=headers, json={
+            "config_id": conf["id"], "message": message, "conversation_id": conversation_id})
+        assert r.status_code == 200, r.text
+        return r.json()["conversation_id"], str(fake.calls[-1]["messages"])
+
+    mine, _ = chat(customer, "סוד של הלקוח")
+    staff, seen = chat(admin_headers, "שאלה של הנגר", mine)
+    assert staff != mine and "סוד של הלקוח" not in seen
+    again, seen = chat(admin_headers, "המשך", staff)
+    assert again == staff and "שאלה של הנגר" in seen
+    other, seen = chat(customer, "ניסיון", staff)
+    assert other not in (staff, mine) and "שאלה של הנגר" not in seen
+    again, seen = chat(customer, "המשך", mine)
+    assert again == mine and "סוד של הלקוח" in seen

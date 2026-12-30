@@ -5,7 +5,7 @@ import secrets
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from . import domain, settings
+from . import domain, migrate, settings
 from .db import Base, CatalogModel, Material, RuleSet, SessionLocal, User, engine
 from .rules import DEFAULTS
 from .security import hash_password
@@ -64,7 +64,10 @@ def _ensure_admin(db: Session) -> None:
 
 
 def bootstrap() -> None:
-    # shortcut: create_all instead of migrations; switch to Alembic before the first production schema change
-    Base.metadata.create_all(engine)
+    # Postgres is never changed on startup: a table created here would skip the access lockdown in migrations/.
+    if engine.dialect.name == "sqlite":
+        Base.metadata.create_all(engine)
+    else:
+        migrate.manage("check")
     with SessionLocal() as db:
         run(db)
