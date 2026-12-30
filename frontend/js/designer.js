@@ -2,7 +2,10 @@
 import { api, auth, guest } from "./api.js";
 import { createChat } from "./chat.js";
 import { renderPrice, renderStep, STEPS } from "./panel.js";
-import { authModal, esc, LOGO, modal, money, elevationSVG, specRows, toast } from "./ui.js";
+import { suggestionsFor } from "./suggestions.js";
+import { announce, authModal, elevationSVG, esc, LOGO, modal, money, mountA11y, specRows, specTable, toast } from "./ui.js";
+import { maybeStartTour, startTour } from "./tour.js";
+import { saveImage } from "./share-image.js";
 import { Viewer } from "./viewer3d.js";
 
 const params = new URLSearchParams(location.search);
@@ -10,7 +13,7 @@ const $ = (sel) => document.querySelector(sel);
 const orderMode = auth.user?.role === "admin" && params.get("order") ? Number(params.get("order")) : null;
 
 let S = { view: null, options: null, step: Number(params.get("step")) || 1, visited: new Set([1]), selected: null,
-          mode: "wood", doorsOpen: true, order: null, materials: {} };
+          mode: "wood", doorsOpen: true, clothes: true, night: false, order: null, materials: {} };
 const set = (patch) => { S = { ...S, ...patch }; render(); };
 
 let viewer, chat, queue = Promise.resolve();
@@ -58,8 +61,10 @@ async function start() {
   chat = createChat($("#chat"), {
     getConfig: () => S.view, beforeSend: () => queue, onConfig: (view) => set({ view }), reload,
     selected: () => S.selected, suggestions, onComparison: showComparison, previewDoors,
+    canCompare: () => !!orderMode || !S.view.locked,
   });
   render();
+  if (!orderMode && !view.locked) maybeStartTour();
 }
 
 async function previewDoors() {
@@ -87,7 +92,7 @@ async function showComparison(comparison) {
       <p class="price">${o.quote.available ? esc(money(o.quote.total, o.quote.currency)) : "מחיר לא זמין"}</p>
       <dl>${specRows(o.data, S.materials).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(String(v))}</dd>`).join("")}</dl>
       ${o.issues.length ? `<p class="alert">${esc(o.issues.map(x => x.message).join(" · "))}</p>` : ""}
-      <button class="btn primary" data-choice="${i}" ${o.issues.length ? "disabled" : ""}>בחירת חלופה</button></article>`;
+      <button class="btn primary" data-choice="${i}" aria-label="בחירת חלופה: ${esc(o.label)}" ${o.issues.length ? "disabled" : ""}>בחירת חלופה</button></article>`;
   }).join("");
   const choice = await modal(`<h2>השוואת עיצובים</h2><p>העיצוב הנוכחי יישאר כפי שהוא עד לבחירה.</p>
     <p>${priced ? `הפרש מחיר: ${esc(money(diff, a.quote.currency))}` : "לא ניתן לחשב הפרש מחיר כרגע"}</p>
@@ -109,16 +114,40 @@ async function showComparison(comparison) {
 
 // ---------- rendering ----------
 
-function suggestions() {
-  const list = [];
-  if (S.view?.issues.length) list.push("תתקני את הבעיה");
-  if (S.selected) list.push("תוסיפי 2 מגירות בתא שנבחר");
-  list.push(S.view?.data.material === "walnut" ? "תחליפי לאלון טבעי" : "תחליפי לעץ אגוז", "כמה זה עולה ולמה?");
-  return list;
+const suggestions = () => suggestionsFor({ view: S.view, step: S.step, selected: S.selected, orderMode,
+  c: S.options?.constraints, materials: S.options?.materials });
+
+// Re-rendering replaces the panel's buttons, so remember which control had focus and put focus back on its twin.
+const FOCUS_ATTRS = ["data-act", "data-v", "data-field", "data-delta", "data-wall", "data-cell", "data-step", "data-fix"];
+function focusKey(el) {
+  if (!el || el === document.body || !el.closest("#panel, #price, #stepper, #issues")) return null;
+  if (el.id) return `#${CSS.escape(el.id)}`;
+  const attrs = FOCUS_ATTRS.filter((a) => el.hasAttribute(a));
+  return attrs.length ? attrs.map((a) => `[${a}="${CSS.escape(el.getAttribute(a))}"]`).join("") : null;
+}
+function restoreFocus(key) {
+  if (!key || (document.activeElement && document.activeElement !== document.body)) return;
+  const target = document.querySelector(key);
+  if (target && !target.disabled) return target.focus();
+  const heading = $("#panel h1");  // the control is gone or disabled: land on the step heading, not the page top
+  if (heading) { heading.tabIndex = -1; heading.focus(); }
+}
+
+let lastTotal;
+function announcePrice(quote) {
+  const total = quote.available ? quote.total : null;
+  if (lastTotal !== undefined && total !== lastTotal) announce(total == null ? "אין מחיר לעיצוב הזה" : `המחיר עודכן: ${money(total, quote.currency)}`);
+  lastTotal = total;
+}
+
+function describe(view) {
+  const issues = view.issues.length ? `<p><strong>${view.issues.length} בעיות לתיקון:</strong> ${view.issues.map((i) => esc(i.message)).join(" · ")}</p>` : "";
+  $("#describe-body").innerHTML = specTable(specRows(view.data, S.materials)) + issues;
 }
 
 function render() {
   if (!S.view) return;
+  const focus = focusKey(document.activeElement);
   const { view, step } = S;
   const locked = view.locked && !orderMode;
   $("#logo").innerHTML = LOGO;
@@ -130,6 +159,7 @@ function render() {
   $("#save-state").textContent = orderMode ? `מצב נגר · הזמנה ${orderMode}` : view.locked ? "נשלח לבדיקה" : view.saved ? "נשמר באזור האישי" : "טיוטה, לא שמורה";
   $("#head-actions").innerHTML = orderMode ? `<a class="btn sm" href="admin.html?order=${orderMode}">חזרה להזמנה</a>`
     : view.locked ? `<a class="btn sm" href="account.html">לאזור האישי</a>` : `<button class="btn sm" data-act="save">שמירה</button>`;
+  if (!orderMode) $("#head-actions").insertAdjacentHTML("beforeend", ` <button class="btn sm" data-act="share">שיתוף</button>`);
 
   const quote = view.quote;
   $("#panel").innerHTML = renderStep(step, { data: view.data, c: S.options.constraints, options: S.options, selected: S.selected,
@@ -139,18 +169,46 @@ function render() {
       ${iss.fix && !locked ? `<button class="btn primary sm" data-fix="${i}">${esc(iss.fix.label)}</button>` : ""}</div>`).join("");
   document.querySelectorAll("[data-mode]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.mode === S.mode)));
   $("#doors-btn").textContent = S.doorsOpen ? "סגירת דלתות" : "פתיחת דלתות";
-  viewer.update(view.data, S.options.constraints, { selected: S.selected, mode: S.mode, doorsOpen: S.doorsOpen,
+  $("#clothes-btn").textContent = S.clothes ? "הסתרת בגדים" : "הצגת בגדים";
+  const lines = S.mode === "lines";  // the line drawing has no lighting, so the switch rests there
+  $("#light-btn").setAttribute("aria-pressed", String(S.night));
+  $("#light-btn").disabled = lines;
+  $(".stage").classList.toggle("night", S.night && !lines);
+  viewer.update(view.data, S.options.constraints, { selected: S.selected, mode: S.mode, doorsOpen: S.doorsOpen, clothes: S.clothes, night: S.night,
     badCells: view.issues.filter((i) => i.cell != null).map((i) => [i.wall, i.cell]) });
+  describe(view);
+  announcePrice(quote);
   chat.refresh();
+  restoreFocus(focus);
 }
 
 // ---------- actions ----------
 
 const cellOf = () => S.selected && S.view.data.walls[S.selected.wall]?.cells[S.selected.cell];
-const goStep = (n) => set({ step: n, visited: new Set([...S.visited, n]) });
+const goStep = (n) => { set({ step: n, visited: new Set([...S.visited, n]) }); announce(`שלב ${n} מתוך 4: ${STEPS[n - 1]}`); };
 
 async function ensureUser(reason) {
   return auth.user || (await authModal(reason));
+}
+
+async function shareDesign() {
+  await queue;
+  try {
+    const result = await api(`/configurations/${S.view.id}/share`, { method: "POST", configId: S.view.id });
+    const url = new URL("share.html", location.href);
+    url.hash = result.token;
+    await modal(`<h2>שיתוף לצפייה בלבד</h2><p>כל מי שיש לו את הקישור יוכל לצפות בגרסה הזו עד ${esc(new Date(result.expires * 1000).toLocaleDateString("he-IL"))}.</p>
+      <label for="share-link">קישור שיתוף</label><input id="share-link" dir="ltr" readonly>
+      <div><button class="btn primary" data-copy>העתקת קישור</button> <button class="btn" data-close>סגירה</button></div>`, (el, close) => {
+      const input = el.querySelector("#share-link");
+      input.value = url.href;
+      el.querySelector("[data-close]").onclick = () => close(null);
+      el.querySelector("[data-copy]").onclick = async () => {
+        try { await navigator.clipboard.writeText(input.value); toast("הקישור הועתק"); }
+        catch { input.focus(); input.select(); toast("אפשר להעתיק את הקישור ידנית"); }
+      };
+    });
+  } catch (err) { toast(err.message); }
 }
 
 async function save() {
@@ -235,6 +293,7 @@ document.addEventListener("click", (e) => {
     case "prev": return goStep(Math.max(1, S.step - 1));
     case "next": return goStep(Math.min(4, S.step + 1));
     case "save": return save();
+    case "share": return shareDesign();
     case "submit": return submit();
     case "revise": return revise();
     case "catalog-save": return saveToCatalog();
@@ -247,7 +306,55 @@ document.addEventListener("change", (e) => {
 });
 
 $("#doors-btn").addEventListener("click", () => { S = { ...S, doorsOpen: !S.doorsOpen }; viewer.setDoors(S.doorsOpen); render(); });
+
+// "How it is built": display only, the design itself does not change. The stages change too fast to be read aloud,
+// so the caption is hidden from screen readers and they get one message at the start and one at the end.
+const STAGES = { body: "גוף", dividers: "מחיצות", shelves: "מדפים", drawers: "מגירות", doors: "דלתות" };
+const BUILD_END = { done: "ההרכבה הסתיימה", skip: "ההרכבה דולגה, הארון מוצג במלואו" };
+$("#build-btn").addEventListener("click", () => {
+  if (!viewer) return;
+  if (viewer.assembling) return viewer.skipAssembly();
+  const btn = $("#build-btn"), caption = $("#build-stage"), walls = S.view.data.walls.length;
+  S = { ...S, doorsOpen: true };  // the assembly always ends with the doors open
+  $("#doors-btn").textContent = "סגירת דלתות";
+  btn.textContent = "דילוג";
+  caption.hidden = false;
+  const kinds = viewer.assemble({
+    onStage: ({ kind, wall }) => { caption.textContent = STAGES[kind] + (walls > 1 ? `, קיר ${wall + 1}` : ""); },
+    onEnd: (reason) => {
+      btn.textContent = "איך זה נבנה";
+      caption.hidden = true;
+      caption.textContent = "";
+      if (BUILD_END[reason]) announce(BUILD_END[reason]);
+    },
+  });
+  announce(`ההרכבה התחילה: ${kinds.map((k) => STAGES[k]).join(", ")}`);
+});
+$("#clothes-btn").addEventListener("click", () => { S = { ...S, clothes: !S.clothes }; viewer.setClothes(S.clothes); render(); });
+$("#light-btn").addEventListener("click", () => { if (S.view) set({ night: !S.night }); });
 $("#fit-btn").addEventListener("click", () => viewer.fit());
+$("#photo-btn").addEventListener("click", async (e) => {
+  if (!S.view) return;
+  const btn = e.currentTarget;
+  btn.disabled = true;
+  try {
+    await queue;  // the image shows the latest saved state, with its price
+    const result = await saveImage(viewer, S.view, S.materials);
+    if (result === "downloaded") toast("התמונה נשמרה");
+  } catch (err) { toast(err.message || "לא הצלחנו לשמור את התמונה"); }
+  finally { btn.disabled = false; }
+});
+$("#tour-btn").addEventListener("click", startTour);
+
+// Keyboard alternative to dragging the 3D view (WCAG 2.5.7). Only when the stage itself has focus.
+const KEYS = { ArrowLeft: { yaw: -0.15 }, ArrowRight: { yaw: 0.15 }, ArrowUp: { pitch: -0.1 }, ArrowDown: { pitch: 0.1 },
+               "+": { zoom: 0.85 }, "=": { zoom: 0.85 }, "-": { zoom: 1.18 }, _: { zoom: 1.18 } };
+$(".stage").addEventListener("keydown", (e) => {
+  if (e.target !== e.currentTarget || !viewer) return;
+  if (e.key === "0") { e.preventDefault(); return viewer.fit(); }
+  if (KEYS[e.key]) { e.preventDefault(); viewer.nudge(KEYS[e.key]); }
+});
+mountA11y();
 
 start().catch((err) => {
   $("#panel").innerHTML = `<div class="alert" role="alert">${esc(err.message)}</div><p><a href="index.html">חזרה לדף הבית</a></p>`;

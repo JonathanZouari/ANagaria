@@ -184,6 +184,20 @@ class Conversation(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
 
 
+class AccessibilityRequest(Base):
+    """A customer's accessibility complaint or request (IS 5568 statement contact). Answer within 60 days."""
+    __tablename__ = "accessibility_requests"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(120))
+    email: Mapped[str] = mapped_column(String(200), default="")
+    phone: Mapped[str] = mapped_column(String(40), default="")
+    page: Mapped[str] = mapped_column(String(300), default="")
+    message: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(String(20), default="open")  # open | handled
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    due_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
 def audit(db, actor_id: int | None, action: str, resource: str, **meta) -> None:
     db.add(AuditEvent(actor_id=actor_id, action=action, resource=resource, meta=meta))
 
