@@ -31,6 +31,10 @@ Noa's behaviour evals: `cd backend && .venv/Scripts/python -m tests.evals` (call
   `PATCH /api/v1/configurations/{id}` → `domain.apply_op()`, with optimistic version checks (409 on stale writes).
 - **Server owns rules and prices.** Validation (`domain.validate`) and quotes (`pricing.calculate`) run on the server.
   A missing price rule makes the quote unavailable and blocks submission; it is never shown as 0.
+- **Automatic interior** (`fit.py`, `contents.py`). The customer lists belongings in ranges; `POST /configurations/{id}/arrange` previews an
+  interior, and the `arrange` operation saves it with the list. Item sizes are example rules in `constraints.storage`. A rule set
+  published before this section existed has none, so the feature shows as unavailable until the admin publishes the "מגבלות מידות" tab once.
+  The list is private to the owner and the carpenter: `domain.public()` removes it from share links and catalog models.
 - **Order integrity** (`workflow.py`). A payment link exists only when a professional review and a customer acceptance
   reference the same design version and quote. A revision supersedes old links. Webhooks are HMAC-verified,
   idempotent, and amount/version mismatches are recorded, never marked paid.

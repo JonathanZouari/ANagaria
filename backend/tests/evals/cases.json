@@ -30,6 +30,9 @@
   {"id": "fix-collision", "setup": [["update_cell", {"cell": 1, "drawers": 6}]], "say": "יש בעיה בתא 1. תפעילו את התיקון המוצע", "expect": [["apply_fix", {"issue": 1}]]},
   {"id": "fix-rail-depth", "setup": [["set_dimensions", {"depth_cm": 45}]], "say": "תתקנו את הבעיה של העומק לפי ההצעה", "expect": [["apply_fix", {"issue": 1}]]},
 
+  {"id": "contents-list", "say": "יש לי 20 חולצות, 6 שמלות ארוכות ו-8 זוגות נעליים. תסדרי לי את הארון", "expect": [["suggest_layout", {"items": [{"item": "shirts", "count": 20}, {"item": "dresses", "count": 6}, {"item": "shoes", "count": 8}]}]]},
+  {"id": "contents-fold", "say": "אני צריכה מקום ל-12 סוודרים ול-10 חולצות, ואת החולצות אני מקפלת", "expect": [["suggest_layout", {"items": [{"item": "sweaters", "count": 12}, {"item": "shirts", "count": 10, "place": "fold"}]}]]},
+
   {"id": "ask-how-wide", "say": "תעשו את הארון קצת יותר רחב", "expect": []},
   {"id": "ask-which-cell", "say": "תוסיפו מדף", "expect": []},
   {"id": "missing-cell", "say": "תשימו 2 מגירות בתא 7", "expect": []},

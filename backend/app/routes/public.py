@@ -5,7 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from .. import services
+from .. import fit, services
 from ..db import CatalogModel, Material, User, get_db
 from ..rules import active_rules
 from ..security import error, hash_password, make_token, require_user, verify_password
@@ -83,6 +83,7 @@ def options(db: Session = Depends(get_db)):
         "constraints": active_rules(db, "constraints").data,
         "materials": [{"code": m.code, "name": m.name, "color": m.color, "edge": m.edge,
                        "price_pct": pricing.get("material_pct", {}).get(m.code)} for m in materials],
+        "storage_items": fit.options(active_rules(db, "constraints").data),
         "currency": pricing.get("currency"),
         "example_prices": bool(pricing.get("example")),
     }

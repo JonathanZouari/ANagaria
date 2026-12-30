@@ -1,6 +1,7 @@
 // Carpenter / admin: order inbox and professional review, customers, catalog, materials, price list, dimension limits.
 import { api, auth } from "./api.js";
 import { inRange, orderDate } from "./order-dates.js";
+import { fitForCarpenter } from "./fit.js";
 import { authModal, elevationSVG, esc, footer, header, LABELS, materialNames, money, priceLines, specRows, specTable, toast } from "./ui.js";
 
 header("admin");
@@ -63,6 +64,7 @@ async function orderDetail(id) {
         <div class="thumb">${elevationSVG(o.current.data, { width: 340 })}</div>${specTable(specRows(o.current.data, names))}</div>
       <div class="card" style="flex:1;min-width:280px"><h3>הצעת מחיר</h3>${priceLines(o.current.quote)}
         ${o.payment ? `<p class="small" style="margin-top:10px">תשלום: ${esc(o.payment.status)} · ${money(o.payment.amount, o.payment.currency)} · גרסה ${o.payment.version}</p>` : ""}</div>
+      ${fitForCarpenter(o.contents, o.current.data.walls.length)}
     </div>${actions}`;
   view.querySelector("[data-approve]")?.addEventListener("click", async (e) => {
     e.target.disabled = true;

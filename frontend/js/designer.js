@@ -1,6 +1,7 @@
 // Designer controller. One configuration state (the server's latest view) drives panel, price, 3D and Noa (FR-09).
 import { api, auth, guest } from "./api.js";
 import { createChat } from "./chat.js";
+import { cellLabels, fitDialog, fitRows, missingText } from "./fit.js";
 import { renderPrice, renderStep, STEPS } from "./panel.js";
 import { suggestionsFor } from "./suggestions.js";
 import { announce, authModal, esc, LOGO, modal, money, mountA11y, specRows, specTable, toast } from "./ui.js";
@@ -60,7 +61,7 @@ async function start() {
   S = { ...S, options, view, visited, materials: Object.fromEntries(options.materials.map((m) => [m.code, m.name])) };
   chat = createChat($("#chat"), {
     getConfig: () => S.view, beforeSend: () => queue, onConfig: (view) => set({ view }), reload,
-    selected: () => S.selected, suggestions,
+    selected: () => S.selected, suggestions, onProposal: (args) => arrangeInterior(args),
   });
   render();
   if (!orderMode && !view.locked) maybeStartTour();
@@ -87,16 +88,19 @@ function restoreFocus(key) {
   if (heading) { heading.tabIndex = -1; heading.focus(); }
 }
 
-let lastTotal;
-function announcePrice(quote) {
-  const total = quote.available ? quote.total : null;
-  if (lastTotal !== undefined && total !== lastTotal) announce(total == null ? "אין מחיר לעיצוב הזה" : `המחיר עודכן: ${money(total, quote.currency)}`);
-  lastTotal = total;
+let lastTotal, lastMissing;
+function announceChanges({ quote, fit }) {
+  const total = quote.available ? quote.total : null, missing = fit?.missing?.length ? missingText(fit) : "", say = [];
+  if (lastTotal !== undefined && total !== lastTotal) say.push(total == null ? "אין מחיר לעיצוב הזה" : `המחיר עודכן: ${money(total, quote.currency)}`);
+  if (lastMissing !== undefined && missing !== lastMissing) say.push(missing ? `לא מצאנו מקום ל: ${missing}` : fit ? "יש מקום לכל מה שרשמתם" : "");
+  if (say.some(Boolean)) announce(say.filter(Boolean).join(". "));  // one message: the live region keeps only the last one
+  [lastTotal, lastMissing] = [total, missing];
 }
 
 function describe(view) {
   const issues = view.issues.length ? `<p><strong>${view.issues.length} בעיות לתיקון:</strong> ${view.issues.map((i) => esc(i.message)).join(" · ")}</p>` : "";
-  $("#describe-body").innerHTML = specTable(specRows(view.data, S.materials)) + issues;
+  const fit = fitRows(view.fit, view.data.walls.length);
+  $("#describe-body").innerHTML = specTable(specRows(view.data, S.materials)) + (fit.length ? `<p><strong>מה נכנס לכל תא</strong></p>${specTable(fit)}` : "") + issues;
 }
 
 function render() {
@@ -117,7 +121,7 @@ function render() {
 
   const quote = view.quote;
   $("#panel").innerHTML = renderStep(step, { data: view.data, c: S.options.constraints, options: S.options, selected: S.selected,
-    issues: view.issues, quote, materials: S.materials, locked, admin: auth.user?.role === "admin", orderMode, order: S.order });
+    issues: view.issues, quote, materials: S.materials, locked, admin: auth.user?.role === "admin", orderMode, order: S.order, fit: view.fit });
   $("#price").innerHTML = renderPrice(quote, step);
   $("#issues").innerHTML = view.issues.map((iss, i) => `<div class="issue-card"><p><strong>לא ניתן לייצר כך:</strong> ${esc(iss.message)}</p>
       ${iss.fix && !locked ? `<button class="btn primary sm" data-fix="${i}">${esc(iss.fix.label)}</button>` : ""}</div>`).join("");
@@ -129,9 +133,10 @@ function render() {
   $("#light-btn").disabled = lines;
   $(".stage").classList.toggle("night", S.night && !lines);
   viewer.update(view.data, S.options.constraints, { selected: S.selected, mode: S.mode, doorsOpen: S.doorsOpen, clothes: S.clothes, night: S.night,
+    cellLabels: step === 2 && S.doorsOpen ? cellLabels(view.fit) : [],
     badCells: view.issues.filter((i) => i.cell != null).map((i) => [i.wall, i.cell]) });
   describe(view);
-  announcePrice(quote);
+  announceChanges(view);
   chat.refresh();
   restoreFocus(focus);
 }
@@ -189,6 +194,20 @@ async function submit() {
   }
 }
 
+async function arrangeInterior(args = null) {
+  const items = S.options.storage_items;
+  if (!items || (S.view.locked && !orderMode)) return;
+  await queue;  // propose for the latest saved design
+  const chosen = await fitDialog({ configId: S.view.id, items, contents: S.view.data.contents, args });
+  if (chosen) {
+    const before = S.view.version;
+    set({ step: 2, visited: new Set([...S.visited, 2]), selected: null });
+    await change("arrange", chosen);
+    if (S.view.version > before) toast("הארון סודר לפי הרשימה שלכם");
+  }
+  $("#fit-open")?.focus();  // the panel was rendered again, so the button that opened the dialog is a new one
+}
+
 async function revise() {
   await queue;
   try {
@@ -241,6 +260,8 @@ document.addEventListener("click", (e) => {
     case "cell": return set({ selected: { wall: Number(t.dataset.wall), cell: Number(t.dataset.cell) } });
     case "kind": return cell && change("update_cell", { ...S.selected, kind: v });
     case "count": return cell && change("update_cell", { ...S.selected, [t.dataset.field]: cell[t.dataset.field] + Number(t.dataset.delta) });
+    case "fit-open": return arrangeInterior();
+    case "fit-clear": return change("clear_contents", {});
     case "material": return change("set_appearance", { material: v });
     case "doors": return change("set_appearance", { doors: v });
     case "handle": return change("set_appearance", { handle: v });

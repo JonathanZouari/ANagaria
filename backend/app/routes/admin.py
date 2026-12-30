@@ -7,6 +7,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from .. import cutlist, domain, workflow
+from ..contents import ItemKey
 from ..db import CatalogModel, Configuration, Material, Order, RuleSet, User, audit, get_db
 from ..rules import DEFAULTS, active_rules
 from ..security import error, require_admin
@@ -92,7 +93,7 @@ def create_model(body: ModelIn, admin: User = Depends(require_admin), db: Sessio
     conf = db.get(Configuration, body.config_id)
     if conf is None:
         raise error(404, "not_found", "העיצוב לא נמצא")
-    template = {k: v for k, v in conf.data.items() if k != "model_id"}
+    template = {k: v for k, v in domain.public(conf.data).items() if k != "model_id"}
     m = CatalogModel(category=template["category"], title=body.title, description=body.description,
                      template={**template, "model_id": None}, fixed_price=body.fixed_price)
     db.add(m)
@@ -176,6 +177,43 @@ class CutlistIn(BaseModel):
     door_gap: int = Field(ge=0, le=20)
 
 
+Mm = Field(ge=1, le=3000)
+Count = Field(ge=1, le=500)
+
+
+class StorageItemIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    few: int = Count
+    mid: int = Count
+    many: int = Count
+    hang: int | None = Field(default=None, ge=1, le=3000)
+    width: int | None = Field(default=None, ge=1, le=3000)
+    height: int | None = Field(default=None, ge=1, le=3000)
+    depth: int | None = Field(default=None, ge=1, le=3000)
+
+    @model_validator(mode="after")
+    def ascending(self):
+        if not self.few < self.mid < self.many:
+            raise ValueError("few, mid and many must be ascending")
+        return self
+
+
+class ReserveIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    some: int = Field(ge=0, le=100)
+    much: int = Field(ge=0, le=100)
+
+
+class StorageIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    reserve_pct: ReserveIn
+    long_height: int = Mm
+    pile_max: int = Mm
+    drawer_clear: int = Field(ge=0, le=500)
+    drawer_side: int = Field(ge=0, le=500)
+    items: dict[ItemKey, StorageItemIn]
+
+
 class ConstraintsIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     example: bool = True
@@ -193,6 +231,7 @@ class ConstraintsIn(BaseModel):
     max_walls_walkin: int = Field(ge=1, le=3)
     max_count: int = Field(ge=0, le=20)
     cutlist: CutlistIn | None = None  # optional: rule sets published before task 13 have none
+    storage: StorageIn | None = None  # optional: without it the automatic interior is unavailable
 
     @model_validator(mode="after")
     def ranges(self):
@@ -202,6 +241,10 @@ class ConstraintsIn(BaseModel):
                 raise ValueError(f"{name}: min must be positive and not above max")
         if self.cutlist and self.cutlist.drawer_box_clearance >= self.drawer_height:
             raise ValueError("cutlist.drawer_box_clearance: must be smaller than drawer_height")
+        if self.storage and self.storage.drawer_clear >= self.drawer_height:
+            raise ValueError("storage.drawer_clear: must be smaller than drawer_height")
+        if self.storage and 2 * self.storage.drawer_side >= self.cell_width[0]:
+            raise ValueError("storage.drawer_side: leaves no room inside the narrowest cell")
         return self
 
 

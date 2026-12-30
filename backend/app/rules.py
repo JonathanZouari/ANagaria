@@ -30,6 +30,29 @@ DEFAULT_CONSTRAINTS = {
         "drawer_back_clearance": 20,   # space left behind the drawer box
         "door_gap": 3,                 # between doors and at the carcass edges
     },
+    # Space each belonging takes (automatic interior). few/mid/many = upper end of each range the customer picks;
+    # hang = mm of rail per item; width/height/depth = mm of one folded item (or pair, or set).
+    "storage": {
+        "reserve_pct": {"some": 15, "much": 30},
+        "long_height": 1500,           # free height below the top for dresses and coats
+        "pile_max": 300,               # higher piles fall over
+        "drawer_clear": 50,            # lost height inside a drawer
+        "drawer_side": 30,             # lost width on each side of a drawer
+        "items": {
+            "shirts": {"few": 10, "mid": 25, "many": 50, "hang": 25, "width": 250, "height": 30, "depth": 300},
+            "trousers": {"few": 5, "mid": 12, "many": 25, "hang": 25, "width": 300, "height": 35, "depth": 300},
+            "dresses": {"few": 3, "mid": 8, "many": 15, "hang": 35},
+            "coats": {"few": 3, "mid": 6, "many": 12, "hang": 60},
+            "tshirts": {"few": 10, "mid": 25, "many": 50, "hang": 25, "width": 250, "height": 25, "depth": 300},
+            "jeans": {"few": 4, "mid": 8, "many": 15, "hang": 35, "width": 300, "height": 45, "depth": 300},
+            "sweaters": {"few": 5, "mid": 12, "many": 25, "hang": 35, "width": 300, "height": 70, "depth": 300},
+            "underwear": {"few": 15, "mid": 30, "many": 60, "width": 90, "height": 120, "depth": 100},
+            "shoes": {"few": 4, "mid": 8, "many": 16, "width": 220, "height": 160, "depth": 300},
+            "bags": {"few": 3, "mid": 6, "many": 12, "width": 300, "height": 280, "depth": 300},
+            "bedding": {"few": 2, "mid": 5, "many": 10, "width": 400, "height": 130, "depth": 300},
+            "blankets": {"few": 1, "mid": 3, "many": 6, "width": 500, "height": 250, "depth": 300},
+        },
+    },
 }
 
 DEFAULT_PRICING = {

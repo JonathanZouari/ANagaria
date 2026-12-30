@@ -19,7 +19,7 @@ from . import settings
 from .db import (Configuration, CustomerAcceptance, Order, Payment, PaymentEvent, ProfessionalReview, Quote, User,
                  audit, now)
 from .security import error
-from .services import quote_view, store_quote, version_data
+from .services import contents_view, quote_view, store_quote, version_data
 
 SUBMITTED, REVISION, PAYMENT_PENDING, PAID = "SUBMITTED", "REVISION_PENDING_CUSTOMER", "PAYMENT_PENDING", "PAID"
 
@@ -178,6 +178,7 @@ def order_view(db: Session, order: Order, admin: bool = False) -> dict:
                     "version": payment.config_version} if payment else None,
     }
     if admin:
+        out["contents"] = contents_view(db, out["current"]["data"])
         customer = db.get(User, order.customer_id)
         out["customer"] = {"id": customer.id, "name": customer.name, "email": customer.email,
                            "phone": customer.phone} if customer else None

@@ -10,7 +10,7 @@ const loadVoice = () => { try { return { auto: false, rate: "1", ...JSON.parse(l
 
 /**
  * hooks: getConfig() → current view, beforeSend() → Promise (flush pending manual edits),
- * onConfig(view) → apply agent result, reload() → refetch after a failure, suggestions() → [text]
+ * onProposal(args) → open Noa's proposed interior for confirmation, onConfig(view) → apply agent result, reload() → refetch after a failure, suggestions() → [text]
  */
 export function createChat(root, hooks) {
   let collapsed = false, conversationId = null, busy = false, listening = false, recog = null, spokenTurn = false, voice = loadVoice();
@@ -68,6 +68,7 @@ export function createChat(root, hooks) {
     spokenTurn = viaVoice;
     history.push({ who: "me", text });
     busy = true;
+    let proposal = null;
     render();
     try {
       await hooks.beforeSend();
@@ -79,6 +80,7 @@ export function createChat(root, hooks) {
       hooks.onConfig(res.config);
       announce(`נועה: ${res.reply}`);
       if (spokenTurn || voice.auto) speak(res.reply);
+      proposal = res.proposal;
     } catch (err) {
       const text = err.message || "נועה לא זמינה כרגע. אפשר להמשיך לעצב ידנית.";
       history.push({ who: "err", text });
@@ -89,6 +91,7 @@ export function createChat(root, hooks) {
       render();
       root.querySelector("#chat-in")?.focus();
     }
+    if (proposal) hooks.onProposal(proposal);  // the customer reviews and confirms it in the dialog
   }
 
   function speak(text) {

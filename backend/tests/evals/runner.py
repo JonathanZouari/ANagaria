@@ -15,6 +15,7 @@ from app.db import SessionLocal
 
 CASES = json.loads(Path(__file__).with_name("cases.json").read_text(encoding="utf-8"))
 READ_ONLY = {"get_options", "get_order_status"}
+PROPOSES = {"suggest_layout"}  # leaves the design as it is, so the proposal itself is compared
 # USD per million tokens for claude-opus-5-5 (platform.claude.com pricing, 2026-11).
 # shortcut: one model, fixed prices; update here when AI_MODEL or the price list changes
 PRICE_MODEL = "claude-opus-5-5"
@@ -48,7 +49,7 @@ def build(case: dict, calls: list) -> dict:
         gateway = agent.Gateway(db, conf, None)
         for name, args in case.get("setup", []) + calls:
             gateway.run(name, args)
-        return services.view(db, gateway.conf, guest_token=True)
+        return {**services.view(db, gateway.conf, guest_token=True), "proposal": gateway.proposal}
 
 
 def run_case(http, case: dict, claude) -> dict:
@@ -66,8 +67,11 @@ def run_case(http, case: dict, claude) -> dict:
     stops = {x.stop_reason for x in recorder.responses} & {"refusal", "max_tokens"}
     if stops:
         why.append(f"stopped: {', '.join(stops)}")
-    if r.json()["config"]["data"] != build(case, case["expect"])["data"]:
+    expected = build(case, case["expect"])
+    if r.json()["config"]["data"] != expected["data"]:
         why.append("the design is not as expected")
+    if r.json()["proposal"] != expected["proposal"]:
+        why.append("the proposed layout is not as expected")
     missing = {name for name, _ in case["expect"]} & READ_ONLY - called
     if missing:
         why.append(f"not called: {', '.join(missing)}")
