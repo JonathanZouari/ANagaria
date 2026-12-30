@@ -22,6 +22,11 @@ def test_migration_matches_models_and_locks_the_table(table):
     assert f"ALTER TABLE {table.name} ENABLE ROW LEVEL SECURITY;" in SQL
 
 
+def test_new_tables_start_closed_to_the_public_api():
+    for kind in ("TABLES", "SEQUENCES", "FUNCTIONS"):
+        assert f"ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public REVOKE ALL ON {kind} FROM anon, authenticated;" in SQL
+
+
 @pytest.fixture
 def bucket(monkeypatch):
     """A fake Supabase Storage that keeps files in a dict."""
