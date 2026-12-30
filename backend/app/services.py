@@ -111,6 +111,13 @@ def version_data(db: Session, config_id: str, version: int) -> dict:
     return row.data
 
 
+def history(db: Session, conf: Configuration) -> list[dict]:
+    """The author's account is not exposed, only the kind of source. No price: today's price list says nothing about the past."""
+    rows = db.scalars(select(ConfigurationVersion).where(ConfigurationVersion.config_id == conf.id)
+                      .order_by(ConfigurationVersion.version))
+    return [{"version": r.version, "data": r.data, "source": r.source, "created_at": r.created_at.isoformat()} for r in rows]
+
+
 def store_quote(db: Session, config_id: str, version: int) -> Quote:
     """Persist an immutable quote snapshot for an exact design version. Refuses invalid or unpriced designs."""
     data = version_data(db, config_id, version)

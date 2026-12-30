@@ -1,6 +1,7 @@
 // Designer controller. One configuration state (the server's latest view) drives panel, price, 3D and Noa (FR-09).
 import { api, auth, guest } from "./api.js";
 import { createChat } from "./chat.js";
+import { createTimeline } from "./history.js";
 import { renderPrice, renderStep, STEPS } from "./panel.js";
 import { suggestionsFor } from "./suggestions.js";
 import { announce, authModal, esc, LOGO, modal, money, mountA11y, specRows, specTable, toast } from "./ui.js";
@@ -14,9 +15,13 @@ const orderMode = auth.user?.role === "admin" && params.get("order") ? Number(pa
 
 let S = { view: null, options: null, step: Number(params.get("step")) || 1, visited: new Set([1]), selected: null,
           mode: "wood", doorsOpen: true, clothes: true, night: false, order: null, materials: {} };
-const set = (patch) => { S = { ...S, ...patch }; render(); };
+const set = (patch) => {
+  if (patch.view) timeline?.close();  // the design changed (e.g. Noa answered), so go back to the present
+  S = { ...S, ...patch };
+  render();
+};
 
-let viewer, chat, queue = Promise.resolve();
+let viewer, chat, timeline, queue = Promise.resolve();
 
 // ---------- server state ----------
 
@@ -55,12 +60,17 @@ async function start() {
     history.replaceState(null, "", `?${next}`);
   }
   const visited = new Set(view.version > 1 || params.get("step") ? [1, 2, 3, 4] : [1]);
-  viewer = new Viewer($(".stage"), { onCellClick: (cell) => set({ selected: cell, step: 2, visited: new Set([...S.visited, 2]) }) });
+  viewer = new Viewer($(".stage"), { onCellClick: (cell) => !timeline.shown && set({ selected: cell, step: 2, visited: new Set([...S.visited, 2]) }) });
   viewer.setMaterials(options.materials);
   S = { ...S, options, view, visited, materials: Object.fromEntries(options.materials.map((m) => [m.code, m.name])) };
   chat = createChat($("#chat"), {
     getConfig: () => S.view, beforeSend: () => queue, onConfig: (view) => set({ view }), reload,
     selected: () => S.selected, suggestions,
+  });
+  timeline = createTimeline($("#timeline"), {
+    button: $("#history-btn"), materials: S.materials, orderMode: !!orderMode,
+    load: async () => { await queue; return api(`/configurations/${S.view.id}/history`, { configId: S.view.id }); },
+    onShow: renderStage, viewer, constraints: options.constraints, stage: $(".stage"), caption: $("#film-caption"),
   });
   render();
   if (!orderMode && !view.locked) maybeStartTour();
@@ -119,6 +129,21 @@ function render() {
   $("#panel").innerHTML = renderStep(step, { data: view.data, c: S.options.constraints, options: S.options, selected: S.selected,
     issues: view.issues, quote, materials: S.materials, locked, admin: auth.user?.role === "admin", orderMode, order: S.order });
   $("#price").innerHTML = renderPrice(quote, step);
+  renderStage();
+  announcePrice(quote);
+  chat.refresh();
+  restoreFocus(focus);
+}
+
+// What is locked while an old version is on the stage: everything that edits, sends or describes the current design.
+const PRESENT_ONLY = [".panel", "#chat", "#stepper", "#head-actions", "#tour-btn"];
+
+/** The 3D view and what belongs to it. Shows the current design, or an old version while the time machine is open. */
+function renderStage() {
+  const past = timeline.shown, locked = S.view.locked && !orderMode;
+  const view = past ? { ...S.view, data: past.data, issues: [] } : S.view;
+  PRESENT_ONLY.forEach((sel) => { $(sel).inert = !!past; });
+  $("#build-btn").disabled = $("#photo-btn").disabled = !!past;
   $("#issues").innerHTML = view.issues.map((iss, i) => `<div class="issue-card"><p><strong>לא ניתן לייצר כך:</strong> ${esc(iss.message)}</p>
       ${iss.fix && !locked ? `<button class="btn primary sm" data-fix="${i}">${esc(iss.fix.label)}</button>` : ""}</div>`).join("");
   document.querySelectorAll("[data-mode]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.mode === S.mode)));
@@ -128,12 +153,9 @@ function render() {
   $("#light-btn").setAttribute("aria-pressed", String(S.night));
   $("#light-btn").disabled = lines;
   $(".stage").classList.toggle("night", S.night && !lines);
-  viewer.update(view.data, S.options.constraints, { selected: S.selected, mode: S.mode, doorsOpen: S.doorsOpen, clothes: S.clothes, night: S.night,
+  viewer.update(view.data, S.options.constraints, { selected: past ? null : S.selected, mode: S.mode, doorsOpen: S.doorsOpen, clothes: S.clothes, night: S.night,
     badCells: view.issues.filter((i) => i.cell != null).map((i) => [i.wall, i.cell]) });
   describe(view);
-  announcePrice(quote);
-  chat.refresh();
-  restoreFocus(focus);
 }
 
 // ---------- actions ----------
