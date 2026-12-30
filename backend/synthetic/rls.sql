@@ -18,6 +18,10 @@
 --   * prices never come from a customer: quotes and payments are written only by app_system (the server's
 --     pricing and payment code), and schema.sql already refuses a total or amount of 0
 --   * password_hash and orders.carpenter_note are withheld by column grants, not only by policies
+--
+-- What this does not cover: app.user_id and app.guest_token are plain settings that any session may set. These
+-- rules stop bugs in the server's logic; a server open to SQL injection, or one that forgets `set local`,
+-- can still pretend to be anybody. The server must set them from its own signed session, never from input.
 
 -- 1. Roles (cluster-wide, so they survive a schema rebuild) ---------------------------------------------------
 do $$
@@ -76,7 +80,13 @@ grant insert, update on synthetic.materials, synthetic.catalog_models to app_adm
 grant select on synthetic.rule_sets to app_guest, app_customer, app_admin, app_system;
 grant insert on synthetic.rule_sets to app_admin;
 
-grant select, insert, update on synthetic.configurations to app_guest, app_customer;
+-- configurations: id and guest_token never change after insert; only a customer may set owner_id (taking over
+-- the design they made as a guest)
+grant select, insert on synthetic.configurations to app_guest, app_customer;
+grant update (model_id, material_code, version, data, saved, locked, updated_at)
+  on synthetic.configurations to app_guest;
+grant update (owner_id, model_id, material_code, version, data, saved, locked, updated_at)
+  on synthetic.configurations to app_customer;
 grant select, update on synthetic.configurations to app_admin;
 grant select on synthetic.configurations to app_system;
 grant select, insert on synthetic.configuration_versions to app_guest, app_customer;
@@ -174,13 +184,14 @@ create policy configurations_admin_update on synthetic.configurations for update
   using (true) with check (true);
 create policy configurations_system_select on synthetic.configurations for select to app_system using (true);
 
--- configuration_versions: added and read through the design (append-only)
+-- configuration_versions: added and read through the design (append-only), in the writer's own name
 create policy configuration_versions_owner_select on synthetic.configuration_versions for select
   to app_guest, app_customer
   using (exists (select 1 from synthetic.configurations c where c.id = config_id));
 create policy configuration_versions_owner_insert on synthetic.configuration_versions for insert
   to app_guest, app_customer
-  with check (exists (select 1 from synthetic.configurations c where c.id = config_id and not c.locked));
+  with check (author_id is not distinct from (select synthetic.app_uid()) and source <> 'admin'
+              and exists (select 1 from synthetic.configurations c where c.id = config_id and not c.locked));
 create policy configuration_versions_staff_select on synthetic.configuration_versions for select
   to app_admin, app_system using (true);
 
@@ -195,13 +206,20 @@ create policy conversations_owner_update on synthetic.conversations for update t
 create policy conversations_admin_select on synthetic.conversations for select to app_admin
   using (exists (select 1 from synthetic.orders o where o.config_id = conversations.config_id));
 
--- orders: the customer places one and reads their own; status changes are the admin's and the server's
+-- orders: the customer places one and reads their own; status changes are the admin's and the server's.
+-- An order is only for the customer's own design, already locked (the server locks it first, in the same
+-- transaction), at the version and the quote of that very design: never someone else's cheaper quote.
 create policy orders_customer_select on synthetic.orders for select to app_customer
   using (customer_id = (select synthetic.app_uid()));
 create policy orders_customer_insert on synthetic.orders for insert to app_customer
   with check (customer_id = (select synthetic.app_uid()) and status = 'SUBMITTED'
+              and current_version = submitted_version
               and exists (select 1 from synthetic.configurations c
-                          where c.id = config_id and c.owner_id = (select synthetic.app_uid())));
+                          where c.id = config_id and c.owner_id = (select synthetic.app_uid())
+                            and c.locked and c.version = submitted_version)
+              and exists (select 1 from synthetic.quotes q
+                          where q.id = current_quote_id and q.config_id = orders.config_id
+                            and q.config_version = submitted_version));
 create policy orders_staff_select on synthetic.orders for select to app_admin, app_system using (true);
 create policy orders_staff_update on synthetic.orders for update to app_admin, app_system
   using (true) with check (true);
@@ -232,12 +250,15 @@ create policy professional_reviews_admin_select on synthetic.professional_review
 create policy professional_reviews_admin_insert on synthetic.professional_reviews for insert to app_admin
   with check (reviewer_id = (select synthetic.app_uid()));
 
--- customer_acceptances: the customer adds their own, nobody changes it afterwards
+-- customer_acceptances: the customer adds their own, for the order's current quote and version only;
+-- nobody changes it afterwards
 create policy customer_acceptances_customer_select on synthetic.customer_acceptances for select to app_customer
   using (user_id = (select synthetic.app_uid()));
 create policy customer_acceptances_customer_insert on synthetic.customer_acceptances for insert to app_customer
   with check (user_id = (select synthetic.app_uid())
-              and exists (select 1 from synthetic.orders o where o.id = order_id));
+              and exists (select 1 from synthetic.orders o
+                          where o.id = order_id and o.current_quote_id = quote_id
+                            and o.current_version = config_version));
 create policy customer_acceptances_admin_select on synthetic.customer_acceptances for select to app_admin
   using (true);
 

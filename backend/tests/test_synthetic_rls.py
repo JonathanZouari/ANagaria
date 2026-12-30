@@ -77,3 +77,18 @@ def test_policies_call_the_helpers_once_per_query():
     assert "synthetic.app_uid()" in CODE
     bare = re.findall(r"(?<!select )synthetic\.app_(?:uid|guest)\(\)(?!\s*(?:returns|,|from|to))", CODE)
     assert not bare, bare
+
+
+def test_orders_and_acceptances_are_tied_to_their_own_quote():
+    order = re.search(r"create policy orders_customer_insert.*?;", CODE, re.S).group(0)
+    assert "c.locked" in order and "synthetic.quotes q" in order and "q.config_id = orders.config_id" in order
+    accept = re.search(r"create policy customer_acceptances_customer_insert.*?;", CODE, re.S).group(0)
+    assert "o.current_quote_id = quote_id" in accept
+
+
+def test_designs_keep_their_id_and_token_and_versions_their_author():
+    for g in re.findall(r"grant ([^;]*?) on synthetic\.configurations to (app_guest|app_customer)", CODE):
+        assert "update" not in g[0] or "(" in g[0]
+        assert "guest_token" not in g[0].split("(", 1)[-1] or "update" not in g[0]
+    versions = re.search(r"create policy configuration_versions_owner_insert.*?;", CODE, re.S).group(0)
+    assert "author_id is not distinct from" in versions and "source <> 'admin'" in versions

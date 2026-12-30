@@ -43,7 +43,10 @@ with k as (
     (select id from synthetic.configurations where owner_id = k.c::bigint and not locked order by id limit 1) as c_open,
     (select id from synthetic.configurations where owner_id <> k.c::bigint order by id limit 1) as other_cfg,
     (select id from synthetic.orders where customer_id = k.c::bigint order by id limit 1)::text as c_order,
-    (select current_quote_id from synthetic.orders where customer_id = k.c::bigint order by id limit 1)::text as c_quote
+    (select current_quote_id from synthetic.orders where customer_id = k.c::bigint order by id limit 1)::text as c_quote,
+    (select version from synthetic.configurations where owner_id = k.c::bigint and locked order by id limit 1)::text as c_locked_ver,
+    (select q.id from synthetic.quotes q join synthetic.configurations cc on cc.id = q.config_id
+      where cc.owner_id is distinct from k.c::bigint order by q.id limit 1)::text as other_quote
   from k
 ), cases(name, got, expected) as (
   select v.name, v.got, v.expected from x, lateral (values
@@ -89,6 +92,12 @@ with k as (
   ('customer cannot change order status', pg_temp.probe('app_customer', c, null, 'update synthetic.orders set status = ''PAID''', true), 'denied:42501'),
   ('customer cannot place a paid order', pg_temp.probe('app_customer', c, null, format('insert into synthetic.orders (id, customer_id, config_id, submitted_version, current_version, current_quote_id, status, created_at, updated_at) values (999999, %s, %L, 1, 1, %s, ''PAID'', now(), now())', c, c_open, c_quote), true), 'denied:42501'),
   ('customer cannot order another''s design', pg_temp.probe('app_customer', c, null, format('insert into synthetic.orders (id, customer_id, config_id, submitted_version, current_version, current_quote_id, status, created_at, updated_at) values (999999, %s, %L, 1, 1, %s, ''SUBMITTED'', now(), now())', c, other_cfg, c_quote), true), 'denied:42501'),
+  ('customer cannot order with another design''s quote', pg_temp.probe('app_customer', c, null, format('insert into synthetic.orders (id, customer_id, config_id, submitted_version, current_version, current_quote_id, status, created_at, updated_at) values (999999, %s, %L, %s, %s, %s, ''SUBMITTED'', now(), now())', c, c_locked, c_locked_ver, c_locked_ver, other_quote), true), 'denied:42501'),
+  ('customer cannot order a design that is not locked', pg_temp.probe('app_customer', c, null, format('insert into synthetic.orders (id, customer_id, config_id, submitted_version, current_version, current_quote_id, status, created_at, updated_at) values (999999, %s, %L, 1, 1, %s, ''SUBMITTED'', now(), now())', c, c_open, c_quote), true), 'denied:42501'),
+  ('customer cannot accept a quote that is not the order''s', pg_temp.probe('app_customer', c, null, format('insert into synthetic.customer_acceptances (id, order_id, config_version, quote_id, user_id, created_at) values (999999, %s, 1, %s, %s, now())', c_order, other_quote, c), true), 'denied:42501'),
+  ('customer cannot write a version as the admin', pg_temp.probe('app_customer', c, null, format('insert into synthetic.configuration_versions (id, config_id, version, data, author_id, source, created_at) values (999999, %L, 999, ''{}'', %s, ''admin'', now())', c_open, a), true), 'denied:42501'),
+  ('customer adds a version in own name', pg_temp.probe('app_customer', c, null, format('insert into synthetic.configuration_versions (id, config_id, version, data, author_id, source, created_at) values (999999, %L, 999, ''{}'', %s, ''manual'', now())', c_open, c), true), 'ok:1'),
+  ('customer cannot change a design''s id or token', pg_temp.probe('app_customer', c, null, format('update synthetic.configurations set guest_token = ''x'' where id = %L', c_open), true), 'denied:42501'),
   ('customer sees quotes of own designs', pg_temp.probe('app_customer', c, null, 'select count(*) from synthetic.quotes'), (select count(*) from synthetic.quotes q join synthetic.configurations cc on cc.id = q.config_id where cc.owner_id = c::bigint)::text),
   ('customer cannot write a quote', pg_temp.probe('app_customer', c, null, 'insert into synthetic.quotes (id, config_id, config_version, pricing_version, lines, total, currency, created_at) select 999999, config_id, config_version, pricing_version, lines, total, currency, now() from synthetic.quotes limit 1', true), 'denied:42501'),
   ('server cannot write a quote of 0', pg_temp.probe('app_system', null, null, 'insert into synthetic.quotes (id, config_id, config_version, pricing_version, lines, total, currency, created_at) select 999999, config_id, config_version, pricing_version, lines, 0, currency, now() from synthetic.quotes limit 1', true), 'denied:42501'),

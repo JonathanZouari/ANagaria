@@ -63,7 +63,7 @@ the app itself would store. Names are invented, emails are `@example.com`, phone
    The connection is encrypted; set `SYNTHETIC_DATABASE_CA` to Supabase's CA file to also verify the server.
 3. Fill it: `python -m dotenv -f .env run -- python -m synthetic.generate` (same seed, same data; `--dry-run` only counts).
 4. Lock it down per role: run `backend/synthetic/rls.sql` (again after every `schema.sql` rebuild), then
-   `backend/synthetic/rls_check.sql`, which tries every role against the real rows and must answer `pass = true` 60 times.
+   `backend/synthetic/rls_check.sql`, which tries every role against the real rows and must answer `pass = true` 66 times.
    Roles `app_guest`, `app_customer`, `app_admin` and `app_system` (pricing, payments, webhook); the server says who is
    asking with `set local role` plus `app.user_id` / `app.guest_token`. Customers see only their own rows, never
    `password_hash` or `carpenter_note`; no app role deletes; history tables are append-only; quotes and payments are
