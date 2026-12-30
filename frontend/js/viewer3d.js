@@ -336,6 +336,47 @@ export class Viewer {
     run.onEnd(reason);
   }
 
+  // ---------- time machine film (js/film.js) ----------
+
+  /** Where the camera would stand for this design, without showing it: target, distance, direction and how far to swing. */
+  filmPose(data, c) {
+    this.filmDesign(data, c);
+    const { target, position } = this._fitPose(), offset = position.clone().sub(target), walkin = data.category === "walkin";
+    return { target, distance: offset.length(), yaw: Math.atan2(offset.x, offset.z), swing: walkin ? 0.18 : 0.38 };
+  }
+
+  filmDesign(data, c) {
+    this.update(data, c, { mode: "wood", doorsOpen: true, clothes: this.clothesOn });
+    this.dimMat.visible = false;
+  }
+
+  filmLight(doors, night) {
+    this.doorT = this.doorTarget = doors;
+    this.nightT = this.nightTarget = night;
+    this._animateDoors(false);
+  }
+
+  filmCamera(target, distance, yaw) {
+    this.controls.target.copy(target);
+    this.camera.position.setFromSphericalCoords(distance, Math.PI / 2 - 0.13, yaw).add(target);
+    this.camera.lookAt(target);
+  }
+
+  /** film: { frame(now) before each render, painted({ canvas, background }) right after it }. */
+  startFilm(film) {
+    this.film = film;
+    this.controls.enabled = false;
+    this.labels.domElement.style.visibility = "hidden";
+  }
+
+  endFilm() {
+    this.film = null;
+    this.controls.enabled = true;
+    this.labels.domElement.style.visibility = "";
+    this.dimMat.visible = true;
+    this.structureKey = null;  // the next update frames the design again
+  }
+
   // Still image for sharing (TASKS #5): wood view from the user's current angle, re-framed to fit, on a clean
   // fixed light background whatever the device theme. Returns a 2D canvas with the 3D render and the dimension labels.
   snapshot(width, height, { background = "#faf8f5", ink = "#2f5d50" } = {}) {
@@ -712,6 +753,7 @@ export class Viewer {
       const dt = (now - last) / 1000;
       last = now;
       if (this.run) this._assemblyFrame(now);
+      this.film?.frame(now);
       if (this.doorT !== this.doorTarget) {
         const step = dt / 0.7;
         this.doorT = this.doorTarget > this.doorT ? Math.min(1, this.doorT + step) : Math.max(0, this.doorT - step);
@@ -722,8 +764,9 @@ export class Viewer {
         this.nightT = this.nightTarget > this.nightT ? Math.min(1, this.nightT + step) : Math.max(0, this.nightT - step);
         this._applyLight();
       }
-      this.controls.update();
+      if (!this.film) this.controls.update();
       this.renderer.render(this.scene, this.camera);
+      this.film?.painted({ canvas: this.renderer.domElement, background: `#${this.scene.background.getHexString()}` });
       this.labels.render(this.scene, this.camera);
       requestAnimationFrame(tick);
     };

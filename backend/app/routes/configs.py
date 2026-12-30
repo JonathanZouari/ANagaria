@@ -72,6 +72,13 @@ def read(config_id: str, user: User | None = Depends(optional_user), x_guest_tok
     return services.view(db, services.load_config(db, config_id, user, x_guest_token))
 
 
+@router.get("/configurations/{config_id}/history")
+def history(config_id: str, user: User | None = Depends(optional_user), x_guest_token: str | None = Header(default=None),
+            db: Session = Depends(get_db)):
+    """Every version of the design, oldest first. Read only, and only for whoever may read the design itself."""
+    return services.history(db, services.load_config(db, config_id, user, x_guest_token))
+
+
 @router.patch("/configurations/{config_id}")
 def change(config_id: str, body: ChangeIn, user: User | None = Depends(optional_user),
            x_guest_token: str | None = Header(default=None), db: Session = Depends(get_db)):

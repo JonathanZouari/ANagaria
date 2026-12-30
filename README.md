@@ -36,6 +36,9 @@ Noa's behaviour evals: `cd backend && .venv/Scripts/python -m tests.evals` (call
   idempotent, and amount/version mismatches are recorded, never marked paid.
 - **Agent** (`agent.py`). Claude (`claude-opus-5-5`, server-side refusal fallback) with a fixed tool list that only calls
   the same mutation path. Tool results, not the model, decide whether something changed. Rate limited per IP.
+- **Time machine** (`frontend/js/history.js`, `film.js`). `GET /api/v1/configurations/{id}/history` returns the saved versions to whoever
+  may read the design, without prices or author accounts. The designer replays them as a slider and as a film, and never changes the design.
+  "הורדת הסרטון" encodes an MP4 in the customer's browser (WebCodecs with an H.264 encoder); the video is not sent to the server.
 - **Voice** uses the browser's speech recognition/synthesis (he-IL) and the same agent endpoint.
 
 ## Railway (D21)
