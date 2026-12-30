@@ -61,6 +61,16 @@ async function start() {
   chat = createChat($("#chat"), {
     getConfig: () => S.view, beforeSend: () => queue, onConfig: (view) => set({ view }), reload,
     selected: () => S.selected, suggestions,
+    // Noa's size card and style options apply through the same edit path as the panel, and report whether it took.
+    applyDims: async ({ wall, width, height, depth }) => {
+      await change("set_dimensions", { width: width * 10, height: height * 10, ...(depth ? { depth: depth * 10 } : {}), wall: wall - 1 });
+      const d = S.view.data;
+      return d.walls[wall - 1]?.width === width * 10 && d.height === height * 10 && (!depth || d.depth === depth * 10);
+    },
+    applyLook: async (look) => {
+      await change("set_appearance", look);
+      return Object.entries(look).every(([k, v]) => S.view.data[k] === v);
+    },
   });
   render();
   if (!orderMode && !view.locked) maybeStartTour();

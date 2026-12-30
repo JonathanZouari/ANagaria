@@ -30,12 +30,24 @@ FRONTEND_URL = _env("FRONTEND_URL", "http://localhost:5173").rstrip("/")
 ADMIN_EMAIL = _env("ADMIN_EMAIL")
 ADMIN_PASSWORD = _env("ADMIN_PASSWORD")
 
-AI_MODEL = _env("AI_MODEL", "claude-opus-5-5")
+# OpenAI model for Noa. Its own variable name, so an old AI_MODEL=claude-... line in .env is not picked up.
+AI_MODEL = _env("OPENAI_MODEL", "gpt-6.2-sol")
 AI_EFFORT = _env("AI_EFFORT", "medium")
 AI_ENABLED = _env("AI_ENABLED", "true") == "true"
 AI_MAX_TOOL_ROUNDS = int(_env("AI_MAX_TOOL_ROUNDS", "6"))
 # Requests per minute per client IP on the agent endpoint. Real quota is TBD (T16).
 AI_RATE_PER_MINUTE = int(_env("AI_RATE_PER_MINUTE", "12"))
+# Photos sent to Noa per client per hour (photos cost more than text). Task 6.
+AI_IMAGES_PER_HOUR = int(_env("AI_IMAGES_PER_HOUR", "10"))
+
+# Live voice/video call with Noa (GPT-Live, T01 chosen by Natalie: OpenAI gpt-live-1.2, voice "marin").
+# The browser talks to OpenAI over WebRTC; the key stays here. Limits are example values until T16 sets real quotas.
+OPENAI_API_KEY = _env("OPENAI_API_KEY")
+LIVE_ENABLED = _env("LIVE_ENABLED", "true") == "true"
+LIVE_MODEL = _env("LIVE_MODEL", "gpt-live-1.2")
+LIVE_VOICE = _env("LIVE_VOICE", "marin")
+LIVE_SESSIONS_PER_HOUR = int(_env("LIVE_SESSIONS_PER_HOUR", "6"))
+LIVE_MAX_MINUTES = int(_env("LIVE_MAX_MINUTES", "10"))
 
 # Payment provider is TBD (T06): only the built-in sandbox exists. Live payments are blocked.
 PAYMENT_MODE = _env("PAYMENT_MODE", "sandbox")
