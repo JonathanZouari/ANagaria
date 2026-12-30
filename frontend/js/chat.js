@@ -10,7 +10,8 @@ const loadVoice = () => { try { return { auto: false, rate: "1", ...JSON.parse(l
 
 /**
  * hooks: getConfig() → current view, beforeSend() → Promise (flush pending manual edits),
- * onConfig(view) → apply agent result, reload() → refetch after a failure, suggestions() → [text]
+ * onConfig(view) → apply agent result, reload() → refetch after a failure, suggestions() → [text],
+ * onPoint(cells) → show the cells Noa talks about; returns a line she says first (her introduction) or nothing
  */
 export function createChat(root, hooks) {
   let collapsed = false, conversationId = null, busy = false, listening = false, recog = null, spokenTurn = false, voice = loadVoice();
@@ -75,10 +76,13 @@ export function createChat(root, hooks) {
       const res = await api("/agent/chat", { method: "POST", configId: conf.id,
         body: { config_id: conf.id, message: text, conversation_id: conversationId, selected: hooks.selected() } });
       conversationId = res.conversation_id;
-      history.push({ who: "noa", text: res.reply });
       hooks.onConfig(res.config);
-      announce(`נועה: ${res.reply}`);
-      if (spokenTurn || voice.auto) speak(res.reply);
+      const intro = hooks.onPoint?.(res.point || []);  // the cells light up even when she names none: [] clears the last ones
+      const said = intro ? `${intro} ${res.reply}` : res.reply;
+      if (intro) history.push({ who: "noa", text: intro });
+      history.push({ who: "noa", text: res.reply });
+      announce(`נועה: ${said}`);
+      if (spokenTurn || voice.auto) speak(said);
     } catch (err) {
       const text = err.message || "נועה לא זמינה כרגע. אפשר להמשיך לעצב ידנית.";
       history.push({ who: "err", text });

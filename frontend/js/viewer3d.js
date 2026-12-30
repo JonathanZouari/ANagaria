@@ -4,6 +4,7 @@ import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { CSS2DObject, CSS2DRenderer } from "three/addons/renderers/CSS2DRenderer.js";
 import { shirtLength, shirtXs, TOWEL_H, TOWEL_W, towelStacks } from "./clothes.js";
+import { disposeTree, makeNoa, poseNoa } from "./noa3d.js";
 import { cellWidth, doorCount, hasRail } from "./geometry.js";
 
 const PART_KINDS = ["body", "dividers", "shelves", "drawers", "doors"];  // the order a wall is assembled in
@@ -150,6 +151,13 @@ export class Viewer {
     this.scene.add(this.grid);
     this.root = new THREE.Group();
     this.scene.add(this.root);
+    // Task 25: cells Noa points at. Outside root, so a rebuild keeps them; rebuilt from this.spot after each update.
+    this.spotGroup = new THREE.Group();
+    this.scene.add(this.spotGroup);
+    this.spot = null;   // { cells: [{ wall, cell }], i } while Noa shows cells, until her next message
+    this.spotT = 0;     // 0 to 1: how far the rest of the wardrobe is dimmed
+    this.glowMat = new THREE.MeshBasicMaterial({ color: 0xfff1d6, transparent: true, opacity: 0.2, depthWrite: false, blending: THREE.AdditiveBlending });
+    this.glowLine = new THREE.LineBasicMaterial({ color: 0xffd28a });
 
     this.lineMat = new THREE.LineBasicMaterial({ color: css("--ink") });
     this.dashMat = new THREE.LineDashedMaterial({ color: css("--ink"), dashSize: 0.03, gapSize: 0.02 });
@@ -204,6 +212,7 @@ export class Viewer {
     data.walls.forEach((wall, wi) => this.root.add(this._wall(data, wall, wi, c, mat, selected, badCells)));
     this._dims(data);
     this._applyMode();
+    if (this.spot) this._spotMarks();
     const key = `${data.category}:${data.walls.length}`;
     if (key !== this.structureKey) { this.structureKey = key; this.fit(); }
     this._animateDoors(false);  // place rebuilt doors at the current animation point
@@ -293,7 +302,7 @@ export class Viewer {
   skipAssembly() { this._endAssembly("skip"); }
 
   /** The customer moved the camera: stop steering it, keep assembling. */
-  _releaseCamera() { if (this.run) this.run.camera = null; }
+  _releaseCamera() { if (this.run) this.run.camera = null; this.camTween = null; if (this.noaRun) this.noaRun.camBack = false; }
 
   _assemblyFrame(now) {
     const run = this.run, t = Math.max(0, now - run.start);
@@ -341,7 +350,7 @@ export class Viewer {
   snapshot(width, height, { background = "#faf8f5", ink = "#2f5d50" } = {}) {
     this._endAssembly("skip");  // a still shows the finished wardrobe
     const r = this.renderer, prevNight = this.nightT, prevSize = r.getSize(new THREE.Vector2()), prevRatio = r.getPixelRatio(), prevMode = this.mode;
-    const hidden = [this.grid, this.selFill, this.selMat, this.badMat, this.badLine];
+    const hidden = [this.grid, this.selFill, this.selMat, this.badMat, this.badLine, this.spotGroup];
     const prevVisible = hidden.map((o) => o.visible), prevDim = this.dimMat.color.getHex();
 
     if (prevMode !== "wood") this.setMode("wood");
@@ -656,6 +665,11 @@ export class Viewer {
     this.scene.background = this.dayStage.clone().lerp(new THREE.Color(NIGHT.stage), night);
     this.hemi.intensity = THREE.MathUtils.lerp(DAY.hemi, NIGHT.hemi, night);
     this.sun.intensity = THREE.MathUtils.lerp(DAY.sun, NIGHT.sun, night);
+    if (this.spotGroup?.visible && this.spotT) {  // Noa shows a cell: the rest of the wardrobe dims
+      const dim = 1 - 0.6 * this.spotT;
+      this.hemi.intensity *= dim;
+      this.sun.intensity *= dim;
+    }
     // Measurement lines and the selected cell keep their contrast on the dark background.
     this.dimMat.color.set(css("--grt")).lerp(new THREE.Color(NIGHT.line), night);
     [this.selMat, this.selFill].forEach((m) => m.color.set(css("--gr")).lerp(new THREE.Color(NIGHT.line), night));
@@ -665,6 +679,124 @@ export class Viewer {
       m.opacity = glow;
       m.visible = glow > 0;
     });
+  }
+
+  // ---------- Noa points at cells (task 25) ----------
+
+  /**
+   * Light the given cells (0-based { wall, cell }) and dim the rest, until the next call. With motion allowed, Noa's 3D
+   * figure walks to each cell in turn and points while the camera moves close, then the camera goes back.
+   * intro: she first greets the customer, standing in front of the wardrobe (the first time she appears). [] clears.
+   */
+  pointAt(cells, { intro = false } = {}) {
+    const valid = (cells || []).filter((c) => this.data?.walls[c.wall]?.cells[c.cell]);
+    this._endNoa();
+    this.spot = valid.length ? { cells: valid, i: 0 } : null;
+    this._spotMarks();
+    if (!this.spot) { this._camBack(); return false; }
+    if (REDUCED() || this.run || this.mode === "lines") return false;  // only the light: no walking, no camera
+    const noa = makeNoa();
+    this.spotGroup.add(noa);
+    this.noaRun = { noa, t: 0, stage: intro ? "intro" : "walk", stageT: 0, from: null, camBack: true };
+    const start = this._noaStop(valid[0]);
+    noa.position.copy(start.p).add(new THREE.Vector3(-0.9, 0, 0).applyAxisAngle(new THREE.Vector3(0, 1, 0), start.face));
+    noa.rotation.y = start.face + Math.PI;  // facing the customer
+    this.noaRun.from = noa.position.clone();
+    if (!intro) this._camTo(valid[0]);
+    return true;
+  }
+
+  _spotMarks() {
+    this.spotGroup.children.filter((o) => o.userData.mark).forEach((o) => { o.geometry.dispose(); this.spotGroup.remove(o); });
+    if (!this.spot) return;
+    this.root.updateMatrixWorld(true);
+    this.spot.cells.forEach(({ wall, cell }) => {
+      const hit = this.hits.find((h) => h.userData.cell.wall === wall && h.userData.cell.cell === cell);
+      if (!hit) return;
+      const glow = new THREE.Mesh(hit.geometry.clone(), this.glowMat);
+      const edge = new THREE.LineSegments(new THREE.EdgesGeometry(hit.geometry), this.glowLine);  // not by colour alone: a frame too
+      [glow, edge].forEach((o) => { o.userData.mark = true; o.matrixAutoUpdate = false; o.matrix.copy(hit.matrixWorld); this.spotGroup.add(o); });
+    });
+  }
+
+  // Where Noa stands to show a cell: in front of it, facing it; and the cell's centre and height.
+  _noaStop({ wall, cell }) {
+    const hit = this.hits.find((h) => h.userData.cell.wall === wall && h.userData.cell.cell === cell);
+    this.root.updateMatrixWorld(true);
+    const q = hit.parent.getWorldQuaternion(new THREE.Quaternion());
+    const n = new THREE.Vector3(0, 0, 1).applyQuaternion(q);  // the wall's front
+    const center = hit.getWorldPosition(new THREE.Vector3());
+    const size = new THREE.Box3().setFromObject(hit).getSize(new THREE.Vector3());
+    const side = new THREE.Vector3(1, 0, 0).applyQuaternion(q);
+    const w = hit.geometry.parameters.width;  // she stands just beside the cell, so she never hides it
+    return { p: center.clone().addScaledVector(n, M(this.data.depth) / 2 + 0.35).addScaledVector(side, w / 2 + 0.2).setY(0), side,
+             face: Math.atan2(-n.x, -n.z), center, n, height: THREE.MathUtils.clamp(center.y, 0.8, 1.9), h: size.y };
+  }
+
+  _noaFrame(dt) {
+    const r = this.noaRun, S = THREE.MathUtils.smoothstep;
+    r.t += dt;
+    r.stageT += dt;
+    const stop = this.spot && this.hits.length ? this._noaStop(this.spot.cells[this.spot.i]) : null;
+    if (!stop) return this._endNoa();
+    let walk = 0, reach = 0, talk = 0;
+    if (r.stage === "intro") {  // she greets: a small wave while she says who she is
+      talk = 1;
+      reach = 0.45 * S(r.stageT, 0.2, 0.6) * (1 - S(r.stageT, 2.4, 2.9));
+      if (r.stageT > 3) { r.stage = "walk"; r.stageT = 0; this._camTo(this.spot.cells[0]); }
+    } else if (r.stage === "walk") {
+      const dur = Math.max(0.6, r.from.distanceTo(stop.p) / 1.1);
+      const k = S(r.stageT, 0, dur);
+      r.noa.position.lerpVectors(r.from, stop.p, k);
+      r.noa.rotation.y = THREE.MathUtils.lerp(r.noa.rotation.y, k < 0.9 ? Math.atan2(stop.p.x - r.from.x, stop.p.z - r.from.z) : stop.face, Math.min(1, dt * 6));
+      walk = r.stageT < dur ? 1 : 0;
+      if (r.stageT >= dur) { r.stage = "point"; r.stageT = 0; }
+    } else if (r.stage === "point") {
+      r.noa.rotation.y = stop.face;
+      reach = S(r.stageT, 0, 0.5) * (1 - S(r.stageT, 1.9, 2.3));
+      if (r.stageT > 2.4) {
+        if (this.spot.i < this.spot.cells.length - 1) {  // the next cell, in the order she named them
+          this.spot.i += 1;
+          r.from = r.noa.position.clone();
+          r.stage = "walk"; r.stageT = 0;
+          if (r.camBack) this._camTo(this.spot.cells[this.spot.i]);
+        } else { r.stage = "done"; r.stageT = 0; }
+      }
+    } else {  // done: she stays beside the last cell; the camera goes back after a moment
+      r.noa.rotation.y = stop.face;
+      if (r.camBack && r.stageT > 1.2) { r.camBack = false; this._camBack(); }
+    }
+    poseNoa(r.noa, { walk, phase: r.t * 16, t: r.t, reach, height: stop.height, talk });
+  }
+
+  _endNoa() {
+    if (!this.noaRun) return;
+    this.spotGroup.remove(this.noaRun.noa);
+    disposeTree(this.noaRun.noa);
+    this.noaRun = null;
+  }
+
+  // Camera: close to a cell, or back to the whole wardrobe. A drag by the customer stops it (_releaseCamera).
+  _camTo(c) {
+    const { center, n, h, side } = this._noaStop(c);
+    const fov = THREE.MathUtils.degToRad(this.camera.fov) * Math.min(1, this.camera.aspect);
+    const dist = (Math.max(h, 1) / 2 / Math.tan(fov / 2)) * 1.25;
+    // From the front, a little to the side Noa is not on, so both the cell and Noa pointing at it are in view.
+    this._tween(center, center.clone().addScaledVector(n, dist).addScaledVector(side, -0.25 * dist).add(new THREE.Vector3(0, 0.2, 0)));
+  }
+
+  _camBack() { if (this.data && this.hits?.length) { const pose = this._fitPose(); this._tween(pose.target, pose.position); } }
+
+  _tween(target, position) {
+    if (REDUCED()) return;
+    this.camTween = { t0: performance.now(), ms: 900, fromT: this.controls.target.clone(), fromP: this.camera.position.clone(), target, position };
+  }
+
+  _camFrame(now) {
+    const c = this.camTween, k = ease(clamp01((now - c.t0) / c.ms));
+    this.controls.target.lerpVectors(c.fromT, c.target, k);
+    this.camera.position.lerpVectors(c.fromP, c.position, k);
+    if (k >= 1) this.camTween = null;
   }
 
   _dispose() {
@@ -712,6 +844,12 @@ export class Viewer {
       const dt = (now - last) / 1000;
       last = now;
       if (this.run) this._assemblyFrame(now);
+      if (this.spotT !== (this.spot ? 1 : 0)) {
+        this.spotT = this.spot ? Math.min(1, this.spotT + (REDUCED() ? 1 : dt / 0.4)) : Math.max(0, this.spotT - (REDUCED() ? 1 : dt / 0.4));
+        this._applyLight();
+      }
+      if (this.noaRun) this._noaFrame(dt);
+      if (this.camTween) this._camFrame(now);
       if (this.doorT !== this.doorTarget) {
         const step = dt / 0.7;
         this.doorT = this.doorTarget > this.doorT ? Math.min(1, this.doorT + step) : Math.max(0, this.doorT - step);
