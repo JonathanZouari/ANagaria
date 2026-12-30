@@ -10,7 +10,8 @@ const loadVoice = () => { try { return { auto: false, rate: "1", ...JSON.parse(l
 
 /**
  * hooks: getConfig() → current view, beforeSend() → Promise (flush pending manual edits),
- * onConfig(view) → apply agent result, reload() → refetch after a failure, suggestions() → [text]
+ * onConfig(view) → apply agent result, reload() → refetch after a failure, suggestions() → [text],
+ * canCompare() → may the design change, previewDoors() → open the door comparison, onComparison(comparison) → let the customer choose
  */
 export function createChat(root, hooks) {
   let collapsed = false, conversationId = null, busy = false, listening = false, recog = null, spokenTurn = false, voice = loadVoice();
@@ -37,6 +38,7 @@ export function createChat(root, hooks) {
       <div class="msgs" role="log" aria-label="השיחה עם נועה">${history.map((m) => `<div class="msg ${m.who}">${esc(m.text)}</div>`).join("")}
         ${busy ? `<div class="msg noa muted">נועה חושבת…</div>` : ""}</div>
       <div class="suggest" role="group" aria-label="הצעות לנועה"></div>
+      <button class="chip compare-trigger" type="button" data-compare ${busy ? "disabled" : ""}>השוואת דלתות</button>
       ${listening ? `<div class="listening" role="status"><i></i><i></i><i></i> מקשיבה… לחצו שוב לסיום</div>` : ""}
       <form class="composer"><label class="sr-only" for="chat-in">הודעה לנועה</label>
         <input id="chat-in" autocomplete="off" placeholder="כתבו לנועה…" maxlength="2000" ${busy ? "disabled" : ""}>
@@ -46,6 +48,7 @@ export function createChat(root, hooks) {
     msgs.scrollTop = msgs.scrollHeight;
     root.querySelector("[data-collapse]").onclick = () => { collapsed = true; stopVoice(); render(); };
     root.querySelector("[data-mic]").onclick = () => (listening ? stopVoice() : startVoice());
+    root.querySelector("[data-compare]").onclick = () => hooks.previewDoors();
     root.querySelector("#noa-auto").onchange = (e) => { saveVoice({ auto: e.target.checked }); if (!e.target.checked) speechSynthesis?.cancel(); };
     root.querySelector("#noa-rate").onchange = (e) => saveVoice({ rate: e.target.value });
     renderSuggest();
@@ -59,6 +62,7 @@ export function createChat(root, hooks) {
   function renderSuggest() {
     const box = root.querySelector(".suggest");
     if (!box) return;
+    root.querySelector("[data-compare]").hidden = !hooks.canCompare();
     box.innerHTML = hooks.suggestions().map((t) => `<button class="chip" type="button" ${busy ? "disabled" : ""}>${esc(t)}</button>`).join("");
     box.querySelectorAll(".chip").forEach((b) => { b.onclick = () => send(b.textContent); });
   }
@@ -67,6 +71,7 @@ export function createChat(root, hooks) {
     if (busy) return;
     spokenTurn = viaVoice;
     history.push({ who: "me", text });
+    let comparison = null;
     busy = true;
     render();
     try {
@@ -77,6 +82,7 @@ export function createChat(root, hooks) {
       conversationId = res.conversation_id;
       history.push({ who: "noa", text: res.reply });
       hooks.onConfig(res.config);
+      comparison = res.comparison;
       announce(`נועה: ${res.reply}`);
       if (spokenTurn || voice.auto) speak(res.reply);
     } catch (err) {
@@ -89,6 +95,7 @@ export function createChat(root, hooks) {
       render();
       root.querySelector("#chat-in")?.focus();
     }
+    if (comparison) await hooks.onComparison(comparison);  // after the reply is shown and read, not instead of it
   }
 
   function speak(text) {
