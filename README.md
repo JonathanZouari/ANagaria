@@ -3,7 +3,7 @@
 Implementation of `wardrobe_ai_prd.md` + `design-specs.md`.
 
 ```
-backend/   FastAPI · SQLAlchemy (SQLite locally, Supabase Postgres via DATABASE_URL) · Claude agent · tests
+backend/   FastAPI · SQLAlchemy (SQLite locally, Supabase Postgres via DATABASE_URL) · OpenAI agent · tests
 frontend/  HTML/CSS/JS · Three.js (CDN import map) · nginx Dockerfile for Railway
 ```
 
@@ -18,7 +18,7 @@ cd ../frontend
 python -m http.server 5173          # open http://localhost:5173 (use "localhost", not 127.0.0.1: the sandbox payment redirects there)
 ```
 
-Noa (the AI agent) needs Claude credentials on the backend: `ant auth login`, or set `ANTHROPIC_API_KEY`.
+Noa (the AI agent) needs an OpenAI API key on the backend: set `OPENAI_API_KEY` in `backend/.env` (model: `OPENAI_MODEL`, default `gpt-6.2-sol`). Run uvicorn with `--env-file .env`.
 Without them, the designer works manually and Noa reports that she is unavailable.
 
 Tests: `cd backend && .venv/Scripts/python -m pytest -q` (domain rules, pricing, permissions, order/revision/payment flow, agent gateway with a fake Claude).
@@ -34,7 +34,7 @@ Noa's behaviour evals: `cd backend && .venv/Scripts/python -m tests.evals` (call
 - **Order integrity** (`workflow.py`). A payment link exists only when a professional review and a customer acceptance
   reference the same design version and quote. A revision supersedes old links. Webhooks are HMAC-verified,
   idempotent, and amount/version mismatches are recorded, never marked paid.
-- **Agent** (`agent.py`). Claude (`claude-opus-5-5`, server-side refusal fallback) with a fixed tool list that only calls
+- **Agent** (`agent.py`). OpenAI Responses API (`gpt-6.2-sol`, stateless with `store=False`) with a fixed tool list that only calls
   the same mutation path. Tool results, not the model, decide whether something changed. Rate limited per IP.
 - **Voice** uses the browser's speech recognition/synthesis (he-IL) and the same agent endpoint.
 
@@ -44,7 +44,7 @@ One project, two environments (`development` ← `dev` branch, `production` ← 
 
 | Service | Root dir | Config | Required variables |
 |---|---|---|---|
-| backend | `backend` | `railway.json` (uvicorn, `/health`) | `APP_ENV=production`, `DATABASE_URL`, `SECRET_KEY`, `PAYMENT_WEBHOOK_SECRET`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `CORS_ORIGINS`, `PUBLIC_API_URL`, `FRONTEND_URL`, `ANTHROPIC_API_KEY` |
+| backend | `backend` | `railway.json` (uvicorn, `/health`) | `APP_ENV=production`, `DATABASE_URL`, `SECRET_KEY`, `PAYMENT_WEBHOOK_SECRET`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `CORS_ORIGINS`, `PUBLIC_API_URL`, `FRONTEND_URL`, `OPENAI_API_KEY` |
 | frontend | `frontend` | `Dockerfile` (nginx) | `API_URL` (backend URL of the same environment) |
 
 See `backend/.env.example`. Nothing has been deployed yet.
