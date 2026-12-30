@@ -13,7 +13,8 @@ const loadVoice = () => { const d = { auto: false, rate: "1", walk: !calm() }; t
 /**
  * hooks: getConfig() → current view, beforeSend() → Promise (flush pending manual edits),
  * onConfig(view) → apply agent result, reload() → refetch after a failure, suggestions() → [text],
- * onPoint(cells, { motion }) → show the cells Noa talks about (motion: she walks there, by the customer's switch); returns a line she says first (her introduction) or nothing
+ * onPoint(cells, { motion }) → show the cells Noa talks about (motion: she walks there, by the customer's switch); returns a line she says first (her introduction) or nothing,
+ * onWalk() → the motion switch was turned on: show the last cells again with motion; true when there were some
  */
 export function createChat(root, hooks) {
   let collapsed = false, conversationId = null, busy = false, listening = false, recog = null, spokenTurn = false, voice = loadVoice();
@@ -52,7 +53,13 @@ export function createChat(root, hooks) {
     root.querySelector("[data-mic]").onclick = () => (listening ? stopVoice() : startVoice());
     root.querySelector("#noa-auto").onchange = (e) => { saveVoice({ auto: e.target.checked }); if (!e.target.checked) speechSynthesis?.cancel(); };
     root.querySelector("#noa-rate").onchange = (e) => saveVoice({ rate: e.target.value });
-    root.querySelector("#noa-walk").onchange = (e) => { saveVoice({ walk: e.target.checked }); announce(e.target.checked ? "נועה תלך לתאים ותצביע" : "נועה רק תדליק את התאים"); };
+    root.querySelector("#noa-walk").onchange = (e) => {
+      saveVoice({ walk: e.target.checked });
+      // Switched on: she shows the cells she last named right away; with none yet, say how to start.
+      const msg = !e.target.checked ? "נועה רק תדליק את התאים" : hooks.onWalk?.() ? "נועה הולכת לתאים" : "שאלו את נועה על תא, והיא תלך אליו ותצביע";
+      toast(msg);
+      announce(msg);
+    };
     renderSuggest();
     root.querySelector("form").onsubmit = (e) => {
       e.preventDefault();

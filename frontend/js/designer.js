@@ -59,7 +59,7 @@ async function start() {
   viewer.setMaterials(options.materials);
   S = { ...S, options, view, visited, materials: Object.fromEntries(options.materials.map((m) => [m.code, m.name])) };
   chat = createChat($("#chat"), {
-    getConfig: () => S.view, beforeSend: () => queue, onConfig: (view) => set({ view }), reload, onPoint,
+    getConfig: () => S.view, beforeSend: () => queue, onConfig: (view) => set({ view }), reload, onPoint, onWalk,
     selected: () => S.selected, suggestions,
   });
   render();
@@ -69,7 +69,10 @@ async function start() {
 // Task 25: Noa points at the cells she talks about. The first time in a visit she introduces herself before.
 const NOA_INTRO = "שלום, אני נועה! מעכשיו אראה לכם על הארון כל תא שאני מדברת עליו.";
 let introduced = false;
+let lastCells = [];
+const onWalk = () => lastCells.length > 0 && viewer.pointAt(lastCells, { motion: true });
 function onPoint(cells, { motion } = {}) {
+  lastCells = cells;
   const intro = cells.length && !introduced;
   if (intro) introduced = true;
   viewer.pointAt(cells, { intro, motion });
