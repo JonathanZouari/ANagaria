@@ -41,6 +41,7 @@
         <button class="btn sm" type="button" id="doors-btn" style="background:var(--bg)">סגירת דלתות</button>
         <button class="btn sm" type="button" id="clothes-btn" style="background:var(--bg)">הסתרת בגדים</button>
         <button class="btn sm" type="button" id="light-btn" aria-pressed="false">תאורה</button>
+        <button class="btn sm" type="button" id="reach-btn" aria-expanded="false" aria-controls="reach">לאן אני מגיע/ה?</button>
         <button class="btn sm" type="button" id="fit-btn" style="background:var(--bg)">מרכוז</button>
         <button class="btn sm" type="button" id="photo-btn" style="background:var(--bg)">שמירת תמונה</button>
       </div>
@@ -50,9 +51,21 @@
           <p class="keys" id="stage-keys">שליטה במקלדת כשהתצוגה בפוקוס: חצים לסיבוב, + ו-− לזום, 0 למרכוז.</p></div>
       </details>
       </div>
+      <div class="stage-foot">
       <p class="build-stage" id="build-stage" aria-hidden="true" hidden></p>
       <div class="issues" id="issues" role="alert"></div>
+      <div class="reach" id="reach" role="group" aria-label="לאן אני מגיע/ה?" hidden>
+        <div class="reach-row">
+          <label for="reach-cm">הגובה שלי בס״מ</label>
+          <input id="reach-cm" type="number" inputmode="numeric" min="100" max="210" step="1" autocomplete="off" dir="ltr" aria-describedby="reach-text reach-note">
+          <button class="btn sm" type="button" id="reach-stool" aria-pressed="false">לחש השרפרף (+30 ס״מ)</button>
+        </div>
+        <p id="reach-text" role="status"></p>
+        <details id="reach-more" hidden><summary>מה גבוה מדי?</summary><ul id="reach-list" tabindex="0" aria-label="מה גבוה מדי"></ul></details>
+        <p class="reach-note" id="reach-note">הערכה בלבד, לפי יחס ממוצע בין גובה הגוף להישג היד. הגובה לא נשמר ולא נשלח.</p>
+      </div>
       <p class="hint">גררו או השתמשו בחצים לסיבוב · גלגלת או +/− לזום · לחצו על תא לעריכה · התצוגה להמחשה בלבד, לא שרטוט ייצור</p>
+      </div>
     </section>
     <aside class="chat" id="chat" aria-label="נועה, העוזרת הדיגיטלית"></aside>
   </main>
