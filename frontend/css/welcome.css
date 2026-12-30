@@ -1,0 +1,10 @@
+/* Noa's welcome page (noa.html): the hero and cards come from style.css; only what is new is here. */
+.eyebrow { color: var(--oak, #b07a3c); font-weight: 500; margin: 0 0 10px; }
+.noa-steps { list-style: none; padding: 0; margin: 0; }
+.noa-steps img { aspect-ratio: 16/9; object-fit: cover; }
+
+/* The video dialog */
+.modal.wide { width: min(980px, 100%); }
+.welcome-video { width: 100%; aspect-ratio: 16/9; background: #000; border-radius: 10px; margin: 8px 0 12px; display: block; }
+.welcome-lines { margin-bottom: 16px; }
+.welcome-lines ol { margin: 10px 0 0; padding-inline-start: 22px; line-height: 1.6; }
