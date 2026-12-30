@@ -13,6 +13,8 @@ const css = (name) => getComputedStyle(document.documentElement).getPropertyValu
 const REDUCED = () => matchMedia("(prefers-reduced-motion: reduce)").matches || document.documentElement.classList.contains("a11y-calm");
 // Assembly animation ("how it is built"): total length (4 seconds at most, less one slow frame), door opening at its end, drop height in metres, camera sweep in radians.
 const ASSEMBLY = { ms: 3950, doorsMs: 700, drop: 2.2, sweep: 0.9, cameraInMs: 600 };
+// Open drawers: how far they come out as a share of the depth. Each one is a step shorter than the one below, so all of them show.
+const DRAWER = { pull: 0.6, step: 0.14, min: 0.2 };
 const clamp01 = (t) => Math.max(0, Math.min(1, t));
 const ease = (t) => 1 - Math.pow(1 - t, 3); // close to cubic-bezier(.2,.7,.2,1)
 
@@ -121,6 +123,8 @@ export class Viewer {
     this.mode = "wood";
     this.doorT = 1;
     this.doorTarget = 1;
+    this.drawerT = 0;
+    this.drawerTarget = 0;
     this.clothesOn = true;
     this.nightT = 0;
     this.nightTarget = 0;
@@ -187,21 +191,24 @@ export class Viewer {
     }));
   }
 
-  update(data, c, { selected = null, badCells = [], mode = this.mode, doorsOpen = true, clothes = this.clothesOn, night = false } = {}) {
+  update(data, c, { selected = null, badCells = [], mode = this.mode, doorsOpen = true, drawersOpen = false, clothes = this.clothesOn, night = false } = {}) {
     this._endAssembly("update");  // an edit always wins over a running assembly
     this.data = data;
     this.mode = mode;
     this.clothesOn = clothes;
     this.doorTarget = doorsOpen ? 1 : 0;
+    this.drawerTarget = doorsOpen && drawersOpen ? 1 : 0;
     this.nightTarget = night ? 1 : 0;
     if (REDUCED()) this.nightT = this.nightTarget;
     this._dispose();
     this.doors = [];
+    this.drawers = [];  // { obj, wall, x0, x1, pull }, only those with room to open
     this.hits = [];
     this.parts = [];  // { kind, wall, objs } in build order, for the assembly animation
     this.marks = [];  // selection and problem highlights, hidden while assembling
     const mat = this.materials[data.material] || Object.values(this.materials)[0];
     data.walls.forEach((wall, wi) => this.root.add(this._wall(data, wall, wi, c, mat, selected, badCells)));
+    this._keepFreeDrawers(data, c);
     this._dims(data);
     this._applyMode();
     const key = `${data.category}:${data.walls.length}`;
@@ -209,7 +216,14 @@ export class Viewer {
     this._animateDoors(false);  // place rebuilt doors at the current animation point
   }
 
-  setDoors(open) { this.doorTarget = open ? 1 : 0; if (REDUCED()) this.doorT = this.doorTarget; }
+  setDoors(open) {
+    this.doorTarget = open ? 1 : 0;
+    if (!open) this.drawerTarget = 0;
+    if (REDUCED()) this._animateDoors(true);
+  }
+
+  /** Does this design have drawers that can come out with the doors open? */
+  get canOpenDrawers() { return this.drawers.length > 0; }
 
   /** Keyboard alternative to dragging: rotate by angles (radians) around the target, and zoom by a factor. */
   nudge({ yaw = 0, pitch = 0, zoom = 1 } = {}) {
@@ -258,7 +272,7 @@ export class Viewer {
    */
   assemble({ onStage, onEnd }) {
     this._endAssembly("skip");
-    this.doorT = this.doorTarget = 0;
+    this.doorT = this.doorTarget = this.drawerT = this.drawerTarget = 0;
     this._animateDoors(true);
     const order = ({ kind, wall }) => wall * PART_KINDS.length + PART_KINDS.indexOf(kind);
     const stages = [];
@@ -460,8 +474,16 @@ export class Viewer {
       let y = p;
       for (let d = 0; d < cell.drawers; d++) {
         const dh = M(c.drawer_height);
-        part("drawers", this._box(iw - 0.004, dh - 0.006, p, mat.body, cx, y + dh / 2, D - p / 2 - 0.02, g),
-          this._box(iw * 0.3, 0.012, 0.012, this.black, cx, y + dh * 0.75, D - 0.02 + 0.004, g));
+        const drawer = new THREE.Group(), side = 0.012, long = D - p - 0.05, tall = dh * 0.7, mid = 0.03 + long / 2;
+        g.add(drawer);
+        this._box(iw - 0.004, dh - 0.006, p, mat.body, cx, y + dh / 2, D - p / 2 - 0.02, drawer);
+        this._box(iw * 0.3, 0.012, 0.012, this.black, cx, y + dh * 0.75, D - 0.02 + 0.004, drawer);
+        // The box behind the front. Not solid: it is inside the wardrobe, so the line drawing leaves it out.
+        for (const x of [x0 + 0.02, x1 - 0.02]) this._box(side, tall, long, mat.body, x, y + 0.01 + tall / 2, mid, drawer, false);
+        this._box(iw - 0.04, tall, side, mat.body, cx, y + 0.01 + tall / 2, 0.03 + side / 2, drawer, false);
+        this._box(iw - 0.04, 0.006, long, mat.dark, cx, y + 0.013, mid, drawer, false);
+        part("drawers", drawer);
+        this.drawers.push({ obj: drawer, wall: wi, x0, x1, pull: D * Math.max(DRAWER.min, DRAWER.pull - DRAWER.step * d) });
         y += dh;
       }
       let floor = y;
@@ -595,6 +617,26 @@ export class Viewer {
     }
   }
 
+  /** Leaves out drawers that would hit an open door or, in a walk-in, the neighbouring wall. They stay closed. */
+  _keepFreeDrawers(data, c) {
+    const D = M(data.depth), W0 = M(data.walls[0].width), walls = data.walls.length, corner = D * DRAWER.pull;
+    const covered = data.walls.map((wall) => {  // where the open doors stand, as in _doors()
+      const count = doorCount(wall, data.doors, c), W = M(wall.width), pw = W / count + 0.02;
+      if (data.doors === "hinged") return Array.from({ length: count }, (_, i) => { const x = (i + (i % 2)) * (W / count); return [x, x]; });
+      return Array.from({ length: count }, (_, i) => {
+        const x = Math.min(Math.max(pw / 2, (i + 0.5) * (W / count)), W - pw / 2) - (i % 2 ? W / count : 0);
+        return [x - pw / 2, x + pw / 2];
+      });
+    });
+    const free = ({ wall, x0, x1 }) => {
+      if (covered[wall].some(([a, b]) => x0 < b - 0.03 && x1 > a + 0.03)) return false;
+      if (wall === 0) return !(walls > 1 && x0 < D) && !(walls > 2 && x1 > W0 - D);
+      return wall === 1 ? x1 < M(data.walls[1].width) - corner : x0 > corner;  // clear of the back wall's drawers
+    };
+    const room = walls > 2 ? (W0 - 2 * D) / 2 - 0.02 : Infinity;  // two side walls face each other
+    this.drawers = this.drawers.filter(free).map((d) => (d.wall ? { ...d, pull: Math.min(d.pull, room) } : d)).filter((d) => d.pull > 0.05);
+  }
+
   _label(text, pos) {
     const el = document.createElement("div");
     el.textContent = text;
@@ -692,8 +734,9 @@ export class Viewer {
   }
 
   _animateDoors(instant) {
-    if (instant || REDUCED()) this.doorT = this.doorTarget;
+    if (instant || REDUCED()) { this.doorT = this.doorTarget; this.drawerT = this.drawerTarget; }
     (this.doors || []).forEach((f) => f(ease(this.doorT)));
+    (this.drawers || []).forEach(({ obj, pull }) => { obj.position.z = pull * ease(this.drawerT); });
     this._applyLight();
   }
 
@@ -712,9 +755,13 @@ export class Viewer {
       const dt = (now - last) / 1000;
       last = now;
       if (this.run) this._assemblyFrame(now);
-      if (this.doorT !== this.doorTarget) {
-        const step = dt / 0.7;
-        this.doorT = this.doorTarget > this.doorT ? Math.min(1, this.doorT + step) : Math.max(0, this.doorT - step);
+      const toward = (t, target, step) => (target > t ? Math.min(target, t + step) : Math.max(target, t - step));
+      // Drawers move only behind open doors: doors open first, and wait for the drawers before they close.
+      if (this.drawerT !== this.drawerTarget && this.doorT === 1) {
+        this.drawerT = toward(this.drawerT, this.drawerTarget, dt / 0.6);
+        this._animateDoors(false);
+      } else if (this.doorT !== this.doorTarget) {
+        this.doorT = toward(this.doorT, this.doorTarget, dt / 0.7);
         this._animateDoors(false);
       }
       if (this.nightT !== this.nightTarget) {
