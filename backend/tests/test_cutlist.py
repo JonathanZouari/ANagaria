@@ -111,6 +111,8 @@ def test_constraints_rules_validate_the_cutlist_section(client, admin_headers):
     assert "cutlist" in rules["data"] and rules["missing_defaults"] == {}
     bad = {**rules["data"], "cutlist": {**rules["data"]["cutlist"], "door_gap": -1}}
     assert client.put(f"{API}/admin/rules/constraints", json=bad, headers=admin_headers).status_code == 422
+    tall = {**rules["data"], "cutlist": {**rules["data"]["cutlist"], "drawer_box_clearance": rules["data"]["drawer_height"]}}
+    assert client.put(f"{API}/admin/rules/constraints", json=tall, headers=admin_headers).status_code == 422
     try:
         old = {k: v for k, v in rules["data"].items() if k != "cutlist"}  # a rule set from before task 13
         assert client.put(f"{API}/admin/rules/constraints", json=old, headers=admin_headers).status_code == 200

@@ -5,6 +5,7 @@ import { renderPrice, renderStep, STEPS } from "./panel.js";
 import { suggestionsFor } from "./suggestions.js";
 import { announce, authModal, esc, LOGO, modal, money, mountA11y, specRows, specTable, toast } from "./ui.js";
 import { maybeStartTour, startTour } from "./tour.js";
+import { saveImage } from "./share-image.js";
 import { Viewer } from "./viewer3d.js";
 
 const params = new URLSearchParams(location.search);
@@ -286,6 +287,17 @@ $("#build-btn").addEventListener("click", () => {
 $("#clothes-btn").addEventListener("click", () => { S = { ...S, clothes: !S.clothes }; viewer.setClothes(S.clothes); render(); });
 $("#light-btn").addEventListener("click", () => { if (S.view) set({ night: !S.night }); });
 $("#fit-btn").addEventListener("click", () => viewer.fit());
+$("#photo-btn").addEventListener("click", async (e) => {
+  if (!S.view) return;
+  const btn = e.currentTarget;
+  btn.disabled = true;
+  try {
+    await queue;  // the image shows the latest saved state, with its price
+    const result = await saveImage(viewer, S.view, S.materials);
+    if (result === "downloaded") toast("התמונה נשמרה");
+  } catch (err) { toast(err.message || "לא הצלחנו לשמור את התמונה"); }
+  finally { btn.disabled = false; }
+});
 $("#tour-btn").addEventListener("click", startTour);
 
 // Keyboard alternative to dragging the 3D view (WCAG 2.5.7). Only when the stage itself has focus.
