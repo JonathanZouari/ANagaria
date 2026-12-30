@@ -6,7 +6,10 @@ const API = process.env.E2E_API;
 const TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 
 const test = base.test.extend({
-  page: async ({ page }, use) => {
+  // The guided tour opens by itself on a first visit; every test starts as a returning visitor unless it sets freshTour.
+  freshTour: [false, { option: true }],
+  page: async ({ page, freshTour }, use) => {
+    if (!freshTour) await page.addInitScript(() => { try { localStorage.setItem("tour", "seen"); } catch { /* ignore */ } });
     // frontend/js/env.js is rewritten at deploy time; here it points at the test backend.
     await page.route("**/js/env.js", (route) => route.fulfill({
       contentType: "application/javascript", body: `window.APP_CONFIG = { apiUrl: "${API}" };` }));
