@@ -1,4 +1,7 @@
-import { elevationSVG, priceLines, specRows, specTable } from "./ui.js";
+import { elevationSVG, footer, header, priceLines, specRows, specTable } from "./ui.js";
+
+header("");
+footer();
 
 const status = document.querySelector("#share-status");
 const base = (window.APP_CONFIG && window.APP_CONFIG.apiUrl) || "";

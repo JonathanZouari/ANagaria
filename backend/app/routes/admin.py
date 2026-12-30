@@ -200,6 +200,8 @@ class ConstraintsIn(BaseModel):
             lo, hi = getattr(self, name)
             if not 0 < lo <= hi:
                 raise ValueError(f"{name}: min must be positive and not above max")
+        if self.cutlist and self.cutlist.drawer_box_clearance >= self.drawer_height:
+            raise ValueError("cutlist.drawer_box_clearance: must be smaller than drawer_height")
         return self
 
 
