@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>נועה מקבלת את פניכם · הנגריה</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;700&display=swap">
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/welcome.css">
+  <script src="js/prefs.js"></script>
+  <script src="js/env.js"></script>
+</head>
+<body>
+<!-- Noa's welcome, from the showroom video (nagaria-showroom). The pictures are stills of that video. -->
+<main>
+  <section class="hero">
+    <div class="hero-text">
+      <p class="eyebrow">נועה, העוזרת הדיגיטלית של הנגריה</p>
+      <h1>ברוכים הבאים לנגריה! אני נועה.</h1>
+      <p>אנחנו מתכננים ובונים ארונות קיר, חדרי ארונות, וכל מה שצריך מעץ לבית. אני אתכנן איתכם את הארון, צעד אחר צעד.</p>
+      <div class="hero-cta">
+        <a class="btn primary" href="designer.html?category=wardrobe">מתחילים לעצב עם נועה</a>
+        <button class="btn" type="button" id="welcome-video-btn">צפו בסרטון (דקה וחצי)</button>
+      </div>
+    </div>
+    <img class="hero-img" src="img/noa-welcome.webp" width="1200" height="800" fetchpriority="high"
+         alt="נועה, אישה בחולצת סאטן בהירה ובמכנסיים חומים, פותחת את הידיים לברכה באולם תצוגה של ארונות ודוגמאות עץ">
+  </section>
+  <section class="wrap paths" aria-labelledby="noa-steps">
+    <h2 id="noa-steps">ככה נועה עובדת איתכם</h2>
+    <ol class="grid3 noa-steps">
+      <li class="card pic"><img src="img/noa-wood.webp" width="800" height="450" loading="lazy" alt="נועה מראה לזוג קיר של דוגמאות עץ">
+        <div><h3>בוחרים עץ</h3><p class="muted">נועה מסבירה על כל עץ ועוזרת לבחור.</p></div></li>
+      <li class="card pic"><img src="img/noa-cells.webp" width="800" height="450" loading="lazy" alt="נועה מצביעה על תא פתוח בארון אגוז">
+        <div><h3>מתכננים את התאים</h3><p class="muted">תלייה, מדפים ומגירות, ונועה מראה כל תא על הארון.</p></div></li>
+      <li class="card pic"><img src="img/noa-deal.webp" width="800" height="450" loading="lazy" alt="נועה לוחצת יד לזוג ליד הארון שתכננו">
+        <div><h3>הנגר בודק, ומתחילים לבנות</h3><p class="muted">משלמים רק אחרי שהנגר אישר את העיצוב.</p></div></li>
+    </ol>
+  </section>
+</main>
+<script type="module">
+  import { header, footer } from "./js/ui.js";
+  header("noa"); footer();
+</script>
+<script type="module" src="js/welcome.js"></script>
+</body>
+</html>
