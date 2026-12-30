@@ -2,16 +2,17 @@
 import time
 from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, Header
+from fastapi import APIRouter, Depends, Header, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from .. import services, workflow
+from .. import domain, services, workflow
 from ..db import Configuration, User, get_db
-from ..security import error, make_share_token, optional_user, read_share_token, require_user
+from ..security import RateLimiter, client_ip, error, make_share_token, optional_user, read_share_token, require_user
 
 router = APIRouter()
+arrange_limiter = RateLimiter(30)  # the search for an interior is the heaviest calculation open to guests
 
 
 class CreateIn(BaseModel):
@@ -48,7 +49,7 @@ def read_shared(body: ShareRead, db: Session = Depends(get_db)):
     if claims is None:
         raise error(404, "invalid_share", "קישור השיתוף אינו תקף או שפג תוקפו")
     config_id, version, expires = claims
-    data = services.version_data(db, config_id, version)
+    data = domain.public(services.version_data(db, config_id, version))
     return {"data": data, "version": version, "expires": expires, **services.evaluate(db, data)}
 
 
@@ -79,6 +80,19 @@ def change(config_id: str, body: ChangeIn, user: User | None = Depends(optional_
     source = "admin" if user and user.role == "admin" and conf.owner_id != user.id else "manual"
     conf = services.mutate(db, conf, body.expected_version, body.op, body.args, user, source)
     return services.view(db, conf)
+
+
+class ArrangeIn(BaseModel):
+    args: dict[str, Any]
+
+
+@router.post("/configurations/{config_id}/arrange")
+def arrange(config_id: str, body: ArrangeIn, request: Request, user: User | None = Depends(optional_user),
+            x_guest_token: str | None = Header(default=None), db: Session = Depends(get_db)):
+    """Preview only. The customer confirms by sending the same args as the "arrange" operation."""
+    arrange_limiter.check(client_ip(request))
+    conf = services.load_config(db, config_id, user, x_guest_token, write=True)
+    return services.preview_arrange(db, conf, body.args)
 
 
 @router.post("/configurations/{config_id}/validate")

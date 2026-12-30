@@ -8,6 +8,8 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
+from .contents import Contents
+
 CellKind = Literal["hang", "shelves", "drawers", "combo"]
 RAIL_KINDS = {"hang", "combo"}
 TEMPLATES = ("mixed", "hang", "shelves", "drawers")
@@ -44,6 +46,7 @@ class Config(Strict):
     mirror: bool = False
     handle: Literal["bar", "knob", "push"] = "bar"
     model_id: int | None = None
+    contents: Contents | None = None  # what the customer plans to store (private: never in shares or the catalog)
 
 
 def parse(data: dict) -> Config:
@@ -51,7 +54,15 @@ def parse(data: dict) -> Config:
 
 
 def dump(cfg: Config) -> dict:
-    return cfg.model_dump(mode="json")
+    data = cfg.model_dump(mode="json")
+    if data["contents"] is None:  # designs without a list keep the shape they always had
+        del data["contents"]
+    return data
+
+
+def public(data: dict) -> dict:
+    """The design without the customer's private list of belongings."""
+    return {k: v for k, v in data.items() if k != "contents"}
 
 
 # ---------- geometry helpers (mirrored in frontend/js/geometry.js; keep in sync) ----------
@@ -135,9 +146,22 @@ class SetAppearance(Strict):
     handle: Literal["bar", "knob", "push"] | None = None
 
 
+class Arrange(Strict):
+    """Re-arrange every cell for the listed contents. The size changes only when the customer picked such a fix."""
+    contents: Contents
+    width: int | None = Field(default=None, ge=100, le=20000)
+    wall: int = Field(default=0, ge=0, le=2)
+    depth: int | None = Field(default=None, ge=100, le=3000)
+
+
+class ClearContents(Strict):
+    pass
+
+
 OPS: dict[str, type[Strict]] = {
     "set_dimensions": SetDimensions, "set_category": SetCategory, "apply_template": ApplyTemplate,
     "update_cell": UpdateCell, "set_appearance": SetAppearance,
+    "arrange": Arrange, "clear_contents": ClearContents,
 }
 
 
@@ -189,6 +213,16 @@ def apply_op(cfg: Config, op: str, args: dict[str, Any], c: dict, materials: set
         if a.material is not None and a.material not in materials:
             raise OpError(f"חומר לא זמין: {a.material}")
         cfg = cfg.model_copy(update={k: v for k, v in a.model_dump().items() if v is not None})
+    elif isinstance(a, Arrange):
+        from . import fit  # fit builds on this module
+        i = _wall_index(cfg, a.wall)
+        if a.width is not None:
+            cfg = _replace_wall(cfg, i, cfg.walls[i].model_copy(update={"width": a.width}))
+        if a.depth is not None:
+            cfg = cfg.model_copy(update={"depth": a.depth})
+        cfg = fit.arrange(normalize(cfg, c), a.contents, c)
+    elif isinstance(a, ClearContents):
+        cfg = cfg.model_copy(update={"contents": None})
     # Re-validate the whole object: model_copy does not run validators.
     return normalize(Config.model_validate(dump(cfg)), c)
 

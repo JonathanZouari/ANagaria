@@ -187,9 +187,10 @@ export class Viewer {
     }));
   }
 
-  update(data, c, { selected = null, badCells = [], mode = this.mode, doorsOpen = true, clothes = this.clothesOn, night = false } = {}) {
+  update(data, c, { selected = null, badCells = [], mode = this.mode, doorsOpen = true, clothes = this.clothesOn, night = false, cellLabels = [] } = {}) {
     this._endAssembly("update");  // an edit always wins over a running assembly
     this.data = data;
+    this.cellLabels = cellLabels;
     this.mode = mode;
     this.clothesOn = clothes;
     this.doorTarget = doorsOpen ? 1 : 0;
@@ -413,7 +414,7 @@ export class Viewer {
     g.textAlign = "center";
     g.textBaseline = "middle";
     this.root.traverse((o) => {
-      if (!o.isCSS2DObject) return;
+      if (!o.isCSS2DObject || o.userData.private) return;
       o.getWorldPosition(v).project(cam);
       if (v.z > 1) return;
       const x = ((v.x + 1) / 2) * width, y = ((1 - v.y) / 2) * height, text = o.element.textContent;
@@ -489,6 +490,8 @@ export class Viewer {
       const hit = this._box(iw, H - 2 * p, D, bad ? this.badMat : isSel ? this.selFill : this.hitMat, cx, H / 2, D / 2, g, false);
       hit.userData.cell = { wall: wi, cell: ci };
       this.hits.push(hit);
+      const label = this.cellLabels.find((l) => l.wall === wi && l.cell === ci);
+      if (label) this._cellLabel(label.lines, new THREE.Vector3(cx, H * 0.6, D), g);
       if (bad || isSel) this.marks.push(hit);
       if (bad || (selected && selected.wall === wi && selected.cell === ci)) {
         const outline = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(iw - 0.01, H - 2 * p - 0.01, D)), bad ? this.badLine : this.selMat);
@@ -604,6 +607,18 @@ export class Viewer {
     obj.position.copy(pos);
     obj.userData.always = true;
     this.root.add(obj);
+  }
+
+  /** What the customer keeps in this cell. Private, so it is left out of the saved image. */
+  _cellLabel(lines, pos, parent) {
+    const el = document.createElement("div");
+    el.className = "cell-label";
+    el.textContent = lines.join("\n");
+    const obj = new CSS2DObject(el);
+    obj.position.copy(pos);
+    obj.userData.always = obj.userData.private = true;
+    parent.add(obj);
+    this.marks.push(obj);
   }
 
   _line(a, b) {

@@ -5,7 +5,7 @@ from tests.test_agent import FakeClient, text, tool_use
 
 from app import agent
 
-from .runner import CASES, READ_ONLY, build, report, run_case
+from .runner import CASES, PROPOSES, READ_ONLY, build, report, run_case
 
 
 @pytest.fixture(autouse=True)
@@ -26,7 +26,7 @@ def case(id_):
 @pytest.mark.parametrize("c", CASES, ids=lambda c: c["id"])
 def test_expected_calls_pass_and_are_not_a_no_op(client, c):
     assert play(client, c, c["expect"])["status"] == "pass"
-    if any(name not in READ_ONLY for name, _ in c["expect"]):
+    if any(name not in READ_ONLY | PROPOSES for name, _ in c["expect"]):
         assert build(c, [])["data"] != build(c, c["expect"])["data"]
 
 
@@ -40,6 +40,8 @@ def test_case_ids_are_unique():
     ("width", [["set_dimensions", {"width_cm": 300, "height_cm": 250}]]),  # changed something extra
     ("cell-selected", [["update_cell", {"cell": 1, "drawers": 3}]]),      # wrong cell
     ("ask-which-cell", [["update_cell", {"cell": 1, "shelves": 2}]]),     # guessed instead of asking
+    ("contents-list", []),                                                # answered without preparing a layout
+    ("contents-list", [["suggest_layout", {"items": [{"item": "shirts", "count": 20}]}]]),  # forgot items
     ("order-status", []),                                                 # answered without looking
 ])
 def test_wrong_behaviour_fails(client, id_, calls):

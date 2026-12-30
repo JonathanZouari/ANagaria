@@ -1,5 +1,6 @@
 // Designer control panel: one HTML renderer per step. Events are delegated in designer.js via data-act.
 import { cellWidth } from "./geometry.js";
+import { fitSection, fitWarning } from "./fit.js";
 import { cm, elevationSVG, esc, LABELS, money, specRows, specTable } from "./ui.js";
 
 export const STEPS = ["מידות", "פנים", "חוץ", "סיכום"];
@@ -37,7 +38,7 @@ const SAMPLE = {
   drawers: [{ kind: "drawers", shelves: 3, drawers: 4 }, { kind: "drawers", shelves: 3, drawers: 4 }, { kind: "drawers", shelves: 3, drawers: 4 }],
 };
 
-function stepInterior({ data, c, selected, issues, locked }) {
+function stepInterior({ data, c, selected, issues, locked, fit, options }) {
   const bad = new Set(issues.filter((i) => i.cell != null).map((i) => `${i.wall}:${i.cell}`));
   const sample = (cells) => ({ category: "wardrobe", height: 2400, depth: 600, walls: [{ width: 1800, cells }] });
   let editor = `<p class="small">לחצו על תא בארון (או ברשימה) כדי לשנות אותו.</p>`;
@@ -53,6 +54,7 @@ function stepInterior({ data, c, selected, issues, locked }) {
       ${counter("shelves", "מדפים")}${counter("drawers", "מגירות")}</div>`;
   }
   return `<h1>פנים</h1>
+    ${fitSection({ fit, walls: data.walls.length, items: options.storage_items, locked })}
     <div class="section"><h2>תבנית חלוקה</h2><div class="tiles">
       ${Object.entries(LABELS.template).map(([k, l]) => `<button type="button" class="tile" data-act="template" data-v="${k}" ${pressed(false)}>
         <div class="mini">${elevationSVG(sample(SAMPLE[k]), { width: 110 })}</div><div class="cap"><span>${l}</span></div></button>`).join("")}</div>
@@ -82,7 +84,7 @@ function stepExterior({ data, options }) {
       ${Object.entries(LABELS.handle).map(([k, l]) => chip("handle", k, l, data.handle === k)).join("")}</div></div>` : ""}`;
 }
 
-function stepSummary({ data, issues, quote, materials, locked, admin, orderMode, order }) {
+function stepSummary({ data, issues, quote, materials, locked, admin, orderMode, order, fit }) {
   let status;
   if (orderMode) {
     status = `<div class="ok-note"><strong>מצב נגר · הזמנה ${orderMode}</strong><p class="small">ערכו את העיצוב ושלחו ללקוח גרסה מתוקנת עם מחיר מעודכן.</p>
@@ -102,7 +104,7 @@ function stepSummary({ data, issues, quote, materials, locked, admin, orderMode,
       <button class="btn primary" data-act="submit">שליחה לבדיקת הנגר</button></div>`;
   }
   const catalog = admin && !orderMode ? `<div class="section"><button class="btn" data-act="catalog-save">שמירה כדגם בקטלוג</button></div>` : "";
-  return `<h1>סיכום</h1><div class="section">${status}</div>
+  return `<h1>סיכום</h1><div class="section">${status}</div>${fitWarning(fit)}
     <div class="section"><h2>מפרט</h2>${specTable(specRows(data, materials))}</div>${catalog}
     <p class="small">מחיר כולל: <span class="price">${money(quote.total, quote.currency)}</span></p>`;
 }

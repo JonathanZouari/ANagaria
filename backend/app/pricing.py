@@ -21,7 +21,7 @@ def body_area_mm2(cfg: Config) -> int:
 
 
 def comparable(cfg: dict) -> dict:
-    return {k: v for k, v in cfg.items() if k != "model_id"}
+    return {k: v for k, v in cfg.items() if k not in ("model_id", "contents")}
 
 
 def calculate(cfg: Config, p: dict, c: dict, fixed: tuple[str, int] | None = None) -> dict:

@@ -5,7 +5,7 @@ import secrets
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
-from . import domain, pricing
+from . import domain, fit, pricing
 from .db import CatalogModel, Configuration, ConfigurationVersion, Material, Quote, User, now
 from .rules import active_rules
 from .security import error
@@ -69,7 +69,26 @@ def evaluate(db: Session, data: dict) -> dict:
     cfg = domain.parse(data)
     issues = domain.validate(cfg, c)
     quote = pricing.calculate(cfg, p_rule.data, c, _fixed_price(db, data))
-    return {"issues": issues, "quote": {**quote, "pricing_version": p_rule.version}}
+    return {"issues": issues, "quote": {**quote, "pricing_version": p_rule.version}, "fit": fit.view(cfg, c)}
+
+
+def contents_view(db: Session, data: dict) -> dict | None:
+    """What the customer plans to store and where it goes, for the carpenter's order page."""
+    return fit.view(domain.parse(data), active_rules(db, "constraints").data)
+
+
+def preview_arrange(db: Session, conf: Configuration, args: dict) -> dict:
+    """The proposed interior with its price and ways to fit more. Nothing is saved."""
+    c = active_rules(db, "constraints").data
+    try:
+        new = domain.apply_op(domain.parse(conf.data), "arrange", args, c, material_codes(db))
+    except domain.OpError as exc:
+        raise error(422, "invalid_change", str(exc)) from exc
+    data = domain.dump(new)
+    before, after = evaluate(db, conf.data)["quote"], evaluate(db, data)
+    both = before["available"] and after["quote"]["available"]
+    return {"version": conf.version, "data": data, "args": args, "fixes": fit.fixes(new, args, c),
+            "total_diff": after["quote"]["total"] - before["total"] if both else None, **after}
 
 
 def view(db: Session, conf: Configuration, guest_token: bool = False) -> dict:
