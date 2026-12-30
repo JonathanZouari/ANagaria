@@ -78,3 +78,26 @@ def test_refusal_is_not_stored(client, monkeypatch):
     conf = new_conf(client)
     r, _ = run(client, monkeypatch, [("refusal", [])], conf)
     assert r.status_code == 200 and r.json()["changed"] is False
+
+
+def test_point_at_cells_shows_cells_without_changing_the_design(client, monkeypatch):
+    conf = new_conf(client)
+    r, fake = run(client, monkeypatch, [
+        ("tool_use", [tool_use("point_at_cells", {"cells": [{"cell": 2}, {"cell": 1, "wall": 1}]})]),
+        ("end_turn", [text("בתא 2 חולצות, ובתא 1 מגירות.")]),
+    ], conf)
+    body = r.json()
+    assert body["point"] == [{"wall": 0, "cell": 1}, {"wall": 0, "cell": 0}]
+    assert body["changed"] is False and body["config"]["version"] == 1
+    assert not fake.calls[1]["messages"][-1]["content"][0]["is_error"]
+
+
+def test_point_at_missing_cell_is_a_clear_error(client, monkeypatch):
+    conf = new_conf(client)
+    r, fake = run(client, monkeypatch, [
+        ("tool_use", [tool_use("point_at_cells", {"cells": [{"cell": 1}, {"cell": 40}]})]),
+        ("end_turn", [text("אין תא כזה.")]),
+    ], conf)
+    result = fake.calls[1]["messages"][-1]["content"][0]
+    assert result["is_error"] is True and "אין תא 40" in result["content"]
+    assert r.json()["point"] == []  # all or nothing: the valid cell is not shown either
