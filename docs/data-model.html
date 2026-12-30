@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>מודל הנתונים של הנגרייה</title>
+<meta name="claude:search" content="Hebrew data model (ERD) for a wardrobe design and sales site: 14 database tables, how they connect, every column with its meaning, the integrity rules, and a comparison with the product spec. A relationship diagram on an oak ground, with table cards below. Also: entity relationship diagram, database schema, data dictionary.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;700;800&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#1c110b);--ink:light-dark(#2a1810,#f6e9da);--oak:light-dark(#dcae78,#4a2d19);--card:light-dark(#fff,#2a1a11);--soft:light-dark(#f6ebdd,#2a1a11);--line:light-dark(#c9a377,#6b4730);--mut:light-dark(#6b4c38,#cfb49a);--acc:light-dark(#b3261a,#ff8a75)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth;scroll-padding-top:20px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Heebo,Arial,sans-serif;overflow-x:clip}
+section,header{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+section>*,header>*{max-width:1240px;margin-inline:auto}
+header{background:var(--oak)}
+h1{font-size:clamp(32px,5vw,50px);line-height:1.08;font-weight:800;margin:0 auto 12px}
+h2{font-size:clamp(25px,3vw,34px);line-height:1.15;font-weight:800;margin:0 auto 10px}
+h3{font-size:20px;margin:28px auto 12px}
+p{max-width:68ch}header>p,section>p{margin:0 auto 18px}header>p span,section>p span{display:block;max-width:68ch}
+.scroll{overflow-x:auto}
+figure{margin:20px auto 0}figcaption{font-size:14px;margin-top:10px}
+svg{display:block;width:100%;min-width:860px;height:auto;font-family:Heebo,Arial,sans-serif}
+svg a rect{fill:var(--card);stroke:var(--ink);stroke-width:1.5}svg a:hover rect,svg a:focus rect{stroke:var(--acc);stroke-width:3}
+svg text{fill:var(--ink)}code,.en{font-family:ui-monospace,Consolas,monospace;direction:ltr;unicode-bidi:isolate}
+.soft{background:var(--soft)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,370px),1fr));gap:18px}
+article{background:var(--card);border:1.5px solid var(--line);border-radius:6px;padding:16px 18px}
+article:target{border-color:var(--acc);border-width:3px}
+article h4{margin:0;font-size:18px}article h4 code{font-size:14px;font-weight:400;color:var(--mut);margin-right:8px}
+article p{margin:4px 0 10px}
+dl{margin:0;display:grid;grid-template-columns:minmax(0,11.5em) minmax(0,1fr);font-size:14px}
+dt,dd{margin:0;padding:5px 0;border-top:1px solid var(--line)}dt{overflow-wrap:anywhere;text-align:left;padding-inline-start:12px;direction:ltr}
+dl{direction:ltr}dd{direction:rtl;text-align:right}
+dt b{color:var(--acc)}
+ul.rules{list-style:none;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));gap:22px}
+.rules b{display:block;font-size:19px;line-height:1.3;margin-bottom:4px}
+table{width:100%;border-collapse:collapse;font-size:15px}th,td{text-align:start;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+.gap td:last-child{color:var(--acc);font-weight:500}
+a{color:inherit}
+@media(max-width:600px){table{font-size:14px}th,td{padding:8px 5px}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+</style></head><body>
+<header>
+<h1>מודל הנתונים של הנגרייה</h1>
+<p><span>הכול מתחבר דרך ההזמנה. היא מצביעה על עיצוב אחד ועל הצעת מחיר אחת, והאישורים והתשלום נרשמים על אותה גרסה בדיוק. כך אי אפשר לשלם על עיצוב שהשתנה.</span></p>
+<figure><div class="scroll" tabindex="0" role="region" aria-label="תרשים הקשרים, אפשר לגלול לצדדים"><svg id="erd" viewBox="0 0 1200 540" direction="rtl" role="img" aria-label="תרשים 14 הטבלאות: הצעת מחיר והזמנה מצביעות על עיצוב, ובדיקת הנגר, אישור הלקוח והתשלום מצביעים על ההזמנה ועל הצעת המחיר"></svg></div>
+<figcaption>החץ יוצא מהטבלה ששומרת את הקשר אל הטבלה שהיא מצביעה עליה. קו אדום מקווקו: קשר להצעת מחיר. שישה קשרים לטבלת המשתמשים כתובים בתוך הטבלאות, כדי לא להעמיס בקווים. לחיצה על טבלה מובילה לפירוט שלה.</figcaption></figure>
+</header>
+<section><h2>מה נשמר בכל טבלה</h2><p><span>מפתח ראשי או קשר לטבלה אחרת מסומן באדום. סימן שאלה מציין שדה שיכול להישאר ריק.</span></p><div id="tables"></div></section>
+<section class="soft"><h2>הכללים ששומרים על ההזמנה</h2>
+<ul class="rules">
+<li><b>שינוי בעיצוב יוצר גרסה חדשה</b>הגרסאות הקודמות נשארות. לא ייתכנו שתי גרסאות עם אותו מספר לאותו עיצוב.</li>
+<li><b>הצעת מחיר לא משתנה</b>היא שומרת את השורות, הסכום וגרסת המחירון של אותו רגע, גם אם המחירון מתעדכן.</li>
+<li><b>תשלום דורש שני אישורים</b>קישור לתשלום נוצר רק כשהנגר והלקוח אישרו את אותה גרסה ואת אותה הצעת מחיר.</li>
+<li><b>תשלום לא נספר פעמיים</b>לכל אירוע מחברת התשלומים יש מזהה ייחודי, ואירוע שחוזר לא נרשם שוב.</li>
+<li><b>רק השרת ניגש לנתונים</b>כל הטבלאות חסומות לגישה ישירה מהאינטרנט. לשרת יש משתמש מוגבל, שלא יכול למחוק שורות.</li>
+<li><b>ה-PDF לנגר נשמר בנפרד</b>הקובץ נמצא באחסון פרטי בשם <code>carpenter-pdfs</code>, קובץ אחד לכל גרסה שאושרה, לפי מזהה העיצוב ומספר הגרסה.</li>
+</ul></section>
+<section><h2>מול מסמך האפיון: ארבעה פערים</h2><p><span>האפיון מציע 16 ישויות. רובן קיימות כטבלאות, וחלקן אוחדו או נקראות בשם אחר. אלה הפערים.</span></p>
+<table class="gap"><thead><tr><th>באפיון</th><th>היום</th><th>מה נדרש להחליט</th></tr></thead><tbody>
+<tr><td>סוגי רכיבים (<code>component_types</code>)</td><td>אין טבלה. סוגי התאים, הדלתות והידיות קבועים בקוד</td><td>האם הנגר צריך להוסיף רכיבים לבד</td></tr>
+<tr><td>תמונות לדגמים בקטלוג</td><td>אין שדה. התצוגה מצוירת מהמידות</td><td>האם יהיו תמונות אמיתיות (T05)</td></tr>
+<tr><td>סוג, גימור ותמונת מרקם לחומר</td><td>נשמרים שם וצבעים בלבד</td><td>אילו חומרים ומרקמים הנגר מספק (T05)</td></tr>
+<tr><td>תוקף להצעת מחיר</td><td>אין תאריך תפוגה</td><td>לכמה זמן הצעה תקפה (T15)</td></tr>
+</tbody></table>
+<h3>מה אוחד או שינה שם</h3>
+<table><thead><tr><th>באפיון</th><th>בדאטה בייס</th></tr></thead><tbody>
+<tr><td><code>profiles</code></td><td><code>users</code>, כולל הסיסמה המוצפנת והתפקיד</td></tr>
+<tr><td><code>dimension_constraints</code> ו-<code>price_rules</code></td><td>טבלה אחת, <code>rule_sets</code>, עם שדה שמבדיל בין מגבלות למחירון</td></tr>
+<tr><td><code>materials_finishes</code></td><td><code>materials</code></td></tr>
+<tr><td><code>conversation_sessions</code></td><td><code>conversations</code></td></tr>
+</tbody></table></section>
+<script>{
+const T={
+users:["משתמשים","לקוחות והנגר, באותה טבלה",{id:"!מזהה",email:"אימייל לכניסה, ייחודי",name:"שם",phone:"טלפון",password_hash:"הסיסמה אחרי ערבול, לא הסיסמה עצמה",role:"לקוח או נגר",created_at:"מתי נרשם"}],
+catalog_models:["דגמים בקטלוג","ארונות מוכנים שאפשר להתחיל מהם",{id:"!מזהה",category:"ארון או חדר ארונות",title:"שם הדגם",description:"תיאור",template:"העיצוב המלא של הדגם","fixed_price?":"מחיר קבוע, אם יש",active:"מוצג באתר",sort:"סדר תצוגה"}],
+materials:["חומרים","סוגי העץ והגימור לבחירה",{code:"!קוד החומר",name:"שם בעברית",color:"צבע",edge:"צבע הקנט",active:"זמין לבחירה",sort:"סדר תצוגה"}],
+rule_sets:["מחירון ומגבלות","כל פרסום הוא גרסה חדשה",{id:"!מזהה",kind:"מחירון או מגבלות מידות",version:"מספר גרסה, ייחודי לכל סוג",data:"הכללים עצמם","author_id?":"!מי פרסם",created_at:"מתי פורסם"}],
+configurations:["עיצובים","המצב העדכני של כל ארון",{id:"!מזהה אקראי","owner_id?":"!הלקוח, ריק אצל אורח","guest_token?":"מפתח גישה לאורח","model_id?":"!הדגם שממנו התחילו",version:"הגרסה הנוכחית",data:"מידות, תאים, חומר ודלתות",saved:"נשמר בחשבון",locked:"ננעל אחרי שליחה לנגר",updated_at:"עדכון אחרון"}],
+configuration_versions:["גרסאות עיצוב","ההיסטוריה המלאה של כל עיצוב",{id:"!מזהה",config_id:"!העיצוב",version:"מספר הגרסה",data:"העיצוב באותה גרסה","author_id?":"!מי שינה",source:"ידני, נועה, הנגר או יצירה",created_at:"מתי"}],
+conversations:["שיחות עם נועה","שיחה שקשורה לעיצוב אחד",{id:"!מזהה",config_id:"!העיצוב",messages:"ההודעות",updated_at:"עדכון אחרון"}],
+quotes:["הצעות מחיר","צילום מצב של המחיר לגרסה אחת",{id:"!מזהה",config_id:"!העיצוב",config_version:"גרסת העיצוב",pricing_version:"גרסת המחירון",lines:"שורות המחיר",total:"סך הכול",currency:"מטבע",created_at:"מתי חושבה"}],
+orders:["הזמנות","המרכז של התהליך",{id:"!מספר הזמנה",customer_id:"!הלקוח",config_id:"!העיצוב",submitted_version:"הגרסה שהלקוח שלח",current_version:"הגרסה שבתוקף",current_quote_id:"!הצעת המחיר שבתוקף",status:"בבדיקה, ממתין ללקוח, ממתין לתשלום או שולם",carpenter_note:"הערת הנגר ללקוח",created_at:"מתי נשלחה",updated_at:"עדכון אחרון"}],
+professional_reviews:["בדיקות הנגר","אישור או תיקון של גרסה",{id:"!מזהה",order_id:"!ההזמנה",config_version:"הגרסה שנבדקה",quote_id:"!הצעת המחיר",reviewer_id:"!הנגר",outcome:"אושר או תוקן",notes:"הערות",created_at:"מתי"}],
+customer_acceptances:["אישורי הלקוח","הסכמה לגרסה ולמחיר",{id:"!מזהה",order_id:"!ההזמנה",config_version:"הגרסה שאושרה",quote_id:"!הצעת המחיר",user_id:"!הלקוח",created_at:"מתי"}],
+payments:["תשלומים","קישור תשלום אחד לכל ניסיון",{id:"!מזהה",order_id:"!ההזמנה",quote_id:"!הצעת המחיר",config_version:"הגרסה שמשלמים עליה",amount:"סכום",currency:"מטבע",provider_ref:"אסמכתה, ייחודית",url:"הקישור לתשלום",status:"ממתין, שולם, נכשל או הוחלף",created_at:"מתי נוצר"}],
+payment_events:["אירועי תשלום","כל הודעה מחברת התשלומים",{id:"!מזהה",event_id:"מזהה האירוע, ייחודי",provider_ref:"האסמכתה של התשלום, בלי קשר נאכף",status:"סוג האירוע",result:"מה המערכת עשתה איתו",created_at:"מתי התקבל"}],
+audit_events:["יומן פעולות","מי עשה מה ומתי",{id:"!מזהה","actor_id?":"מי ביצע, בלי קשר נאכף",action:"הפעולה",resource:"על מה",meta:"פרטים נוספים",created_at:"מתי"}]};
+const G=[["אנשים, קטלוג וכללים",["users","catalog_models","materials","rule_sets"]],["עיצוב",["configurations","configuration_versions","conversations"]],["הזמנה ואישורים",["orders","quotes","professional_reviews","customer_acceptances"]],["תשלום ובקרה",["payments","payment_events","audit_events"]]];
+document.getElementById("tables").innerHTML=G.map(([g,ts])=>`<h3>${g}</h3><div class="grid">${ts.map(t=>`<article id="t-${t}"><h4>${T[t][0]}<code>${t}</code></h4><p>${T[t][1]}</p><dl>${Object.entries(T[t][2]).map(([c,d])=>`<dt><code>${d[0]=="!"?`<b>${c}</b>`:c}</code></dt><dd>${d.replace("!","")}</dd>`).join("")}</dl></article>`).join("")}</div>`).join("");
+const W=210,H=78,N={materials:[970,20],catalog_models:[970,150],users:[970,290],rule_sets:[970,420,"משתמש: מי פרסם"],configuration_versions:[660,20,"משתמש: מי שינה"],configurations:[660,150,"משתמש: בעל העיצוב"],conversations:[660,290],audit_events:[660,420],quotes:[340,150],orders:[340,290,"משתמש: הלקוח"],professional_reviews:[20,20,"משתמש: הנגר"],customer_acceptances:[20,150,"משתמש: הלקוח"],payments:[20,290],payment_events:[20,420]};
+const E=[["M870 189H968","דגם מקור",919,181],["M765 98V148","כל שינוי",800,128],["M765 290V230","על איזה עיצוב",815,264],["M550 180H658","מחיר לגרסה",604,172],["M550 315C615 315 595 208 658 208","העיצוב",628,300],["M445 290V230","בתוקף",475,264,1],
+["M230 48C300 48 280 168 338 168","",0,0,1],["M230 180H338","",0,0,1],["M230 315C300 315 280 205 338 205","",0,0,1],["M230 74C320 74 260 308 338 308"],["M230 205C300 205 280 325 338 325"],["M230 345H338"]];
+document.getElementById("erd").innerHTML=`<defs><marker id="a" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0L8 4L0 8z" fill="context-stroke"/></marker></defs>`+
+E.map(([d,l,x,y,q])=>`<path d="${d}" fill="none" stroke="var(${q?"--acc":"--ink"})" stroke-width="2" ${q?'stroke-dasharray="6 4"':""} marker-end="url(#a)"/>${l?`<text x="${x}" y="${y}" font-size="13" text-anchor="middle">${l}</text>`:""}`).join("")+
+Object.entries(N).map(([t,[x,y,u]])=>`<a href="#t-${t}" aria-label="${T[t][0]}"><rect x="${x}" y="${y}" width="${W}" height="${H}" rx="5"/><text x="${x+W/2}" y="${y+(u?25:33)}" font-size="17" font-weight="700" text-anchor="middle">${T[t][0]}</text><text x="${x+W/2}" y="${y+(u?45:55)}" font-size="13" text-anchor="middle" class="en" style="direction:ltr">${t}</text>${u?`<text x="${x+W/2}" y="${y+65}" font-size="13" text-anchor="middle">${u}</text>`:""}</a>`).join("");
+}</script></body></html>

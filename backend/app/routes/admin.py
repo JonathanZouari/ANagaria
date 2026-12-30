@@ -1,12 +1,12 @@
 """Business administration (D14): orders/review, customers, catalog, materials, price lists, dimension limits."""
 from typing import Literal
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Response
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from .. import cutlist, domain, workflow
+from .. import cutlist, domain, pdf, storage, workflow
 from ..db import CatalogModel, Configuration, Material, Order, RuleSet, User, audit, get_db
 from ..rules import DEFAULTS, active_rules
 from ..security import error, require_admin
@@ -36,6 +36,23 @@ def orders(status: str | None = None, admin: User = Depends(require_admin), db: 
 @router.get("/orders/{order_id}")
 def order(order_id: int, admin: User = Depends(require_admin), db: Session = Depends(get_db)):
     return workflow.order_view(db, _order(db, order_id), admin=True)
+
+
+@router.get("/orders/{order_id}/pdf")
+def order_pdf(order_id: int, admin: User = Depends(require_admin), db: Session = Depends(get_db)):
+    """An approved version never changes, so its PDF is built once and then served from storage."""
+    order = _order(db, order_id)
+    if order.status not in (workflow.PAYMENT_PENDING, workflow.PAID):
+        raise error(409, "not_approved", "ה-PDF זמין רק אחרי שהנגר והלקוח אישרו את אותה גרסה")
+    # config_id is random, so another database that reuses the order number can never match this file.
+    path = f"{order.config_id}/v{order.current_version}.pdf"
+    content = storage.load(path) if storage.enabled() else None
+    if content is None:
+        names = {m.code: m.name for m in db.scalars(select(Material))}
+        content = pdf.build(workflow.order_view(db, order, admin=True), names)
+        if storage.enabled():
+            storage.save(path, content)
+    return Response(content, media_type="application/pdf", headers={"Cache-Control": "no-store"})
 
 
 class ReviewIn(BaseModel):

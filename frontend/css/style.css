@@ -12,6 +12,7 @@
           --gr: #3f7a69; --grt: #8cc4b2; --grs: #1f2e29; --bad: #ff8a80; --bads: #3a1d1a; }
 }
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }  /* .field sets display, which would otherwise win over the hidden attribute */
 html, body { margin: 0; }
 body { font-family: "Heebo", system-ui, sans-serif; font-size: 16px; line-height: 1.55; color: var(--ink); background: var(--bg); }
 h1, h2, h3 { line-height: 1.15; margin: 0 0 .4em; }

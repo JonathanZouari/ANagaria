@@ -50,6 +50,20 @@ def login(body: LoginIn, db: Session = Depends(get_db)):
     return {"token": make_token(user.id), "user": user_view(user)}
 
 
+class PasswordIn(BaseModel):
+    current: str = Field(min_length=1, max_length=200)
+    new: str = Field(min_length=8, max_length=200)
+
+
+@router.post("/auth/password")
+def change_password(body: PasswordIn, user: User = Depends(require_user), db: Session = Depends(get_db)):
+    if not verify_password(body.current, user.password_hash):
+        raise error(422, "bad_password", "הסיסמה הנוכחית שגויה")
+    user.password_hash = hash_password(body.new)
+    db.commit()
+    return {"ok": True}
+
+
 @router.get("/auth/me")
 def me(user: User = Depends(require_user)):
     return user_view(user)

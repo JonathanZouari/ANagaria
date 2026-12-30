@@ -1,6 +1,6 @@
 // Customer portal: saved designs, orders, carpenter revisions side by side, payment.
 import { api, auth } from "./api.js";
-import { authModal, elevationSVG, esc, footer, header, LABELS, materialNames, money, specRows, specTable, toast } from "./ui.js";
+import { authModal, elevationSVG, passwordModal, esc, footer, header, LABELS, materialNames, money, specRows, specTable, toast } from "./ui.js";
 
 header("account");
 footer();
@@ -81,6 +81,7 @@ function orderDetail(o) {
 function overview(orders, designs) {
   const lockedIds = new Set(orders.map((o) => o.config_id));
   main.innerHTML = `<h1>האזור האישי</h1>
+    <p><button class="btn sm" data-password>החלפת סיסמה</button></p>
     <section class="section"><h2>הזמנות</h2>${orders.length ? `<div class="grid3">${orders.map((o) => `
       <a class="card" href="account.html?order=${o.id}" style="color:inherit;text-decoration:none">
         <div class="thumb">${elevationSVG(o.current.data, { width: 200 })}</div>
@@ -92,6 +93,7 @@ function overview(orders, designs) {
         <div class="thumb">${elevationSVG(d.data, { width: 200 })}</div>
         <h3 style="margin-top:10px">${LABELS.category[d.data.category]}</h3><span class="small">עודכן ${new Date(d.updated_at).toLocaleDateString("he-IL")}</span></a>`).join("")}</div>`
       : `<p class="muted">אין עיצובים שמורים. <a href="designer.html?category=wardrobe">להתחיל לעצב</a></p>`}</section>`;
+  main.querySelector("[data-password]").addEventListener("click", async () => { if (await passwordModal()) toast("הסיסמה הוחלפה"); });
 }
 
 async function load() {

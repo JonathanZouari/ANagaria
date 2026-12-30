@@ -15,6 +15,10 @@ if DATABASE_URL.startswith("postgres://") or DATABASE_URL.startswith("postgresql
     # Supabase hands out plain postgres URLs; SQLAlchemy needs the driver name.
     DATABASE_URL = "postgresql+psycopg://" + DATABASE_URL.split("://", 1)[1]
 
+# Supabase Storage for the carpenter's PDFs. The secret key bypasses all access rules: backend only.
+SUPABASE_URL = _env("SUPABASE_URL").rstrip("/")
+SUPABASE_SECRET_KEY = _env("SUPABASE_SECRET_KEY")
+
 SECRET_KEY = _env("SECRET_KEY")
 if not SECRET_KEY:
     if not IS_DEV:

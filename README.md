@@ -38,13 +38,32 @@ Noa's behaviour evals: `cd backend && .venv/Scripts/python -m tests.evals` (call
   the same mutation path. Tool results, not the model, decide whether something changed. Rate limited per IP.
 - **Voice** uses the browser's speech recognition/synthesis (he-IL) and the same agent endpoint.
 
+## Supabase
+
+Tables and the private `carpenter-pdfs` bucket are defined in `supabase/migrations/`. The backend is the only client:
+every table has RLS on, with no policies, so the public API keys see nothing. Commands (CLI v3):
+
+```bash
+supabase link --project-ref PROJECT_REF
+supabase db push --remote --dry-run    # then again without --dry-run
+```
+
+The migration creates the backend's limited role, `nagaria_app`, without a login. Enable it once with
+`ALTER ROLE nagaria_app LOGIN PASSWORD '...'`, and connect through the session pooler as `nagaria_app.PROJECT_REF`, with `?sslmode=require`.
+
+Put `DATABASE_URL`, `SUPABASE_URL`, `SUPABASE_SECRET_KEY`, `SECRET_KEY`, `ADMIN_EMAIL` and a random initial
+`ADMIN_PASSWORD` in `backend/.env` (git-ignored) and start with `uvicorn app.main:app --env-file .env`. The carpenter
+replaces the initial password under "האזור האישי". A change in `db.py` needs a new file from `supabase migration new`.
+
+The carpenter's PDF (`GET /admin/orders/{id}/pdf`) is built once per approved version and then served from the bucket.
+
 ## Railway (D21)
 
 One project, two environments (`development` ← `dev` branch, `production` ← `main`), each with two services:
 
 | Service | Root dir | Config | Required variables |
 |---|---|---|---|
-| backend | `backend` | `railway.json` (uvicorn, `/health`) | `APP_ENV=production`, `DATABASE_URL`, `SECRET_KEY`, `PAYMENT_WEBHOOK_SECRET`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `CORS_ORIGINS`, `PUBLIC_API_URL`, `FRONTEND_URL`, `ANTHROPIC_API_KEY` |
+| backend | `backend` | `railway.json` (uvicorn, `/health`) | `APP_ENV=production`, `DATABASE_URL`, `SUPABASE_URL`, `SUPABASE_SECRET_KEY`, `SECRET_KEY`, `PAYMENT_WEBHOOK_SECRET`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `CORS_ORIGINS`, `PUBLIC_API_URL`, `FRONTEND_URL`, `ANTHROPIC_API_KEY` |
 | frontend | `frontend` | `Dockerfile` (nginx) | `API_URL` (backend URL of the same environment) |
 
 See `backend/.env.example`. Nothing has been deployed yet.
@@ -58,4 +77,4 @@ See `backend/.env.example`. Nothing has been deployed yet.
 - **T10:** no email/SMS notifications; customers see revisions and payment links in the portal.
 - **T15:** no reject/cancel/refund flow.
 - **U04:** UI strings are Hebrew in place, not yet extracted for translation.
-- **Not built:** image upload for catalog (Supabase Storage), DB migrations (uses `create_all`), mobile designer layout (U19).
+- **Not built:** image upload for catalog (Supabase Storage), mobile designer layout (U19).

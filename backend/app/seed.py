@@ -64,7 +64,8 @@ def _ensure_admin(db: Session) -> None:
 
 
 def bootstrap() -> None:
-    # shortcut: create_all instead of migrations; switch to Alembic before the first production schema change
-    Base.metadata.create_all(engine)
+    # Supabase tables come only from supabase/migrations: create_all would add them without RLS.
+    if engine.dialect.name == "sqlite":
+        Base.metadata.create_all(engine)
     with SessionLocal() as db:
         run(db)

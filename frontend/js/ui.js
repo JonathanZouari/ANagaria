@@ -195,6 +195,31 @@ export function authModal(reason) {
   });
 }
 
+/** Changes the signed-in user's password. Resolves with true, or null when cancelled. */
+export function passwordModal() {
+  return modal(`<h2>החלפת סיסמה</h2>
+    <form><div class="field"><label for="p-current">סיסמה נוכחית</label>
+        <input id="p-current" name="current" type="password" dir="ltr" autocomplete="current-password" required></div>
+      <div class="field"><label for="p-new">סיסמה חדשה</label>
+        <input id="p-new" name="new" type="password" dir="ltr" autocomplete="new-password" required minlength="8"><span class="help">לפחות 8 תווים</span></div>
+      <p class="alert" role="alert" hidden></p>
+      <div style="display:flex;gap:10px"><button class="btn primary" type="submit">החלפה</button><button class="btn" type="button" data-cancel>ביטול</button></div>
+    </form>`, (el, close) => {
+    el.querySelector("[data-cancel]").addEventListener("click", () => close(null));
+    el.querySelector("form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      try {
+        await api("/auth/password", { method: "POST", body: Object.fromEntries(new FormData(e.target)) });
+        close(true);
+      } catch (err) {
+        const box = el.querySelector(".alert");
+        box.hidden = false;
+        box.textContent = err.message;
+      }
+    });
+  });
+}
+
 /** Front elevation of a configuration as SVG. Walk-in walls are drawn unfolded side by side. */
 export function elevationSVG(data, { width = 260, mark = [] } = {}) {
   const gap = 120, H = data.height;

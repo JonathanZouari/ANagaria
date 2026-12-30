@@ -63,7 +63,16 @@ async function orderDetail(id) {
         <div class="thumb">${elevationSVG(o.current.data, { width: 340 })}</div>${specTable(specRows(o.current.data, names))}</div>
       <div class="card" style="flex:1;min-width:280px"><h3>הצעת מחיר</h3>${priceLines(o.current.quote)}
         ${o.payment ? `<p class="small" style="margin-top:10px">תשלום: ${esc(o.payment.status)} · ${money(o.payment.amount, o.payment.currency)} · גרסה ${o.payment.version}</p>` : ""}</div>
-    </div>${actions}`;
+    </div>${["PAYMENT_PENDING", "PAID"].includes(o.status) ? `<p><button class="btn" data-pdf>הורדת PDF לנגר</button></p>` : ""}${actions}`;
+  view.querySelector("[data-pdf]")?.addEventListener("click", async (e) => {
+    e.target.disabled = true;
+    try {
+      const url = URL.createObjectURL(await api(`/admin/orders/${o.id}/pdf`, { blob: true }));
+      Object.assign(document.createElement("a"), { href: url, download: `order-${o.id}-v${o.current.version}.pdf` }).click();
+      setTimeout(() => URL.revokeObjectURL(url), 10000);
+    } catch (err) { toast(err.message); }
+    e.target.disabled = false;
+  });
   view.querySelector("[data-approve]")?.addEventListener("click", async (e) => {
     e.target.disabled = true;
     try {
