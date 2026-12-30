@@ -1,7 +1,7 @@
 // Catalog list with side filters (U07).
 import { api } from "./api.js";
 import { compareRows, MAX_PICK, MIN_PICK, togglePick } from "./compare.js";
-import { cm, ltr, elevationSVG, esc, footer, header, LABELS, money } from "./ui.js";
+import { announce, cm, ltr, elevationSVG, esc, footer, header, LABELS, money } from "./ui.js";
 
 header("catalog");
 footer();
@@ -77,6 +77,8 @@ function compareTable() {
       ${r.values.map((v) => `<td class="${r.label === "מחיר" ? "price" : ""}">${esc(v)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
 }
 
+const pickedText = () => `נבחרו ${picked.length} מתוך ${MAX_PICK} דגמים${picked.length < MIN_PICK ? ". בחרו עוד דגם כדי להשוות" : ""}`;
+
 /** Updates checkboxes, the bottom bar and the table in place, so keyboard focus stays where it is. */
 function syncCompare() {
   if (picked.length < MIN_PICK) comparing = false;
@@ -88,7 +90,7 @@ function syncCompare() {
   const bar = document.getElementById("compare-bar");
   bar.hidden = picked.length === 0;
   document.body.classList.toggle("has-compare-bar", picked.length > 0);
-  bar.innerHTML = picked.length ? `<span role="status">נבחרו ${picked.length} מתוך ${MAX_PICK} דגמים${picked.length < MIN_PICK ? ". בחרו עוד דגם כדי להשוות" : ""}</span>
+  bar.innerHTML = picked.length ? `<span>${pickedText()}</span>
     <button type="button" class="btn primary sm" data-compare ${picked.length < MIN_PICK ? "disabled" : ""}>${comparing ? "עדכון ההשוואה" : "השוואה"}</button>
     <button type="button" class="btn sm" data-pick-clear>ניקוי הבחירה</button>` : "";
   const panel = document.getElementById("compare");
@@ -101,6 +103,7 @@ function syncCompare() {
 function pick(id) {
   picked = togglePick(picked, id);
   syncCompare();
+  announce(pickedText());
 }
 
 document.addEventListener("change", (e) => { if (e.target.matches("[data-pick]")) pick(Number(e.target.dataset.pick)); });
@@ -115,10 +118,11 @@ document.addEventListener("click", (e) => {
     title.focus({ preventScroll: true });
   }
   if (t.hasAttribute("data-compare-close")) { comparing = false; syncCompare(); document.querySelector("[data-compare]")?.focus(); }
-  if (t.hasAttribute("data-pick-clear")) { picked = []; syncCompare(); }
+  if (t.hasAttribute("data-pick-clear")) { picked = []; syncCompare(); announce("הבחירה נוקתה"); }
   if (t.hasAttribute("data-unpick")) {
     picked = picked.filter((id) => id !== Number(t.dataset.unpick));
     syncCompare();
+    announce(pickedText());
     (document.getElementById("compare-title") || document.querySelector("#results input"))?.focus();
   }
 });

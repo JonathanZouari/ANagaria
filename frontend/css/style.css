@@ -164,3 +164,4 @@ table.cmp tr.diff td { font-weight: 700; }
                padding: 12px 5vw; background: var(--bg); border-top: 2px solid var(--gr); box-shadow: 0 -6px 20px rgba(0,0,0,.12); }
 .compare-bar > span { flex: 1; min-width: 200px; font-weight: 500; }
 body.has-compare-bar { padding-bottom: 84px; }
+html:has(body.has-compare-bar) { scroll-padding-bottom: 84px; }  /* a focused control is never hidden behind the bar */
