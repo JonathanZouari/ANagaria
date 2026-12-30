@@ -15,8 +15,9 @@ async function openDesigner(page) {
 
 test("ההשוואה לא משנה את העיצוב, ורק הבחירה מחילה חלופה אחת", async ({ page }) => {
   const patches = await openDesigner(page);
-  await trigger(page).click();
+  await trigger(page).dblclick();  // one dialog, opened at its top
   await expect(dialog(page).locator(".compare-card")).toHaveCount(2);
+  await expect(dialog(page).getByRole("heading", { name: "השוואת עיצובים" })).toBeInViewport({ ratio: 1 });
   await expect(dialog(page).locator(".compare-card .price")).toHaveText([/₪/, /₪/]);
   await dialog(page).getByRole("button", { name: "ביטול" }).click();
   await expect(dialog(page)).toHaveCount(0);
@@ -54,8 +55,28 @@ test("השוואה של נועה: התשובה כבר מוצגת כשהחלון 
   await page.keyboard.press("Enter");
   await expect(dialog(page)).toBeVisible();
   await expect(page.locator(".msg.noa").last()).toHaveText("הנה שתי אפשרויות.");
+  const wood = await dialog(page).locator(".compare-image").evaluateAll((els) => els.map((el) => getComputedStyle(el).borderTopColor));
+  expect(wood[0]).not.toBe(wood[1]);  // the pictures show the material being compared
   await pick(page, "אגוז").click();
   await expect(page.locator(".toast")).toContainText("החלופה שנבחרה הוחלה");
+});
+
+test("השוואה שמגיעה באיחור מחכה לסגירת חלון פתוח אחר", async ({ page }) => {
+  await openDesigner(page);
+  let release;
+  const held = new Promise((r) => { release = r; });
+  await page.route("**/compare", async (route) => { await held; await route.continue(); });
+  await trigger(page).click();
+  await page.locator('[data-act="save"]').click();
+  const signIn = page.getByRole("dialog", { name: "הרשמה ושמירה" });
+  await expect(signIn).toBeVisible();
+  const answered = page.waitForResponse("**/compare");
+  release();
+  await answered;
+  await page.waitForTimeout(500);
+  await expect(dialog(page)).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(dialog(page)).toBeVisible();
 });
 
 test("עיצוב שנשלח לנגר: אין כפתור השוואה", async ({ page }) => {

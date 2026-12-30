@@ -23,7 +23,7 @@ class ChangeIn(BaseModel):
     expected_version: int = Field(ge=1)
     op: str = Field(max_length=40)
     args: dict[str, Any] = Field(default_factory=dict)
-    expected_pricing_version: int | None = Field(default=None, ge=1)
+    expected_total: float | None = None  # the price the customer saw when choosing; a different one is refused
 
 
 class Alternative(BaseModel):
@@ -87,11 +87,9 @@ def read(config_id: str, user: User | None = Depends(optional_user), x_guest_tok
 def change(config_id: str, body: ChangeIn, user: User | None = Depends(optional_user),
            x_guest_token: str | None = Header(default=None), db: Session = Depends(get_db)):
     conf = services.load_config(db, config_id, user, x_guest_token, write=True)
-    if body.expected_pricing_version is not None:
-        from ..rules import active_rules
-        from ..security import error
-        if active_rules(db, "pricing").version != body.expected_pricing_version:
-            raise error(409, "stale_pricing", "המחיר השתנה. יש לבצע השוואה מחדש.")
+    if body.expected_total is not None and body.expected_version == conf.version:
+        if services.preview(db, conf, body.op, body.args)["quote"]["total"] != body.expected_total:
+            raise error(409, "stale_price", "המחיר השתנה. יש לבצע השוואה מחדש.")
     source = "admin" if user and user.role == "admin" and conf.owner_id != user.id else "manual"
     conf = services.mutate(db, conf, body.expected_version, body.op, body.args, user, source)
     return services.view(db, conf)

@@ -44,6 +44,7 @@ How you work:
 
 SYSTEM += """
 For requests to compare or show alternatives, use compare_designs with two independent changes from the current design.
+Its args are the same as those of the tool named in op: 1-based cells and walls, lengths in centimetres.
 Never use mutation tools to create a comparison. The customer chooses in the interface. Do not apply either option yourself."""
 
 N = {"type": "integer"}
@@ -74,7 +75,8 @@ TOOLS: list[dict[str, Any]] = [
      "input_schema": {"type": "object", "properties": {"alternatives": {"type": "array", "minItems": 2, "maxItems": 2,
        "items": {"type": "object", "properties": {"label": {"type": "string"},
          "op": {"type": "string", "enum": ["set_appearance", "update_cell", "set_dimensions", "apply_template"]},
-         "args": {"type": "object", "additionalProperties": True}}, "required": ["label", "op", "args"]}}},
+         "args": {"type": "object", "additionalProperties": True,
+                  "description": "The same arguments as the tool named in op (width_cm, height_cm, depth_cm; 1-based cell and wall)"}}, "required": ["label", "op", "args"]}}},
        "required": ["alternatives"]}},
     {"name": "get_order_status", "description": "Status of the signed-in customer's orders (review, revision, payment).",
      "input_schema": {"type": "object", "properties": {}}},
@@ -119,6 +121,19 @@ class Gateway:
     def _idx(value: Any) -> int:
         return int(value) - 1 if value is not None else 0
 
+    @classmethod
+    def _op_args(cls, name: str, a: dict) -> dict:
+        """Tool arguments (1-based, centimetres) → apply_op arguments (0-based, millimetres)."""
+        if name == "set_dimensions":
+            args = {k: int(round(float(a[f"{k}_cm"]) * 10)) for k in ("width", "height", "depth") if a.get(f"{k}_cm") is not None}
+            return {**args, "wall": cls._idx(a.get("wall"))}
+        if name == "apply_template":
+            return {"name": a.get("name"), "wall": cls._idx(a["wall"]) if a.get("wall") else None}
+        if name == "update_cell":
+            args = {k: a[k] for k in ("kind", "shelves", "drawers") if a.get(k) is not None}
+            return {**args, "cell": cls._idx(a.get("cell")), "wall": cls._idx(a.get("wall"))}
+        return {k: a[k] for k in ("material", "doors", "mirror", "handle") if a.get(k) is not None}  # set_appearance
+
     def run(self, name: str, a: dict) -> dict:
         if name == "compare_designs":
             from .routes.configs import CompareIn
@@ -128,7 +143,10 @@ class Gateway:
             self.db.refresh(self.conf)
             if self.conf.locked:
                 raise ValueError("העיצוב נעול לשינויים")
-            self.comparison = services.compare(self.db, self.conf, [x.model_dump() for x in alternatives])
+            if any(x.op == "update_cell" and x.args.get("cell") is None for x in alternatives):
+                raise ValueError("חסר מספר תא")
+            self.comparison = services.compare(self.db, self.conf, [
+                {"label": x.label, "op": x.op, "args": self._op_args(x.op, x.args)} for x in alternatives])
             # Keep full previews out of the persisted conversation history.
             return {"ok": True, "message": "החלופות מוכנות לבחירה בממשק",
                     "options": [{"label": x["label"], "quote": x["quote"]} for x in self.comparison["options"]]}
@@ -140,19 +158,10 @@ class Gateway:
                     "templates": {"mixed": "משולב", "hang": "בעיקר תלייה", "shelves": "מדפים", "drawers": "מגירות"},
                     "ranges_cm": {k: [v / 10 for v in c[k]] for k in ("width", "height", "depth")},
                     "max_shelves_or_drawers_per_cell": c["max_count"]}
-        if name == "set_dimensions":
-            args = {k: int(round(float(a[f"{k}_cm"]) * 10)) for k in ("width", "height", "depth") if a.get(f"{k}_cm") is not None}
-            return self._mutate("set_dimensions", {**args, "wall": self._idx(a.get("wall"))})
+        if name in {"set_dimensions", "apply_template", "update_cell", "set_appearance"}:
+            return self._mutate(name, self._op_args(name, a))
         if name == "set_category":
             return self._mutate("set_category", {"category": a.get("category"), "walls": a.get("walls") or 2})
-        if name == "apply_template":
-            return self._mutate("apply_template", {"name": a.get("name"),
-                                                   "wall": self._idx(a["wall"]) if a.get("wall") else None})
-        if name == "update_cell":
-            args = {k: a[k] for k in ("kind", "shelves", "drawers") if a.get(k) is not None}
-            return self._mutate("update_cell", {**args, "cell": self._idx(a.get("cell")), "wall": self._idx(a.get("wall"))})
-        if name == "set_appearance":
-            return self._mutate("set_appearance", {k: a[k] for k in ("material", "doors", "mirror", "handle") if a.get(k) is not None})
         if name == "apply_fix":
             self.db.refresh(self.conf)
             issues = services.evaluate(self.db, self.conf.data)["issues"]
@@ -200,6 +209,7 @@ def run_turn(history: list, gateway: Gateway) -> tuple[list, str]:
             cache_control={"type": "ephemeral"},
         )
         if response.stop_reason == "refusal":
+            gateway.comparison = None
             return history, "מצטערת, אני לא יכולה לעזור בבקשה הזו. אפשר להמשיך לעצב ידנית או לשאול משהו אחר על הארון."
         messages.append({"role": "assistant", "content": [b.model_dump(mode="json", exclude_none=True) for b in response.content]})
         tool_uses = [b for b in response.content if b.type == "tool_use"]
