@@ -69,10 +69,10 @@ async function start() {
 // Task 25: Noa points at the cells she talks about. The first time in a visit she introduces herself before.
 const NOA_INTRO = "שלום, אני נועה! מעכשיו אראה לכם על הארון כל תא שאני מדברת עליו.";
 let introduced = false;
-function onPoint(cells) {
+function onPoint(cells, { motion } = {}) {
   const intro = cells.length && !introduced;
   if (intro) introduced = true;
-  viewer.pointAt(cells, { intro });
+  viewer.pointAt(cells, { intro, motion });
   return intro ? NOA_INTRO : null;
 }
 

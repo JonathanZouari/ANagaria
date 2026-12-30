@@ -686,15 +686,17 @@ export class Viewer {
   /**
    * Light the given cells (0-based { wall, cell }) and dim the rest, until the next call. With motion allowed, Noa's 3D
    * figure walks to each cell in turn and points while the camera moves close, then the camera goes back.
+   * motion: walk and move the camera (default: unless the customer asked for less motion).
    * intro: she first greets the customer, standing in front of the wardrobe (the first time she appears). [] clears.
    */
-  pointAt(cells, { intro = false } = {}) {
+  pointAt(cells, { intro = false, motion = !REDUCED() } = {}) {
+    this.noaMotion = motion;
     const valid = (cells || []).filter((c) => this.data?.walls[c.wall]?.cells[c.cell]);
     this._endNoa();
     this.spot = valid.length ? { cells: valid, i: 0 } : null;
     this._spotMarks();
     if (!this.spot) { this._camBack(); return false; }
-    if (REDUCED() || this.run || this.mode === "lines") return false;  // only the light: no walking, no camera
+    if (!motion || this.run || this.mode === "lines") return false;  // only the light: no walking, no camera
     const noa = makeNoa();
     this.spotGroup.add(noa);
     this.noaRun = { noa, t: 0, stage: intro ? "intro" : "walk", stageT: 0, from: null, camBack: true };
@@ -788,7 +790,7 @@ export class Viewer {
   _camBack() { if (this.data && this.hits?.length) { const pose = this._fitPose(); this._tween(pose.target, pose.position); } }
 
   _tween(target, position) {
-    if (REDUCED()) return;
+    if (!this.noaMotion) return;
     this.camTween = { t0: performance.now(), ms: 900, fromT: this.controls.target.clone(), fromP: this.camera.position.clone(), target, position };
   }
 
