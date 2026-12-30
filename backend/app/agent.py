@@ -24,6 +24,7 @@ from .security import RateLimiter, client_ip, error, optional_user
 log = logging.getLogger("agent")
 router = APIRouter()
 limiter = RateLimiter(settings.AI_RATE_PER_MINUTE)
+STAFF_PREFIX = "staff."  # "." never appears in a generated id, so a customer's id cannot look like this
 MAX_HISTORY = 80  # messages; a longer conversation starts fresh rather than being trimmed mid tool-pair
 
 SYSTEM = """You are Noa (נועה), the digital design assistant of a carpentry business that builds custom wardrobes and walk-in closets. You are an AI, not the carpenter; say so if asked.
@@ -205,9 +206,12 @@ def chat(body: ChatIn, request: Request, user: User | None = Depends(optional_us
     limiter.check(f"{client_ip(request)}:{user.id if user else 'guest'}")
     conf = services.load_config(db, body.config_id, user, x_guest_token)
 
+    # Only the customer continues the customer's conversation. The carpenter gets a separate one on the same design.
+    prefix = "" if services.is_owner(conf, user, x_guest_token) else STAFF_PREFIX
     convo = db.get(Conversation, body.conversation_id) if body.conversation_id else None
-    if convo is None or convo.config_id != conf.id or len(convo.messages) > MAX_HISTORY:
-        convo = Conversation(id=secrets.token_urlsafe(12), config_id=conf.id, messages=[])
+    if (convo is None or convo.config_id != conf.id or convo.id.startswith(STAFF_PREFIX) != bool(prefix)
+            or len(convo.messages) > MAX_HISTORY):
+        convo = Conversation(id=prefix + secrets.token_urlsafe(12), config_id=conf.id, messages=[])
         db.add(convo)
 
     summary = design_summary(services.view(db, conf))

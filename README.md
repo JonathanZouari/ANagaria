@@ -23,6 +23,14 @@ Without them, the designer works manually and Noa reports that she is unavailabl
 
 Tests: `cd backend && .venv/Scripts/python -m pytest -q` (domain rules, pricing, permissions, order/revision/payment flow, agent gateway with a fake Claude).
 
+The database access rules exist only in Postgres, so `tests/test_rls.py` is skipped unless you point the suite at a **local**
+server. It creates throwaway databases and drops them at the end:
+
+```bash
+brew install postgresql@17 && brew services start postgresql@17      # macOS; any local Postgres 17 works
+cd backend && TEST_POSTGRES_URL=postgresql://localhost:5432/postgres .venv/bin/python -m pytest -q
+```
+
 Noa's behaviour evals: `cd backend && .venv/Scripts/python -m tests.evals` (calls the real Claude API, so every run costs money; see `backend/tests/evals/README.md`).
 
 ## How it fits together
@@ -37,6 +45,26 @@ Noa's behaviour evals: `cd backend && .venv/Scripts/python -m tests.evals` (call
 - **Agent** (`agent.py`). Claude (`claude-opus-5-5`, server-side refusal fallback) with a fixed tool list that only calls
   the same mutation path. Tool results, not the model, decide whether something changed. Rate limited per IP.
 - **Voice** uses the browser's speech recognition/synthesis (he-IL) and the same agent endpoint.
+
+## Database schema and access
+
+- **SQLite** (local): tables are created on startup, as before.
+- **Postgres** (Supabase): the server never creates or changes tables. It refuses to start until the migrations are current.
+
+```bash
+cd backend                                   # with DATABASE_URL set to the target database
+python -m app.migrate upgrade                # new or versioned database; Railway runs this before each deploy
+python -m app.migrate adopt                  # once, for a database created before migrations existed; then run upgrade
+alembic upgrade head --sql                   # print the SQL without connecting (add 0001:head for an adopted database)
+alembic revision --autogenerate -m "..."     # after changing app/db.py; review the file before committing
+```
+
+Only the server talks to the database. Migration `0003` removes every privilege of the Supabase API roles (`anon`,
+`authenticated`, `service_role`), including on tables created later, and turns RLS on everywhere. **Every new table needs
+`alter table ... enable row level security` in its migration**; `tests/test_rls.py` fails without it. Quotes, design versions,
+reviews, acceptances, payment events and the audit log are append-only: the database rejects updates and deletes, also from
+the server. The server itself still connects as the table owner, which bypasses RLS; customer isolation inside the
+server is enforced in code until stage 2 gives it a restricted role.
 
 ## Railway (D21)
 
@@ -58,4 +86,4 @@ See `backend/.env.example`. Nothing has been deployed yet.
 - **T10:** no email/SMS notifications; customers see revisions and payment links in the portal.
 - **T15:** no reject/cancel/refund flow.
 - **U04:** UI strings are Hebrew in place, not yet extracted for translation.
-- **Not built:** image upload for catalog (Supabase Storage), DB migrations (uses `create_all`), mobile designer layout (U19).
+- **Not built:** image upload for catalog (Supabase Storage), mobile designer layout (U19).

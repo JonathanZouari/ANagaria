@@ -1,14 +1,21 @@
 import os
 import tempfile
 
-_db = os.path.join(tempfile.mkdtemp(), "test.db")
-os.environ.update(DATABASE_URL=f"sqlite:///{_db}", APP_ENV="development", ADMIN_EMAIL="admin@example.com",
+from . import pg
+
+# SQLite by default. With TEST_POSTGRES_URL the whole suite runs on a throwaway, migrated Postgres database.
+_url = pg.create_database() if pg.SERVER else f"sqlite:///{os.path.join(tempfile.mkdtemp(), 'test.db')}"
+os.environ.update(DATABASE_URL=_url, APP_ENV="development", ADMIN_EMAIL="admin@example.com",
                   ADMIN_PASSWORD="admin-pass-123", AI_RATE_PER_MINUTE="1000")
 
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
+from app import migrate  # noqa: E402
 from app.main import app  # noqa: E402
+
+if pg.SERVER:
+    migrate.manage("upgrade")
 
 
 @pytest.fixture(scope="session")
