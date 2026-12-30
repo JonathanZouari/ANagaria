@@ -1,6 +1,7 @@
 // Designer controller. One configuration state (the server's latest view) drives panel, price, 3D and Noa (FR-09).
 import { api, auth, guest } from "./api.js";
 import { createChat } from "./chat.js";
+import { clampHour, DAY_END, DAY_START, hourLabel, hourName, isNight, MOMENTS, NOON, PLAY_MS, playHour } from "./daylight.js";
 import { renderPrice, renderStep, STEPS } from "./panel.js";
 import { suggestionsFor } from "./suggestions.js";
 import { announce, authModal, esc, LOGO, modal, money, mountA11y, specRows, specTable, toast } from "./ui.js";
@@ -13,7 +14,7 @@ const $ = (sel) => document.querySelector(sel);
 const orderMode = auth.user?.role === "admin" && params.get("order") ? Number(params.get("order")) : null;
 
 let S = { view: null, options: null, step: Number(params.get("step")) || 1, visited: new Set([1]), selected: null,
-          mode: "wood", doorsOpen: true, clothes: true, night: false, order: null, materials: {} };
+          mode: "wood", doorsOpen: true, clothes: true, hour: NOON, dayHour: NOON, sky: false, order: null, materials: {} };
 const set = (patch) => { S = { ...S, ...patch }; render(); };
 
 let viewer, chat, queue = Promise.resolve();
@@ -125,10 +126,11 @@ function render() {
   $("#doors-btn").textContent = S.doorsOpen ? "סגירת דלתות" : "פתיחת דלתות";
   $("#clothes-btn").textContent = S.clothes ? "הסתרת בגדים" : "הצגת בגדים";
   const lines = S.mode === "lines";  // the line drawing has no lighting, so the switch rests there
-  $("#light-btn").setAttribute("aria-pressed", String(S.night));
   $("#light-btn").disabled = lines;
-  $(".stage").classList.toggle("night", S.night && !lines);
-  viewer.update(view.data, S.options.constraints, { selected: S.selected, mode: S.mode, doorsOpen: S.doorsOpen, clothes: S.clothes, night: S.night,
+  $("#day-bar").hidden = lines;
+  if (lines) stopDay();
+  showHour();
+  viewer.update(view.data, S.options.constraints, { selected: S.selected, mode: S.mode, doorsOpen: S.doorsOpen, clothes: S.clothes, hour: S.hour, sky: S.sky,
     badCells: view.issues.filter((i) => i.cell != null).map((i) => [i.wall, i.cell]) });
   describe(view);
   announcePrice(quote);
@@ -285,7 +287,78 @@ $("#build-btn").addEventListener("click", () => {
   announce(`ההרכבה התחילה: ${kinds.map((k) => STAGES[k]).join(", ")}`);
 });
 $("#clothes-btn").addEventListener("click", () => { S = { ...S, clothes: !S.clothes }; viewer.setClothes(S.clothes); render(); });
-$("#light-btn").addEventListener("click", () => { if (S.view) set({ night: !S.night }); });
+
+// "A day in ten seconds": display only, nothing is saved. `sky` stays off until the first use, so the regular view does not change.
+const range = $("#day-hour"), CALM = matchMedia("(prefers-reduced-motion: reduce)");
+const calm = () => CALM.matches || document.documentElement.classList.contains("a11y-calm");
+let dayRun = 0;  // animation frame of the automatic day, 0 when it is not running
+
+function showHour() {
+  const hour = clampHour(S.hour), label = hourLabel(hour), night = isNight(S.hour);
+  if (Number(range.value) !== hour) range.value = hour;
+  // During the automatic day a screen reader hears only a change of name, not every quarter of an hour.
+  if (!dayRun || !range.getAttribute("aria-valuetext")?.endsWith(hourName(hour))) range.setAttribute("aria-valuetext", label);
+  range.parentElement.style.setProperty("--at", (hour - DAY_START) / (DAY_END - DAY_START));
+  $("#day-label").textContent = label;
+  $("#light-btn").setAttribute("aria-pressed", String(night));
+  $(".stage").classList.toggle("night", night && S.mode !== "lines");
+  $(".stage").classList.toggle("sky", S.sky && S.mode !== "lines");
+  if (calm() && document.activeElement === $("#day-play")) range.focus();
+  $("#day-play").hidden = calm();
+}
+
+function setHour(hour, instant = false) {
+  if (!S.view) return;
+  S = { ...S, hour, sky: true, dayHour: instant || isNight(hour) ? S.dayHour : hour };  // the automatic day is not a choice to return to
+  viewer.setSky(true);
+  viewer.setHour(hour, { instant });
+  showHour();
+}
+
+function stopDay() {
+  if (!dayRun) return;
+  cancelAnimationFrame(dayRun);
+  dayRun = 0;
+  showHour();
+  $("#day-play").textContent = "הפעלת יממה";
+  $("#day-bar").classList.remove("playing");
+}
+
+/** A choice made by the visitor: it stops the automatic day. */
+function pickHour(hour, say = true) {
+  stopDay();
+  setHour(clampHour(hour));
+  if (say) announce(hourLabel(S.hour));
+}
+
+$("#day-moments").innerHTML = MOMENTS.map(([name, hour]) => `<button class="btn sm" type="button" data-hour="${hour}">${name}</button>`).join("");
+$("#day-moments").addEventListener("click", (e) => { const b = e.target.closest("[data-hour]"); if (b) pickHour(Number(b.dataset.hour)); });
+range.addEventListener("input", () => pickHour(Number(range.value), false));  // the slider itself is read aloud through aria-valuetext
+range.addEventListener("keydown", (e) => {
+  const by = { PageUp: 1, PageDown: -1 }[e.key];
+  if (by) { e.preventDefault(); pickHour(Number(range.value) + by, false); }
+});
+$("#day-play").addEventListener("click", () => {
+  if (!S.view) return;
+  if (dayRun) { stopDay(); setHour(clampHour(S.hour), true); return announce(`נעצר בשעה ${hourLabel(S.hour)}`); }
+  const back = S.dayHour;
+  setHour(DAY_START);  // glide to dawn first (0.8 seconds, as any change of hour), then ten seconds of day
+  S = { ...S, dayHour: back };
+  const start = performance.now() + 800;
+  const frame = (now) => {
+    if (calm()) return pickHour(S.hour);  // motion was turned off in the middle
+    if (now >= start) setHour(playHour(now - start), true);
+    if (now - start >= PLAY_MS) { stopDay(); return announce(`היממה הסתיימה. ${hourLabel(S.hour)}`); }
+    dayRun = requestAnimationFrame(frame);
+  };
+  $("#day-play").textContent = "עצירה";
+  $("#day-bar").classList.add("playing");
+  announce("היממה התחילה, עשר שניות מבוקר עד לילה");
+  dayRun = requestAnimationFrame(frame);
+});
+CALM.addEventListener("change", showHour);
+new MutationObserver(showHour).observe(document.documentElement, { attributeFilter: ["class"] });
+$("#light-btn").addEventListener("click", () => pickHour(isNight(S.hour) ? S.dayHour : 21, false));
 $("#fit-btn").addEventListener("click", () => viewer.fit());
 $("#photo-btn").addEventListener("click", async (e) => {
   if (!S.view) return;

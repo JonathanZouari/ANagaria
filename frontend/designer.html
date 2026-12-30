@@ -47,12 +47,25 @@
       <details class="describe" id="describe">
         <summary>תיאור הארון בטקסט</summary>
         <div class="body"><div id="describe-body"></div>
-          <p class="keys" id="stage-keys">שליטה במקלדת כשהתצוגה בפוקוס: חצים לסיבוב, + ו-− לזום, 0 למרכוז.</p></div>
+          <p class="keys" id="stage-keys">שליטה במקלדת כשהתצוגה בפוקוס: חצים לסיבוב, + ו-− לזום, 0 למרכוז. במחוון השעות: חצים לרבע שעה, Page Up ו-Page Down לשעה, Home ו-End לתחילת היום ולסופו.</p></div>
       </details>
       </div>
       <p class="build-stage" id="build-stage" aria-hidden="true" hidden></p>
-      <div class="issues" id="issues" role="alert"></div>
+      <div class="stage-foot">
+      <div class="day-bar" id="day-bar" role="group" aria-label="שעות היממה">
+        <div class="day-row">
+          <button class="btn sm" type="button" id="day-play">הפעלת יממה</button>
+          <div class="day-range">
+            <input type="range" id="day-hour" aria-label="שעה ביממה" min="6" max="22" step="0.25" value="12">
+            <span class="day-spark" aria-hidden="true"></span>
+          </div>
+          <output id="day-label" for="day-hour" aria-live="off"></output>
+        </div>
+        <div class="day-row" id="day-moments"></div>
+      </div>
       <p class="hint">גררו או השתמשו בחצים לסיבוב · גלגלת או +/− לזום · לחצו על תא לעריכה · התצוגה להמחשה בלבד, לא שרטוט ייצור</p>
+      </div>
+      <div class="issues" id="issues" role="alert"></div>
     </section>
     <aside class="chat" id="chat" aria-label="נועה, העוזרת הדיגיטלית"></aside>
   </main>
