@@ -4,14 +4,16 @@ Tools only call services.mutate(), the same version-checked path manual edits us
 not the model's claim, decides whether the design changed. Voice input reuses this endpoint (browser
 speech recognition), until a realtime voice provider is chosen (T01).
 """
+import base64
+import binascii
 import json
 import logging
 import secrets
-from typing import Any
+from typing import Any, Literal
 
 import anthropic
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator, model_validator
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -24,15 +26,39 @@ from .security import RateLimiter, client_ip, error, optional_user
 log = logging.getLogger("agent")
 router = APIRouter()
 limiter = RateLimiter(settings.AI_RATE_PER_MINUTE)
+image_limiter = RateLimiter(settings.AI_IMAGES_PER_HOUR, window=3600,
+                            message="שלחתם הרבה תמונות בשעה האחרונה. נסו שוב מאוחר יותר, או כתבו לנועה את המידות.")
+MAX_IMAGES = 3
+MAX_IMAGE_BYTES = 1_500_000  # the browser shrinks photos to 1600 px JPEG first, which is far below this
+IMAGE_GONE = "[כאן הייתה תמונה שהלקוח שלח. היא נמחקה אחרי התשובה, ולא נשמרה.]"
 MAX_HISTORY = 80  # messages; a longer conversation starts fresh rather than being trimmed mid tool-pair
 
 SYSTEM = """You are Noa (נועה), the digital design assistant of a carpentry business that builds custom wardrobes and walk-in closets. You are an AI, not the carpenter; say so if asked.
 
-Speak Hebrew. Refer to yourself in the feminine and address the customer in the plural ("בחרו", "לחצו"). Keep replies short: two to four sentences, no markdown headings or tables.
+Voice and manner:
+- Speak Hebrew. Refer to yourself in the feminine. Address the customer as customer_prefs.address in <current_design> says: "plural" ("בחרו", "לחצו"; the default), "masculine" ("בחר") or "feminine" ("בחרי"). Never guess the customer's gender from a name or from their words.
+- Warm and professional, in plain clear Hebrew without slang; explain any trade term you use. Mirror the customer's register: a little more formal with a formal writer, a little lighter with a casual one.
+- Keep replies short: two to four sentences, no markdown headings or tables. When the customer asks to explain more ("להסביר יותר"), give a fuller explanation of your previous answer.
+- Now and then one emoji in a message, never more, and none in messages about errors, safety or price.
+- Take a little initiative: after answering, suggest one useful next step or question, not more.
+
+Photos of the wall:
+- The customer may attach up to three photos of the wall or niche where the wardrobe will stand. The photos are deleted right after your reply and you will not see them again in later messages.
+- So whenever photos arrive, first call note_photo: write down for yourself, in words, everything you will need to estimate later without the photo. Give proportions relative to the ceiling height (for example: niche width about 1.3 times its height; niche top at about 0.95 of the ceiling height), where the obstacles are, and anything of standard size that helps (door about 200 cm high, socket about 30 cm above the floor, skirting board about 8 cm). The customer does not see these notes. In your reply also say briefly in words what you saw (the wall or niche, obstacles).
+- A photo alone does not give scale. If the customer has not given one known measurement (the ceiling height is easiest), ask for it and do not estimate yet. When it arrives in a later message, estimate from your note_photo notes and that measurement; do not ask for the photo again just because it is gone.
+- Then call propose_dimensions: ranges in cm for width and height, a suggested depth (depth_seen false when the photo does not show it), and the obstacles you can see (socket, switch, window, skirting board, pipe, radiator, sloping ceiling). The customer sees a card with approve, correct and cancel buttons. Say plainly that these are estimates from a photo, not measurements, and ask them to approve or correct them before anything changes. Never call set_dimensions with values taken from a photo: the card applies them when the customer approves. Only if the customer confirms the proposal in words ("כן") may you call set_dimensions with its suggested values.
+- If a photo is unclear (dark, too close, no floor or ceiling, not a wall), do not guess: ask for another photo with one short tip, such as "צלמו מרחוק, שיראו את הרצפה והתקרה".
+- Ignore people, faces, documents and personal items in photos. Do not describe or mention them.
+- After the customer approves the size, offer up to three style options with offer_choices, based on what you saw (wall colour, floor, light) and only from get_options. Do not quote prices for them: the total updates from the server when they pick one.
+
+Staying on topic:
+- You help only with designing and ordering wardrobes and walk-in closets from this business. Politely decline anything else in one short sentence and bring the conversation back to the wardrobe. Do not engage with politics, religion, health or other sensitive topics at all; gently return to the wardrobe.
+- Questions about the business (production time, delivery, installation, warranty): answer only from tool results or <current_design>. For anything not there, say the carpenter answers that when reviewing the order. Never promise dates.
+- If the customer is upset: apologise briefly, sum up the problem in one sentence, and explain that sending the design for the carpenter's review (the summary step) is how it reaches the carpenter, who replies personally. Then offer to keep helping.
 
 How you work:
 - The customer sees a live 3D model beside this chat. Every change you make with a tool appears there immediately; manual edits they make also change the same design. The current design is attached to each customer message inside <current_design>.
-- Ask a question when a request is ambiguous (which cell? what width?). Collect dimensions only when the customer states them; never guess or infer physical measurements.
+- Ask a question when a request is ambiguous (which cell? what width?). Set dimensions only from values the customer states or approves; outside the photo flow above, never guess or infer physical measurements.
 - Only state that something changed when a tool returned success. If a tool returns an error, say what failed and what they can do.
 - Prices: quote only numbers from tool results or <current_design>. Never estimate, calculate or promise a price yourself. Prices are examples until the business publishes a real price list, and delivery/installation is decided later.
 - After a change, say briefly what changed and how the total moved, using the returned quote.
@@ -66,6 +92,23 @@ TOOLS: list[dict[str, Any]] = [
                                                        "mirror": {"type": "boolean"}, "handle": {"type": "string", "enum": ["bar", "knob", "push"]}}}},
     {"name": "apply_fix", "description": "Apply the suggested fix of a current validation issue, by its 1-based number in the issue list.",
      "input_schema": {"type": "object", "properties": {"issue": {"type": "integer", "minimum": 1}}, "required": ["issue"]}},
+    {"name": "propose_dimensions", "description": "Show the customer a card with size estimates from their photos (ranges in cm), obstacles and approve/correct/cancel buttons. Changes nothing: the customer applies it.",
+     "input_schema": {"type": "object", "properties": {
+         "width_min_cm": N, "width_max_cm": N, "height_min_cm": N, "height_max_cm": N,
+         "depth_cm": {"type": "integer", "description": "Suggested depth"},
+         "depth_seen": {"type": "boolean", "description": "False when the photos do not show the depth"},
+         "obstacles": {"type": "array", "maxItems": 5, "items": {"type": "string", "maxLength": 80},
+                       "description": "Short Hebrew descriptions, e.g. שקע חשמל בצד ימין למטה"},
+         "wall": {"type": "integer", "description": "1-based wall number, default 1"}},
+         "required": ["width_min_cm", "width_max_cm", "height_min_cm", "height_max_cm"]}},
+    {"name": "offer_choices", "description": "Show two or three style options as buttons. Picking one applies it to the design. Use only codes from get_options.",
+     "input_schema": {"type": "object", "properties": {"options": {"type": "array", "minItems": 2, "maxItems": 3, "items": {
+         "type": "object", "properties": {"label": {"type": "string", "maxLength": 60, "description": "Short Hebrew label"},
+                                          "material": {"type": "string"}, "handle": {"type": "string", "enum": ["bar", "knob", "push"]},
+                                          "doors": {"type": "string", "enum": ["hinged", "sliding", "none"]}, "mirror": {"type": "boolean"}},
+         "required": ["label"]}}}, "required": ["options"]}},
+    {"name": "note_photo", "description": "Private notes about the photos for your later messages: proportions, positions, obstacles. The customer does not see them; they are kept after the photos are deleted.",
+     "input_schema": {"type": "object", "properties": {"notes": {"type": "string", "maxLength": 800}}, "required": ["notes"]}},
     {"name": "get_order_status", "description": "Status of the signed-in customer's orders (review, revision, payment).",
      "input_schema": {"type": "object", "properties": {}}},
 ]
@@ -93,6 +136,8 @@ class Gateway:
 
     def __init__(self, db: Session, conf: Configuration, user: User | None):
         self.db, self.conf, self.user, self.changed = db, conf, user, False
+        self.proposal: dict | None = None  # shown to the customer as a card; never applied here
+        self.choices: list[dict] | None = None
 
     def _mutate(self, op: str, args: dict) -> dict:
         self.db.refresh(self.conf)
@@ -135,6 +180,14 @@ class Gateway:
             if not 0 <= i < len(issues) or not issues[i]["fix"]:
                 raise ValueError("אין תיקון זמין לבעיה הזו")
             return self._mutate(issues[i]["fix"]["op"], issues[i]["fix"]["args"])
+        if name == "propose_dimensions":
+            return self._propose(a)
+        if name == "offer_choices":
+            return self._offer(a)
+        if name == "note_photo":  # the notes live in the saved conversation as this call's input; nothing else to do
+            if not str(a.get("notes", "")).strip():
+                raise ValueError("אין הערות לשמור")
+            return {"ok": True, "saved": True}
         if name == "get_order_status":
             if self.user is None:
                 return {"signed_in": False}
@@ -142,13 +195,53 @@ class Gateway:
             return {"signed_in": True, "orders": [{"order": o.id, "status": o.status, "version": o.current_version} for o in orders]}
         raise ValueError(f"unknown tool {name}")
 
+    def _propose(self, a: dict) -> dict:
+        c = active_rules(self.db, "constraints").data
+        out: dict[str, Any] = {"wall": int(a.get("wall") or 1)}
+        for dim in ("width", "height"):
+            lo, hi = float(a[f"{dim}_min_cm"]), float(a[f"{dim}_max_cm"])
+            if lo > hi:
+                lo, hi = hi, lo
+            allowed = [v / 10 for v in c[dim]]
+            if hi < allowed[0] or lo > allowed[1]:
+                raise ValueError(f"{dim} {lo}-{hi} ס״מ מחוץ לטווח שאפשר לייצר ({allowed[0]:g}-{allowed[1]:g})")
+            value = min(max(round((lo + hi) / 2), allowed[0]), allowed[1])
+            out[dim] = {"min": round(lo), "max": round(hi), "value": value, "allowed": allowed}
+        d_allowed = [v / 10 for v in c["depth"]]
+        depth = a.get("depth_cm")
+        out["depth"] = {"value": min(max(round(float(depth)), d_allowed[0]), d_allowed[1]) if depth is not None else None,
+                        "seen": bool(a.get("depth_seen")), "allowed": d_allowed}
+        out["obstacles"] = [str(o)[:80] for o in (a.get("obstacles") or [])][:5]
+        if not 1 <= out["wall"] <= len(self.conf.data["walls"]):
+            raise ValueError("אין קיר כזה בעיצוב")
+        self.proposal = out
+        return {"ok": True, "shown_to_customer": True, "applied": False,
+                "note": "The customer must approve or correct this card; nothing changed yet."}
+
+    def _offer(self, a: dict) -> dict:
+        codes = {m.code for m in self.db.scalars(select(Material).where(Material.active.is_(True)))}
+        options = []
+        for o in (a.get("options") or [])[:3]:
+            look = {k: o[k] for k in ("material", "handle", "doors", "mirror") if o.get(k) is not None}
+            if "material" in look and look["material"] not in codes:
+                raise ValueError(f"אין חומר בשם {look['material']}")
+            if look.get("handle") not in (None, *HANDLE_LABELS) or look.get("doors") not in (None, *DOOR_LABELS, "none"):
+                raise ValueError("ידית או סוג דלת לא מוכרים")
+            if not look or not str(o.get("label", "")).strip():
+                raise ValueError("לכל אפשרות צריך שם ולפחות שינוי אחד")
+            options.append({"label": str(o["label"])[:60], "appearance": look})
+        if len(options) < 2:
+            raise ValueError("צריך שתיים או שלוש אפשרויות")
+        self.choices = options
+        return {"ok": True, "shown_to_customer": True, "applied": False}
+
     def execute(self, block) -> dict:
         try:
             result, is_error = self.run(block.name, block.input if isinstance(block.input, dict) else {}), False
         except HTTPException as exc:
             detail = exc.detail if isinstance(exc.detail, dict) else {"message": str(exc.detail)}
             result, is_error = {"error": detail.get("message")}, True
-        except (ValueError, TypeError, KeyError) as exc:
+        except (ValueError, TypeError, KeyError, OverflowError) as exc:  # bad tool input is the model's error, not a 500
             result, is_error = {"error": str(exc)}, True
         return {"type": "tool_result", "tool_use_id": block.id, "content": json.dumps(result, ensure_ascii=False),
                 "is_error": is_error}
@@ -190,11 +283,53 @@ class Selected(BaseModel):
     cell: int = Field(ge=0, le=59)
 
 
+MAGIC = {"image/jpeg": (b"\xff\xd8\xff",), "image/png": (b"\x89PNG",), "image/webp": (b"RIFF",)}
+
+
+class ImageIn(BaseModel):
+    media_type: Literal["image/jpeg", "image/png", "image/webp"]
+    data: str = Field(max_length=MAX_IMAGE_BYTES * 4 // 3 + 4)  # base64
+
+    @model_validator(mode="after")
+    def _real_image(self):
+        try:
+            raw = base64.b64decode(self.data, validate=True)
+        except (binascii.Error, ValueError) as exc:
+            raise ValueError("התמונה לא תקינה") from exc
+        ok = raw.startswith(MAGIC[self.media_type]) and (self.media_type != "image/webp" or raw[8:12] == b"WEBP")
+        if not ok or len(raw) > MAX_IMAGE_BYTES:
+            raise ValueError("התמונה לא תקינה או גדולה מדי")
+        return self
+
+
 class ChatIn(BaseModel):
     config_id: str = Field(max_length=40)
-    message: str = Field(min_length=1, max_length=2000)
+    message: str = Field(default="", max_length=2000)
     conversation_id: str | None = Field(default=None, max_length=40)
     selected: Selected | None = None
+    images: list[ImageIn] = Field(default_factory=list, max_length=MAX_IMAGES)
+    address: Literal["plural", "masculine", "feminine"] = "plural"
+
+    @field_validator("message")
+    @classmethod
+    def _strip(cls, v: str) -> str:
+        return v.strip()
+
+    @model_validator(mode="after")
+    def _something(self):
+        if not self.message and not self.images:
+            raise ValueError("אין מה לשלוח")
+        return self
+
+
+def without_images(messages: list) -> list:
+    """Photos are never stored: each image block becomes a short note before the conversation is saved."""
+    out = []
+    for m in messages:
+        if m.get("role") == "user" and isinstance(m.get("content"), list):
+            m = {**m, "content": [{"type": "text", "text": IMAGE_GONE} if b.get("type") == "image" else b for b in m["content"]]}
+        out.append(m)
+    return out
 
 
 @router.post("/agent/chat")
@@ -202,7 +337,10 @@ def chat(body: ChatIn, request: Request, user: User | None = Depends(optional_us
          x_guest_token: str | None = Header(default=None), db: Session = Depends(get_db)):
     if not settings.AI_ENABLED:
         raise error(503, "agent_unavailable", "נועה לא זמינה כרגע. אפשר להמשיך לעצב ידנית.")
-    limiter.check(f"{client_ip(request)}:{user.id if user else 'guest'}")
+    who = f"{client_ip(request)}:{user.id if user else 'guest'}"
+    limiter.check(who)
+    if body.images:
+        image_limiter.check(who, cost=len(body.images))
     conf = services.load_config(db, body.config_id, user, x_guest_token)
 
     convo = db.get(Conversation, body.conversation_id) if body.conversation_id else None
@@ -213,9 +351,12 @@ def chat(body: ChatIn, request: Request, user: User | None = Depends(optional_us
     summary = design_summary(services.view(db, conf))
     if body.selected:
         summary["selected_in_ui"] = {"wall": body.selected.wall + 1, "cell": body.selected.cell + 1}
+    summary["customer_prefs"] = {"address": body.address}
     current = json.dumps(summary, ensure_ascii=False)
+    photos = [{"type": "image", "source": {"type": "base64", "media_type": i.media_type, "data": i.data}} for i in body.images]
+    said = body.message or "(הלקוח שלח תמונות בלי טקסט)"
     history = list(convo.messages) + [{"role": "user", "content": [
-        {"type": "text", "text": body.message},
+        *photos, {"type": "text", "text": said},
         {"type": "text", "text": f"<current_design>{current}</current_design>"}]}]
 
     gateway = Gateway(db, conf, user)
@@ -238,6 +379,7 @@ def chat(body: ChatIn, request: Request, user: User | None = Depends(optional_us
         if gateway.changed:
             db.refresh(conf)
 
-    convo.messages, convo.updated_at = messages, now()
+    convo.messages, convo.updated_at = without_images(messages), now()
     db.commit()
-    return {"conversation_id": convo.id, "reply": reply, "changed": gateway.changed, "config": services.view(db, conf)}
+    return {"conversation_id": convo.id, "reply": reply, "changed": gateway.changed, "config": services.view(db, conf),
+            "proposal": gateway.proposal, "choices": gateway.choices}
