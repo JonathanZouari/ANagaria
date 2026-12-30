@@ -1,0 +1,34 @@
+<!doctype html>
+<!-- Promo video composition for HyperFrames, 1920x1080. promo.js draws it; build.py makes the MP4. -->
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <title>הנגריה · סרטון תדמית</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;800;900&display=swap">
+  <script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js" } }</script>
+  <style>
+    html, body { margin: 0; background: #000; }
+    #root { position: relative; width: 1920px; height: 1080px; overflow: hidden; background: #0d0a08; color: #fff; font-family: Heebo, sans-serif; text-align: center; }
+    #scene { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+    #shade { position: absolute; inset: 0; background: linear-gradient(transparent 68%, #000000b3); }
+    .cap { position: absolute; inset-inline: 5%; bottom: 74px; font-weight: 800; font-size: 88px; line-height: 1.1; opacity: 0; text-shadow: 0 2px 24px #000; }
+    #future { position: absolute; inset-inline: 5%; top: 44px; font-weight: 500; font-size: 32px; opacity: 0; text-shadow: 0 1px 12px #000; }
+    #end { position: absolute; inset: 0; display: grid; place-content: center; gap: 18px; opacity: 0; }
+    #end b { font-size: 190px; font-weight: 900; line-height: 1; }
+    #end span { font-size: 76px; font-weight: 500; }
+  </style>
+</head>
+<body>
+<div id="root" data-composition-id="promo" data-start="0" data-duration="15" data-fps="30" data-width="1920" data-height="1080">
+  <canvas id="scene" width="1920" height="1080"></canvas>
+  <div id="shade"></div>
+  <div id="future">הדמיה של חומר עתידי, עוד לא זמין לייצור</div>
+  <div class="cap" data-from="0.9" data-to="3.3">בוחרים תמונה</div>
+  <div class="cap" data-from="3.8" data-to="5.7">והיא מתעוררת</div>
+  <div class="cap" data-from="6.2" data-to="8.6">גיבור</div>
+  <div class="cap" data-from="9.2" data-to="11.4">או פריז</div>
+  <div id="end"><b>הנגריה</b><span>בקרוב</span></div>
+</div>
+<script type="module" src="promo.js"></script>
+</body>
+</html>
