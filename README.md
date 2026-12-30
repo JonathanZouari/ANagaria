@@ -49,6 +49,31 @@ One project, two environments (`development` ← `dev` branch, `production` ← 
 
 See `backend/.env.example`. Nothing has been deployed yet.
 
+## Synthetic data (Supabase)
+
+Made-up data for demos, tests and analysis, in its own Postgres schema `synthetic` (never mixed with real data):
+300 customers, 960 designs, about 115 orders over 12 months, with seasons, carpenter revisions and failed payments.
+Designs change only through `domain.apply_op()` and every price comes from `pricing.calculate()`, so the rows are what
+the app itself would store. Names are invented, emails are `@example.com`, phones `050-555-xxxx`, nobody can log in.
+
+1. Run `backend/synthetic/schema.sql` once in Supabase (it drops and rebuilds schema `synthetic` only).
+   It mirrors `app/db.py`, plus `users.city`, a foreign key from designs to materials, quotes tied to a design
+   version, `ON DELETE RESTRICT`, and RLS on every table with no access for `anon`/`authenticated`.
+2. Give the generator its own login: `python -m synthetic.make_writer` (from `backend/`; needs the Session pooler
+   URL already in `SYNTHETIC_DATABASE_URL`), then run `backend/synthetic/writer_role.sql` with the verifier it prints.
+   From then on `.env` holds only that limited login (schema `synthetic`), never the postgres password.
+   The connection is encrypted; set `SYNTHETIC_DATABASE_CA` to Supabase's CA file to also verify the server.
+3. Fill it: `python -m dotenv -f .env run -- python -m synthetic.generate` (same seed, same data; `--dry-run` only counts).
+4. Lock it down per role: run `backend/synthetic/rls.sql` (again after every `schema.sql` rebuild), then
+   `backend/synthetic/rls_check.sql`, which tries every role against the real rows and must answer `pass = true` 66 times.
+   Roles `app_guest`, `app_customer`, `app_admin` and `app_system` (pricing, payments, webhook); the server says who is
+   asking with `set local role` plus `app.user_id` / `app.guest_token`. Customers see only their own rows, never
+   `password_hash` or `carpenter_note`; no app role deletes; history tables are append-only; quotes and payments are
+   written only by `app_system`.
+
+`tests/test_synthetic.py` checks every relationship, every price and every order state against the app's own rules;
+`tests/test_synthetic_rls.py` checks that `rls.sql` covers all 15 tables and keeps the promises above.
+
 ## Still open (PRD TBDs: placeholders are labeled in the UI, not silently decided)
 
 - **T02/T03/T05:** prices, dimension rules, materials and catalog are *example* values (admin can edit them as versioned rules).
