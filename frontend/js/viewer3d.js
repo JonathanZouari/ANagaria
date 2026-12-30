@@ -68,6 +68,51 @@ function mirrorEnvironment() {
   return tex;
 }
 
+// Night lighting: LED strips under the shelves. The light is painted as additive quads just in front of the wood
+// instead of real lights: it cannot leak through closed doors, and it costs three draw calls per wall.
+const DAY = { hemi: 1.6, sun: 1.6 };
+const NIGHT = { stage: 0x14110e, hemi: 0.3, sun: 0.22, led: 0xffecd0, glow: 0xffd2a0, line: 0x8cc4b2 };
+const LED_Z = 0.03, LED_REACH = 1.6;  // metres: strip distance from the back panel, and how far its light travels
+
+/** Light falloff by distance from the strip: u = depth distance, v = height distance, both in units of LED_REACH. */
+function falloffTexture() {
+  const n = 128, px = new Uint8Array(n * n * 4);
+  for (let j = 0; j < n; j++) {
+    for (let i = 0; i < n; i++) {
+      const d = Math.min(1, Math.hypot(i, j) / (n - 1));
+      px.fill(Math.round((255 * (1 - d) ** 2) / (1 + (d * 2.2) ** 2)), (j * n + i) * 4, (j * n + i) * 4 + 4);
+    }
+  }
+  const tex = new THREE.DataTexture(px, n, n);
+  tex.magFilter = tex.minFilter = THREE.LinearFilter;
+  tex.channel = 1;  // its own UVs, so the wood grain keeps the regular ones
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/** Collects quads that share a material into one mesh. */
+class Quads {
+  constructor() { this.pos = []; this.uv = []; this.uv1 = []; }
+
+  /** Corners in order around the quad; `light` gives each corner's [depth, height] distance from the strip in metres. */
+  add(corners, light = [[0, 0], [0, 0], [0, 0], [0, 0]]) {
+    const uv = [[0, 0], [1, 0], [1, 1], [0, 1]];
+    for (const k of [0, 1, 2, 0, 2, 3]) {
+      this.pos.push(...corners[k]);
+      this.uv.push(...uv[k]);
+      this.uv1.push(light[k][0] / LED_REACH, light[k][1] / LED_REACH);
+    }
+  }
+
+  mesh(material) {
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.Float32BufferAttribute(this.pos, 3));
+    geo.setAttribute("uv", new THREE.Float32BufferAttribute(this.uv, 2));
+    geo.setAttribute("uv1", new THREE.Float32BufferAttribute(this.uv1, 2));
+    return new THREE.Mesh(geo, material);
+  }
+}
+
 export class Viewer {
   constructor(container, { onCellClick }) {
     this.container = container;
@@ -77,6 +122,8 @@ export class Viewer {
     this.doorT = 1;
     this.doorTarget = 1;
     this.clothesOn = true;
+    this.nightT = 0;
+    this.nightTarget = 0;
     this.structureKey = null;
 
     this.renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -94,10 +141,11 @@ export class Viewer {
     this.controls.enableDamping = true;
     this.controls.maxPolarAngle = Math.PI * 0.55;
     this.controls.addEventListener("start", () => this._releaseCamera());
-    this.scene.add(new THREE.HemisphereLight(0xffffff, 0x8a7a66, 1.6));
-    const sun = new THREE.DirectionalLight(0xffffff, 1.6);
-    sun.position.set(0, 4, 5);  // centred: a side light makes open doors with opposite hinges look like different colours
-    this.scene.add(sun);
+    this.hemi = new THREE.HemisphereLight(0xffffff, 0x8a7a66, DAY.hemi);
+    this.scene.add(this.hemi);
+    this.sun = new THREE.DirectionalLight(0xffffff, DAY.sun);
+    this.sun.position.set(0, 4, 5);  // centred: a side light makes open doors with opposite hinges look like different colours
+    this.scene.add(this.sun);
     this.grid = new THREE.GridHelper(12, 60, css("--ln"), css("--ln"));
     this.scene.add(this.grid);
     this.root = new THREE.Group();
@@ -118,6 +166,8 @@ export class Viewer {
     // Sample clothes (task 3): fixed soft colors, so a rebuild looks the same.
     this.cloth = [0xf4f1ea, 0xb9d3e6, 0x9ea5ab, 0xd9c3a0].map((color) => new THREE.MeshStandardMaterial({ color, roughness: 0.95 }));
     this.hanger = new THREE.MeshStandardMaterial({ color: 0x6b6f75, roughness: 0.6 });
+    this.ledMat = new THREE.MeshBasicMaterial({ color: NIGHT.led, transparent: true, side: THREE.DoubleSide, visible: false });
+    this.falloff = falloffTexture();
 
     this._bindPointer();
     new ResizeObserver(() => this._resize()).observe(container);
@@ -126,19 +176,25 @@ export class Viewer {
   }
 
   setMaterials(list) {
+    const glow = (props) => new THREE.MeshBasicMaterial({ alphaMap: this.falloff, transparent: true, depthWrite: false,
+      blending: THREE.AdditiveBlending, side: THREE.DoubleSide, visible: false, ...props });
     this.materials = Object.fromEntries(list.map((m) => {
       const map = woodTexture(m.color, m.edge);
       return [m.code, { body: new THREE.MeshStandardMaterial({ map, roughness: 0.75 }),
-                        dark: new THREE.MeshStandardMaterial({ color: m.edge, roughness: 0.85 }) }];
+                        dark: new THREE.MeshStandardMaterial({ color: m.edge, roughness: 0.85 }),
+                        glowBody: glow({ map, color: NIGHT.glow }),
+                        glowDark: glow({ color: new THREE.Color(m.edge).multiply(new THREE.Color(NIGHT.glow)).multiplyScalar(1.6) }) }];
     }));
   }
 
-  update(data, c, { selected = null, badCells = [], mode = this.mode, doorsOpen = true, clothes = this.clothesOn } = {}) {
+  update(data, c, { selected = null, badCells = [], mode = this.mode, doorsOpen = true, clothes = this.clothesOn, night = false } = {}) {
     this._endAssembly("update");  // an edit always wins over a running assembly
     this.data = data;
     this.mode = mode;
     this.clothesOn = clothes;
     this.doorTarget = doorsOpen ? 1 : 0;
+    this.nightTarget = night ? 1 : 0;
+    if (REDUCED()) this.nightT = this.nightTarget;
     this._dispose();
     this.doors = [];
     this.hits = [];
@@ -229,6 +285,7 @@ export class Viewer {
     this.run = { stages, pieces, buildMs, onStage, onEnd, start: performance.now(), stage: null, still: REDUCED(),
                  camera: { from: { position: this.camera.position.clone(), target: this.controls.target.clone() }, to: this._fitPose() } };
     this._applyClothes();
+    this._applyLight();
     this._assemblyFrame(this.run.start);
     return [...new Set(stages.map((s) => s.kind))];
   }
@@ -303,6 +360,7 @@ export class Viewer {
     part("body", this._box(W, p, D, mat.body, W / 2, p / 2, D / 2, g));
     part("body", this._box(W, p, D, mat.body, W / 2, H - p / 2, D / 2, g));
 
+    const lit = { back: new Quads(), body: new Quads(), led: new Quads() };
     const cw = M(cellWidth(wall)), n = wall.cells.length;
     wall.cells.forEach((cell, ci) => {
       const x0 = ci * cw + (ci === 0 ? p : p / 2), x1 = (ci + 1) * cw - (ci === n - 1 ? p : p / 2);
@@ -315,13 +373,17 @@ export class Viewer {
           this._box(iw * 0.3, 0.012, 0.012, this.black, cx, y + dh * 0.75, D - 0.02 + 0.004, g));
         y += dh;
       }
+      let floor = y;
       const shelfTop = hasRail(cell) ? top - M(c.hang_height) : top;
       const floors = cell.drawers || (hasRail(cell) && !cell.shelves) ? [] : [y];  // surfaces towels may sit on
       for (let s = 1; s <= cell.shelves; s++) {
         const sy = y + ((shelfTop - y) * s) / (cell.shelves + 1);
         part("shelves", this._box(iw, p, D - 0.04, mat.body, cx, sy, D / 2, g));
         floors.push(sy + p / 2);
+        this._light(lit, x0, x1, floor, sy - p / 2, D, floor > y || !cell.drawers);
+        floor = sy + p / 2;
       }
+      this._light(lit, x0, x1, floor, top, D, floor > y || !cell.drawers);
       this._clothes(g, cell, iw, cx, D, floors, hasRail(cell) ? shelfTop : top, top - 0.08, cell.shelves ? shelfTop + p / 2 : y);
       if (hasRail(cell)) {
         const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, iw, 16), this.metal);
@@ -345,6 +407,7 @@ export class Viewer {
         this.marks.push(outline);
       }
     });
+    g.add(lit.back.mesh(mat.glowDark), lit.body.mesh(mat.glowBody), lit.led.mesh(this.ledMat));
     this._doors(data, wall, wi, c, mat, g, W, H, D, p);
     return g;
   }
@@ -383,6 +446,22 @@ export class Viewer {
   _applyClothes() {
     const show = this.clothesOn && this.mode !== "lines" && !this.run;  // no clothes hanging in the air while assembling
     this.root.traverse((o) => { if (o.userData.clothes) o.visible = show; });
+  }
+
+  /** One compartment (x0..x1, y0..y1): a strip under its ceiling and the light it throws on the wood around it. */
+  _light(lit, x0, x1, y0, y1, D, hasFloor) {
+    const e = 0.002, h = y1 - y0, back = 0.006 + e, front = D - 0.02;
+    const L = x0 + e, R = x1 - e;
+    lit.led.add([[L, y1 - 0.008, LED_Z], [R, y1 - 0.008, LED_Z], [R, y1, LED_Z], [L, y1, LED_Z]]);
+    lit.led.add([[L, y1 - 0.008, LED_Z], [R, y1 - 0.008, LED_Z], [R, y1 - 0.008, LED_Z + 0.012], [L, y1 - 0.008, LED_Z + 0.012]]);
+    lit.back.add([[L, y0, back], [R, y0, back], [R, y1, back], [L, y1, back]], [[LED_Z, h], [LED_Z, h], [LED_Z, 0], [LED_Z, 0]]);
+    const far = front - LED_Z;
+    for (const x of [L, R]) {
+      lit.body.add([[x, y0, back], [x, y0, front], [x, y1, front], [x, y1, back]], [[0, h], [far, h], [far, 0], [0, 0]]);
+    }
+    if (hasFloor) {
+      lit.body.add([[L, y0 + e, back], [R, y0 + e, back], [R, y0 + e, front], [L, y0 + e, front]], [[0, h], [0, h], [far, h], [far, h]]);
+    }
   }
 
   _doors(data, wall, wi, c, mat, g, W, H, D, p) {
@@ -458,7 +537,7 @@ export class Viewer {
 
   _applyMode() {
     const lines = this.mode === "lines";
-    this.scene.background = new THREE.Color(css(lines ? "--bg" : "--stage"));
+    this.dayStage = new THREE.Color(css(lines ? "--bg" : "--stage"));
     this.grid.visible = lines;
     this.root.traverse((o) => {
       if (o.userData.edges) o.visible = lines;
@@ -476,6 +555,25 @@ export class Viewer {
     if (!lines) Object.values(this.materials).forEach((m) => { m.body.visible = m.dark.visible = true; });
     [this.metal, this.black, this.brass, this.mirror].forEach((m) => { m.visible = !lines; });
     this._applyClothes();
+    this._applyLight();
+  }
+
+  /** Dim the room by the night animation; the strips fade in with the doors (always on when there are none). */
+  _applyLight() {
+    const night = this.mode === "lines" ? 0 : ease(this.nightT);  // the line drawing has no lighting
+    const open = this.doors?.length ? THREE.MathUtils.smoothstep(this.doorT, 0.1, 1) : 1;
+    this.scene.background = this.dayStage.clone().lerp(new THREE.Color(NIGHT.stage), night);
+    this.hemi.intensity = THREE.MathUtils.lerp(DAY.hemi, NIGHT.hemi, night);
+    this.sun.intensity = THREE.MathUtils.lerp(DAY.sun, NIGHT.sun, night);
+    // Measurement lines and the selected cell keep their contrast on the dark background.
+    this.dimMat.color.set(css("--grt")).lerp(new THREE.Color(NIGHT.line), night);
+    [this.selMat, this.selFill].forEach((m) => m.color.set(css("--gr")).lerp(new THREE.Color(NIGHT.line), night));
+    this.mirror.envMapIntensity = THREE.MathUtils.lerp(1, 0.2, night);  // the room it reflects is dark too
+    const glow = this.run ? 0 : night * open;  // no light in the air while assembling
+    [this.ledMat, ...Object.values(this.materials).flatMap((m) => [m.glowBody, m.glowDark])].forEach((m) => {
+      m.opacity = glow;
+      m.visible = glow > 0;
+    });
   }
 
   _dispose() {
@@ -505,6 +603,7 @@ export class Viewer {
   _animateDoors(instant) {
     if (instant || REDUCED()) this.doorT = this.doorTarget;
     (this.doors || []).forEach((f) => f(ease(this.doorT)));
+    this._applyLight();
   }
 
   _resize() {
@@ -526,6 +625,11 @@ export class Viewer {
         const step = dt / 0.7;
         this.doorT = this.doorTarget > this.doorT ? Math.min(1, this.doorT + step) : Math.max(0, this.doorT - step);
         this._animateDoors(false);
+      }
+      if (this.nightT !== this.nightTarget) {
+        const step = REDUCED() ? 1 : dt / 0.8;
+        this.nightT = this.nightTarget > this.nightT ? Math.min(1, this.nightT + step) : Math.max(0, this.nightT - step);
+        this._applyLight();
       }
       this.controls.update();
       this.renderer.render(this.scene, this.camera);
