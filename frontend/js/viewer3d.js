@@ -38,6 +38,66 @@ function woodTexture(color, edge) {
   return tex;
 }
 
+// Wood and light baked in Blender (design/blender/wood.py). One grain mask serves every material:
+// 0 is the material's colour, 1 its edge colour. One tile covers TILE metres, grain running along V.
+const TILE = 0.6;
+const ASSETS = new URL("../img/", import.meta.url);
+const loadImage = (name) => new Promise((ok, fail) => {
+  const img = new Image();
+  img.onload = () => ok(img);
+  img.onerror = fail;
+  img.src = new URL(name, ASSETS).href;
+});
+let blender = null;  // shared by every viewer on the page
+const loadBlender = () => (blender ??= Promise.all(
+  ["wood-grain.jpg", "wood-normal.jpg", "wood-rough.jpg", "studio-env.jpg", "floor-shadow.png"].map(loadImage),
+).then(([grain, normal, rough, env, shadow]) => ({ grain, normal, rough, env, shadow })));
+
+const dataTexture = (img) => {
+  const t = new THREE.Texture(img);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.anisotropy = 8;
+  t.needsUpdate = true;
+  return t;
+};
+
+/** The material's colour and edge colour mixed by the baked grain mask, as an sRGB texture. */
+function grainTexture(grain, color, edge) {
+  const c = document.createElement("canvas");
+  c.width = grain.width; c.height = grain.height;
+  const g = c.getContext("2d", { willReadFrequently: true });
+  g.drawImage(grain, 0, 0);
+  const px = g.getImageData(0, 0, c.width, c.height), d = px.data;
+  // The canvas is sRGB, like the catalog's colours: mix them as they are, without converting to linear.
+  const rgb = (hex) => { const c = new THREE.Color(hex).getRGB({}, THREE.SRGBColorSpace); return [c.r * 255, c.g * 255, c.b * 255]; };
+  const [ar, ag, ab] = rgb(color), [br, bg, bb] = rgb(edge);
+  for (let i = 0; i < d.length; i += 4) {
+    const k = d[i] / 255;
+    d[i] = ar + (br - ar) * k; d[i + 1] = ag + (bg - ag) * k; d[i + 2] = ab + (bb - ab) * k;
+  }
+  g.putImageData(px, 0, 0);
+  const t = dataTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+/** UVs in metres: each face shows the grain along its longer side, from its own place on the board. */
+function woodUV(geo, w, h, d, seed) {
+  const uv = geo.attributes.uv;
+  // BoxGeometry faces in order: +x, -x, +y, -y, +z, -z; 4 vertices each, u/v along these sizes.
+  const sizes = [[d, h], [d, h], [w, d], [w, d], [w, h], [w, h]];
+  const ou = (Math.sin(seed * 12.9898) * 43758.5453) % 1, ov = (Math.sin(seed * 78.233) * 12345.678) % 1;
+  sizes.forEach(([su, sv], f) => {
+    for (let i = f * 4; i < f * 4 + 4; i++) {
+      const u = uv.getX(i), v = uv.getY(i);
+      // Grain (texture V) follows the longer side of the face.
+      if (su > sv) uv.setXY(i, ou + (v * sv) / TILE, ov + (u * su) / TILE);
+      else uv.setXY(i, ou + (u * su) / TILE, ov + (v * sv) / TILE);
+    }
+  });
+  uv.needsUpdate = true;
+}
+
 // What the mirror door reflects: a stylized bright room (ceiling, walls, floor) with slanted glints.
 // A full metal with nothing to reflect renders black. Applied to the mirror material only, not to the scene,
 // so the wood, handles and knobs keep their look. The glints are narrow because a door reflects only a few degrees.
@@ -146,6 +206,7 @@ export class Viewer {
     this.sun = new THREE.DirectionalLight(0xffffff, DAY.sun);
     this.sun.position.set(0, 4, 5);  // centred: a side light makes open doors with opposite hinges look like different colours
     this.scene.add(this.sun);
+    this.shadowMat = new THREE.MeshBasicMaterial({ color: 0x2a1d10, transparent: true, opacity: 0.7, depthWrite: false, visible: false });
     this.grid = new THREE.GridHelper(12, 60, css("--ln"), css("--ln"));
     this.scene.add(this.grid);
     this.root = new THREE.Group();
@@ -170,6 +231,8 @@ export class Viewer {
     this.falloff = falloffTexture();
 
     this._bindPointer();
+    // Until Blender's files arrive (or if they fail), the drawn texture and the plain lights stay.
+    loadBlender().then((b) => this._useBlender(b)).catch(() => {});
     new ResizeObserver(() => this._resize()).observe(container);
     this._resize();
     this._loop();
@@ -180,11 +243,46 @@ export class Viewer {
       blending: THREE.AdditiveBlending, side: THREE.DoubleSide, visible: false, ...props });
     this.materials = Object.fromEntries(list.map((m) => {
       const map = woodTexture(m.color, m.edge);
-      return [m.code, { body: new THREE.MeshStandardMaterial({ map, roughness: 0.75 }),
+      return [m.code, { color: m.color, edge: m.edge,
+                        body: new THREE.MeshStandardMaterial({ map, roughness: 0.75 }),
                         dark: new THREE.MeshStandardMaterial({ color: m.edge, roughness: 0.85 }),
                         glowBody: glow({ map, color: NIGHT.glow }),
                         glowDark: glow({ color: new THREE.Color(m.edge).multiply(new THREE.Color(NIGHT.glow)).multiplyScalar(1.6) }) }];
     }));
+    if (this.baked) this._bakeMaterials();
+  }
+
+  /** Swaps in Blender's wood, studio light and floor shadow. */
+  _useBlender(b) {
+    this.baked = { grain: b.grain, normal: dataTexture(b.normal), rough: dataTexture(b.rough) };
+    const env = new THREE.Texture(b.env);
+    env.mapping = THREE.EquirectangularReflectionMapping;
+    env.colorSpace = THREE.SRGBColorSpace;
+    env.needsUpdate = true;
+    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    this.scene.environment = pmrem.fromEquirectangular(env).texture;
+    pmrem.dispose(); env.dispose();
+    this.scene.environmentIntensity = 0.6;
+    this.day = { hemi: 0.35, sun: 1.9, env: 0.6 };  // Blender's studio light replaces the plain day levels
+    if (this.dayStage) this._applyLight();  // before the first update there is nothing to light yet
+    const shadow = new THREE.Texture(b.shadow);
+    shadow.needsUpdate = true;
+    this.shadowMat.alphaMap = shadow;
+    this.shadowMat.visible = this.mode !== "lines";
+    this.shadowMat.needsUpdate = true;
+    this._bakeMaterials();
+  }
+
+  _bakeMaterials() {
+    const { grain, normal, rough } = this.baked;
+    Object.values(this.materials).forEach((m) => {
+      if (m.baked) return;
+      m.body.map?.dispose();
+      Object.assign(m.body, { map: grainTexture(grain, m.color, m.edge), normalMap: normal, roughnessMap: rough, roughness: 1 });
+      m.body.normalScale.set(0.8, 0.8);
+      Object.assign(m.dark, { normalMap: normal, roughnessMap: rough, roughness: 1 });
+      m.body.needsUpdate = m.dark.needsUpdate = m.baked = true;
+    });
   }
 
   update(data, c, { selected = null, badCells = [], mode = this.mode, doorsOpen = true, clothes = this.clothesOn, night = false } = {}) {
@@ -236,7 +334,10 @@ export class Viewer {
   }
 
   _fitPose() {
-    const box = new THREE.Box3().setFromObject(this.root);
+    // The wardrobe itself: the floor shadow is wider and would push the camera back.
+    const box = new THREE.Box3();
+    this.root.updateMatrixWorld(true);
+    this.root.traverse((o) => { if (o.geometry && !o.userData.shadow) box.expandByObject(o, false); });
     const size = box.getSize(new THREE.Vector3()), center = box.getCenter(new THREE.Vector3());
     const r = Math.max(size.x, size.y, size.z);
     const walkin = this.data?.category === "walkin";
@@ -430,7 +531,11 @@ export class Viewer {
   // ---------- building ----------
 
   _box(w, h, d, material, x, y, z, parent, solid = true) {
-    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material);
+    const geo = new THREE.BoxGeometry(w, h, d);
+    if (material.map || material.normalMap || Object.values(this.materials).some((m) => m.dark === material)) {
+      woodUV(geo, w, h, d, x * 7.1 + y * 3.3 + z * 5.7 + w + h);
+    }
+    const mesh = new THREE.Mesh(geo, material);
     mesh.position.set(x, y, z);
     mesh.userData.solid = solid;
     parent.add(mesh);
@@ -443,6 +548,14 @@ export class Viewer {
     const W0 = M(data.walls[0].width);
     if (wi === 1) { g.rotation.y = Math.PI / 2; g.position.set(0, 0, D + W); }
     if (wi === 2) { g.rotation.y = -Math.PI / 2; g.position.set(W0, 0, D); }
+
+    // Blender's shadow was baked for a 2.4 x 0.6 m footprint in a 3.6 x 1.8 m frame: same margins here.
+    const shadow = new THREE.Mesh(new THREE.PlaneGeometry(W * 1.5, D * 3), this.shadowMat);
+    shadow.rotation.x = -Math.PI / 2;
+    shadow.position.set(W / 2, 0.0005, D / 2);
+    shadow.renderOrder = -1;
+    shadow.userData.shadow = true;
+    g.add(shadow);
 
     const part = (kind, ...objs) => this.parts.push({ kind, wall: wi, objs });
     part("body", this._box(W, H, 0.006, mat.dark, W / 2, H / 2, 0.003, g));
@@ -645,6 +758,7 @@ export class Viewer {
     // Shared materials: restore visibility for the wood view.
     if (!lines) Object.values(this.materials).forEach((m) => { m.body.visible = m.dark.visible = true; });
     [this.metal, this.black, this.brass, this.mirror].forEach((m) => { m.visible = !lines; });
+    this.shadowMat.visible = !lines && Boolean(this.shadowMat.alphaMap);
     this._applyClothes();
     this._applyLight();
   }
@@ -654,8 +768,11 @@ export class Viewer {
     const night = this.mode === "lines" ? 0 : ease(this.nightT);  // the line drawing has no lighting
     const open = this.doors?.length ? THREE.MathUtils.smoothstep(this.doorT, 0.1, 1) : 1;
     this.scene.background = this.dayStage.clone().lerp(new THREE.Color(NIGHT.stage), night);
-    this.hemi.intensity = THREE.MathUtils.lerp(DAY.hemi, NIGHT.hemi, night);
-    this.sun.intensity = THREE.MathUtils.lerp(DAY.sun, NIGHT.sun, night);
+    const day = this.day || DAY;
+    this.hemi.intensity = THREE.MathUtils.lerp(day.hemi, NIGHT.hemi, night);
+    this.sun.intensity = THREE.MathUtils.lerp(day.sun, NIGHT.sun, night);
+    if (day.env) this.scene.environmentIntensity = THREE.MathUtils.lerp(day.env, 0.12, night);
+    this.shadowMat.opacity = THREE.MathUtils.lerp(0.7, 0.35, night);
     // Measurement lines and the selected cell keep their contrast on the dark background.
     this.dimMat.color.set(css("--grt")).lerp(new THREE.Color(NIGHT.line), night);
     [this.selMat, this.selFill].forEach((m) => m.color.set(css("--gr")).lerp(new THREE.Color(NIGHT.line), night));
