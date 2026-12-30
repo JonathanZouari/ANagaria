@@ -184,6 +184,16 @@ class Conversation(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
 
 
+class LiveCall(Base):
+    """One live voice call: counts towards the daily quota. Holds no content; the transcript goes to Conversation."""
+    __tablename__ = "live_calls"
+    id: Mapped[str] = mapped_column(String(40), primary_key=True)
+    config_id: Mapped[str] = mapped_column(ForeignKey("configurations.id"), index=True)
+    seconds: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    reason: Mapped[str] = mapped_column(String(20), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, index=True)
+
+
 class AccessibilityRequest(Base):
     """A customer's accessibility complaint or request (IS 5568 statement contact). Answer within 60 days."""
     __tablename__ = "accessibility_requests"

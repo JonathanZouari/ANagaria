@@ -1,6 +1,12 @@
 """Environment configuration. Every secret comes from the environment, never from code."""
 import os
 import secrets
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+# Local secrets file (git-ignored). Real environment variables win over it.
+load_dotenv(Path(__file__).resolve().parents[1] / ".env")
 
 
 def _env(name: str, default: str = "") -> str:
@@ -36,6 +42,18 @@ AI_ENABLED = _env("AI_ENABLED", "true") == "true"
 AI_MAX_TOOL_ROUNDS = int(_env("AI_MAX_TOOL_ROUNDS", "6"))
 # Requests per minute per client IP on the agent endpoint. Real quota is TBD (T16).
 AI_RATE_PER_MINUTE = int(_env("AI_RATE_PER_MINUTE", "12"))
+
+# Live voice/camera call (T01: OpenAI GPT-Live). Off unless a key is set.
+OPENAI_API_KEY = _env("OPENAI_API_KEY")
+LIVE_ENABLED = AI_ENABLED and bool(OPENAI_API_KEY) and _env("LIVE_ENABLED", "true") == "true"
+LIVE_MODEL = _env("LIVE_MODEL", "gpt-live-1.2")
+LIVE_BACKEND_MODEL = _env("LIVE_BACKEND_MODEL", "gpt-6-luna")
+LIVE_VOICE = _env("LIVE_VOICE", "marin")
+LIVE_MAX_SECONDS = int(_env("LIVE_MAX_SECONDS", "180"))
+LIVE_SILENCE_SECONDS = int(_env("LIVE_SILENCE_SECONDS", "30"))
+LIVE_RATE_PER_MINUTE = int(_env("LIVE_RATE_PER_MINUTE", "3"))
+# Example value: calls per 24 hours for the whole site. The real quota is TBD (T16).
+LIVE_DAILY_CALLS = int(_env("LIVE_DAILY_CALLS", "20"))
 
 # Payment provider is TBD (T06): only the built-in sandbox exists. Live payments are blocked.
 PAYMENT_MODE = _env("PAYMENT_MODE", "sandbox")
