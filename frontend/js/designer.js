@@ -131,6 +131,7 @@ function render() {
   $(".stage").classList.toggle("night", S.night && !lines);
   viewer.update(view.data, S.options.constraints, { selected: S.selected, mode: S.mode, doorsOpen: S.doorsOpen, clothes: S.clothes, night: S.night,
     badCells: view.issues.filter((i) => i.cell != null).map((i) => [i.wall, i.cell]) });
+  if (viewer.walking) showMagic();
   describe(view);
   announcePrice(quote);
   chat.refresh();
@@ -291,6 +292,21 @@ const HINT = $("#stage-hint").textContent;
 const WALK_HINT = "גררו כדי להסתכל · לחצו על הרצפה, גללו או השתמשו בחצים כדי ללכת · Escape ליציאה";
 const WALK_KEYS = { ArrowUp: "forward", ArrowDown: "back", ArrowLeft: "left", ArrowRight: "right", PageUp: "up", PageDown: "down" };
 
+// The enchanted hall around the visitor. Scenery only; the choice is remembered on this browser.
+let magic = true;
+try { magic = localStorage.getItem("enchanted") !== "off"; } catch { /* private mode: the default */ }
+function showMagic() {
+  viewer.setEnchanted(magic);
+  $("#magic-btn").setAttribute("aria-pressed", String(magic));
+  $("#magic-btn").disabled = S.mode === "lines";  // the line drawing has no scenery
+  $(".stage").classList.toggle("enchanted", magic && viewer.walking && S.mode !== "lines");
+}
+$("#magic-btn").addEventListener("click", () => {
+  magic = !magic;
+  try { localStorage.setItem("enchanted", magic ? "on" : "off"); } catch { /* private mode: until the page closes */ }
+  showMagic();
+});
+
 function enterWalk() {
   viewer.skipAssembly();  // it ends with the doors open, so it has to end before they close
   const { data } = S.view, btn = $("#walk-btn"), look = $("#walk-look");
@@ -304,7 +320,8 @@ function enterWalk() {
   if (reopen) doors(false);
   const ui = (inside) => {
     $(".stage").classList.toggle("walking", inside);
-    $("#walk-pad").hidden = !inside;
+    $("#walk-pad").hidden = $("#magic-btn").hidden = !inside;
+    showMagic();
     btn.textContent = inside ? "יציאה מהחדר" : "כניסה פנימה";
     $("#stage-hint").textContent = inside ? WALK_HINT : HINT;
     look.hidden = true;

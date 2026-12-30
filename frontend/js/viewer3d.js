@@ -4,6 +4,7 @@ import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { CSS2DObject, CSS2DRenderer } from "three/addons/renderers/CSS2DRenderer.js";
 import { shirtLength, shirtXs, TOWEL_H, TOWEL_W, towelStacks } from "./clothes.js";
+import { buildHall, buildWand } from "./enchanted.js";
 import { cellWidth, doorCount, hasRail } from "./geometry.js";
 import { clearance, EYE, floorPlan, settle, walk } from "./walk.js";
 
@@ -150,6 +151,7 @@ export class Viewer {
     this.nightT = 0;
     this.nightTarget = 0;
     this.structureKey = null;
+    this.enchanted = false;  // the hall and the wand, seen only while walking inside
 
     this.renderer = new THREE.WebGLRenderer({ antialias: true });
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
@@ -360,9 +362,23 @@ export class Viewer {
 
   /** The measurement lines float above the walls, so they are only for the view from outside. */
   _applyWalk() {
-    this.floor.visible = !!this.walk && this.mode !== "lines";
+    const shown = !!this.walk && this.mode !== "lines", magic = shown && this.enchanted;
+    if (magic && !this.hall) {  // drawn on the first visit only
+      this.hall = buildHall();
+      this.wand = buildWand();
+      this.camera.add(this.wand.group);
+      this.scene.add(this.hall.group, this.camera);
+    }
+    if (this.hall) {
+      this.hall.group.visible = this.wand.group.visible = magic;
+      this.hall.group.position.x = M(this.data.walls[0].width) / 2;
+    }
+    this.hemi.color.set(magic ? 0xffe6c4 : 0xffffff);  // candle light
+    this.floor.visible = shown && !magic;
     this.root.children.forEach((o) => { if (!o.isGroup) o.visible = !this.walk; });
   }
+
+  setEnchanted(on) { this.enchanted = on; this._applyWalk(); }
 
   _walkFrame(now, dt) {
     const w = this.walk, still = REDUCED(), before = [w.at.x, w.at.z, w.yaw, w.pitch].join();
@@ -396,6 +412,10 @@ export class Viewer {
       this.camera.updateProjectionMatrix();
       if (k === 1) w.fly = null;
       w.movedAt = now;
+    }
+    if (this.wand?.group.visible) {
+      this.wand.place(this.camera);
+      if (!still) { this.wand.twinkle(now); this.hall.float(now); }
     }
     if (now - w.movedAt > LOOK_MS) this._walkLook();
   }

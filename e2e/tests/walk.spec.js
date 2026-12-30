@@ -67,6 +67,7 @@ test("כפתורי התנועה: בעכבר ובמקלדת, גדולים מספ�
 test("לחיצה ארוכה ממשיכה לנוע ונעצרת בשחרור, בעכבר וב-Enter", async ({ page }) => {
   await open(page);
   await enter(page);
+  await page.locator("#magic-btn").click();  // the candles move, and this test compares pictures
   const look = page.locator("#walk-look"), left = page.getByRole("button", { name: "פנייה שמאלה" });
   const canvas = page.locator(".stage canvas");
   await expect(look).toHaveText(/קיר 1/);
@@ -190,6 +191,38 @@ test("המצלמה לא עוברת דרך קירות, לא בהליכה, לא ב
     return out;
   });
   expect(problems).toEqual([]);
+});
+
+test("רקע קסום: מוצג רק בפנים, נכבה במקלדת, נזכר, ולא מופיע בתצוגת הקווים", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await open(page);
+  const magic = page.locator("#magic-btn"), canvas = page.locator(".stage canvas");
+  await expect(magic).toBeHidden();
+  await enter(page);
+  await expect(magic).toHaveAttribute("aria-pressed", "true");
+  await expect(stage(page)).toHaveClass(/enchanted/);
+  for (let i = 0; i < 6; i++) await page.keyboard.press("PageUp");
+  await page.waitForTimeout(500);
+  await shot(page, "magic-up");
+  const on = await canvas.screenshot();
+  await magic.focus();
+  await page.keyboard.press("Enter");
+  await expect(magic).toHaveAttribute("aria-pressed", "false");
+  await expect(stage(page)).not.toHaveClass(/enchanted/);
+  await expect.poll(async () => Buffer.compare(await canvas.screenshot(), on)).not.toBe(0);
+  await page.reload();
+  await page.locator("#panel h1").waitFor();
+  await enter(page);
+  await expect(magic).toHaveAttribute("aria-pressed", "false");
+  await magic.click();
+  await page.locator('[data-mode="lines"]').click();
+  await expect(magic).toBeDisabled();
+  await expect(stage(page)).not.toHaveClass(/enchanted/);
+  await page.locator('[data-mode="wood"]').click();
+  await expect(stage(page)).toHaveClass(/enchanted/);
+  await page.keyboard.press("Escape");
+  await expect(magic).toBeHidden();
+  await expect(stage(page)).not.toHaveClass(/enchanted/);
 });
 
 test("בטאבלט החדר תופס את כל המסך", async ({ page }) => {
