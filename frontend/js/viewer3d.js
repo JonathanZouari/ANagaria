@@ -4,7 +4,9 @@ import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { CSS2DObject, CSS2DRenderer } from "three/addons/renderers/CSS2DRenderer.js";
 import { shirtLength, shirtXs, TOWEL_H, TOWEL_W, towelStacks } from "./clothes.js";
+import { lightAt, NOON } from "./daylight.js";
 import { cellWidth, doorCount, hasRail } from "./geometry.js";
+import { buildSky } from "./sky.js";
 
 const PART_KINDS = ["body", "dividers", "shelves", "drawers", "doors"];  // the order a wall is assembled in
 const M = (mm) => mm / 1000;
@@ -70,8 +72,9 @@ function mirrorEnvironment() {
 
 // Night lighting: LED strips under the shelves. The light is painted as additive quads just in front of the wood
 // instead of real lights: it cannot leak through closed doors, and it costs three draw calls per wall.
-const DAY = { hemi: 1.6, sun: 1.6 };
-const NIGHT = { stage: 0x14110e, hemi: 0.3, sun: 0.22, led: 0xffecd0, glow: 0xffd2a0, line: 0x8cc4b2 };
+const NIGHT = { stage: 0x14110e, led: 0xffecd0, glow: 0xffd2a0, line: 0x8cc4b2 };
+const SUN_AWAY = 14, SHADOW_REACH = 7;  // metres: how far the sun stands, and how far from the closet a shadow is computed
+const rgb = ([r, g, b]) => new THREE.Color().setRGB(r / 255, g / 255, b / 255, THREE.SRGBColorSpace);
 const LED_Z = 0.03, LED_REACH = 1.6;  // metres: strip distance from the back panel, and how far its light travels
 
 /** Light falloff by distance from the strip: u = depth distance, v = height distance, both in units of LED_REACH. */
@@ -122,8 +125,9 @@ export class Viewer {
     this.doorT = 1;
     this.doorTarget = 1;
     this.clothesOn = true;
-    this.nightT = 0;
-    this.nightTarget = 0;
+    this.hour = this.hourTarget = NOON;  // see daylight.js; noon is the regular lighting
+    this.hourSpeed = 0;
+    this.skyOn = false;
     this.structureKey = null;
 
     this.renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -141,11 +145,24 @@ export class Viewer {
     this.controls.enableDamping = true;
     this.controls.maxPolarAngle = Math.PI * 0.55;
     this.controls.addEventListener("start", () => this._releaseCamera());
-    this.hemi = new THREE.HemisphereLight(0xffffff, 0x8a7a66, DAY.hemi);
+    this.hemi = new THREE.HemisphereLight(0xffffff, 0x8a7a66);
     this.scene.add(this.hemi);
-    this.sun = new THREE.DirectionalLight(0xffffff, DAY.sun);
-    this.sun.position.set(0, 4, 5);  // centred: a side light makes open doors with opposite hinges look like different colours
-    this.scene.add(this.sun);
+    this.sun = new THREE.DirectionalLight(0xffffff);  // centred at noon: a side light makes open doors with opposite hinges look like different colours
+    this.scene.add(this.sun, this.sun.target);
+    // One shadow map, drawn again only when something moved (_moved).
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.autoUpdate = false;
+    this.sun.shadow.mapSize.setScalar(matchMedia("(pointer: coarse)").matches ? 1024 : 2048);
+    this.sun.shadow.normalBias = 0.02;
+    Object.assign(this.sun.shadow.camera, { left: -SHADOW_REACH, right: SHADOW_REACH, top: SHADOW_REACH, bottom: -SHADOW_REACH, near: 0.5, far: 45 });
+    this.ground = new THREE.Mesh(new THREE.CircleGeometry(SHADOW_REACH * 2, 48), new THREE.ShadowMaterial({ opacity: 0.4 }));  // invisible but for the shadow
+    this.ground.rotation.x = -Math.PI / 2;
+    this.ground.position.y = -0.003;
+    this.ground.receiveShadow = true;
+    this.scene.add(this.ground);
+    this.sky = buildSky();
+    this.scene.add(this.sky.group);
     this.grid = new THREE.GridHelper(12, 60, css("--ln"), css("--ln"));
     this.scene.add(this.grid);
     this.root = new THREE.Group();
@@ -187,14 +204,14 @@ export class Viewer {
     }));
   }
 
-  update(data, c, { selected = null, badCells = [], mode = this.mode, doorsOpen = true, clothes = this.clothesOn, night = false } = {}) {
+  update(data, c, { selected = null, badCells = [], mode = this.mode, doorsOpen = true, clothes = this.clothesOn, hour = NOON, sky = false } = {}) {
     this._endAssembly("update");  // an edit always wins over a running assembly
     this.data = data;
     this.mode = mode;
     this.clothesOn = clothes;
     this.doorTarget = doorsOpen ? 1 : 0;
-    this.nightTarget = night ? 1 : 0;
-    if (REDUCED()) this.nightT = this.nightTarget;
+    this.skyOn = sky;
+    this.setHour(hour);
     this._dispose();
     this.doors = [];
     this.hits = [];
@@ -203,6 +220,11 @@ export class Viewer {
     const mat = this.materials[data.material] || Object.values(this.materials)[0];
     data.walls.forEach((wall, wi) => this.root.add(this._wall(data, wall, wi, c, mat, selected, badCells)));
     this._dims(data);
+    this.root.traverse((o) => { if (o.isMesh && (o.userData.solid || o.parent.userData.clothes)) o.castShadow = o.receiveShadow = true; });
+    const width = M(data.walls[0].width);
+    this.sun.target.position.set(width / 2, 0, 1);
+    this.ground.position.x = width / 2;
+    this.sky.place(width, M(data.height), M(data.depth));
     this._applyMode();
     const key = `${data.category}:${data.walls.length}`;
     if (key !== this.structureKey) { this.structureKey = key; this.fit(); }
@@ -210,6 +232,22 @@ export class Viewer {
   }
 
   setDoors(open) { this.doorTarget = open ? 1 : 0; if (REDUCED()) this.doorT = this.doorTarget; }
+
+  /** Move the light to an hour (daylight.js). `instant` for the automatic day, which already moves in small steps. */
+  setHour(hour, { instant = false } = {}) {
+    if (hour === this.hourTarget && !instant) return;
+    this.hourTarget = hour;
+    this.hourSpeed = Math.abs(hour - this.hour) / 0.8;  // any distance takes 0.8 seconds
+    if (!instant && !REDUCED()) return;
+    this.hour = hour;
+    if (this.data) this._applyLight();
+  }
+
+  /** Show the sun, the moon, the stars and the candles. */
+  setSky(on) { this.skyOn = on; this._applyLight(); }
+
+  /** Something that casts a shadow has moved. */
+  _moved() { this.renderer.shadowMap.needsUpdate = true; }
 
   /** Keyboard alternative to dragging: rotate by angles (radians) around the target, and zoom by a factor. */
   nudge({ yaw = 0, pitch = 0, zoom = 1 } = {}) {
@@ -311,6 +349,7 @@ export class Viewer {
       this.camera.position.lerpVectors(from.position, position, k);
       this.controls.target.lerpVectors(from.target, to.target, k);
     }
+    this._moved();
     if (t >= run.buildMs) this.doorTarget = 1;
     const stage = run.stages.findLast((s) => t >= s.at);
     if (stage !== run.stage) { run.stage = stage; run.onStage({ kind: stage.kind, wall: stage.wall }); }
@@ -340,13 +379,14 @@ export class Viewer {
   // fixed light background whatever the device theme. Returns a 2D canvas with the 3D render and the dimension labels.
   snapshot(width, height, { background = "#faf8f5", ink = "#2f5d50" } = {}) {
     this._endAssembly("skip");  // a still shows the finished wardrobe
-    const r = this.renderer, prevNight = this.nightT, prevSize = r.getSize(new THREE.Vector2()), prevRatio = r.getPixelRatio(), prevMode = this.mode;
+    const r = this.renderer, prevHour = this.hour, prevSky = this.skyOn, prevSize = r.getSize(new THREE.Vector2()), prevRatio = r.getPixelRatio(), prevMode = this.mode;
     const hidden = [this.grid, this.selFill, this.selMat, this.badMat, this.badLine];
     const prevVisible = hidden.map((o) => o.visible), prevDim = this.dimMat.color.getHex();
 
     if (prevMode !== "wood") this.setMode("wood");
     hidden.forEach((o) => { o.visible = false; });
-    this.nightT = 0;           // the card is always light
+    this.hour = NOON;          // the card is always light
+    this.skyOn = false;
     this._animateDoors(true);  // a still never catches doors mid-swing; also resets the lights, so set the colours after it
     this.scene.background = new THREE.Color(background);
     this.dimMat.color.set(ink);
@@ -398,7 +438,8 @@ export class Viewer {
       r.setSize(prevSize.x, prevSize.y, false);
       hidden.forEach((o, i) => { o.visible = prevVisible[i]; });
       this.dimMat.color.setHex(prevDim);
-      this.nightT = prevNight;
+      this.hour = prevHour;
+      this.skyOn = prevSky;
       this.mode = prevMode;
       this._applyMode();  // restores the stage background and grid
     }
@@ -537,6 +578,7 @@ export class Viewer {
   _applyClothes() {
     const show = this.clothesOn && this.mode !== "lines" && !this.run;  // no clothes hanging in the air while assembling
     this.root.traverse((o) => { if (o.userData.clothes) o.visible = show; });
+    this._moved();
   }
 
   /** One compartment (x0..x1, y0..y1): a strip under its ceiling and the light it throws on the wood around it. */
@@ -649,13 +691,24 @@ export class Viewer {
     this._applyLight();
   }
 
-  /** Dim the room by the night animation; the strips fade in with the doors (always on when there are none). */
+  /** Light the room for the current hour; at night the strips fade in with the doors (always on when there are none). */
   _applyLight() {
-    const night = this.mode === "lines" ? 0 : ease(this.nightT);  // the line drawing has no lighting
+    const lines = this.mode === "lines", hour = lines ? NOON : this.hour;  // the line drawing has no lighting
+    const light = lightAt(hour), night = light.night;
     const open = this.doors?.length ? THREE.MathUtils.smoothstep(this.doorT, 0.1, 1) : 1;
-    this.scene.background = this.dayStage.clone().lerp(new THREE.Color(NIGHT.stage), night);
-    this.hemi.intensity = THREE.MathUtils.lerp(DAY.hemi, NIGHT.hemi, night);
-    this.sun.intensity = THREE.MathUtils.lerp(DAY.sun, NIGHT.sun, night);
+    const tint = rgb(light.tintColor).multiplyScalar(this.dayStage.getHSL({}).l < 0.3 ? 0.16 : 1);  // the dark theme keeps a dark stage
+    this.scene.background = this.dayStage.clone().lerp(tint, light.tint).lerp(new THREE.Color(NIGHT.stage), night);
+    this.hemi.color.copy(rgb(light.roomColor));
+    this.hemi.intensity = light.room;
+    this.sun.color.copy(rgb(light.sunColor));
+    this.sun.intensity = light.sun;
+    this.sun.position.fromArray(light.direction).multiplyScalar(SUN_AWAY).add(this.sun.target.position);
+    this.sun.castShadow = light.shadow > 0;
+    this.sun.shadow.intensity = light.shadow;
+    this.ground.visible = light.shadow > 0;
+    this.sky.group.visible = this.skyOn && !lines;
+    this.sky.show(hour, night);
+    this._moved();
     // Measurement lines and the selected cell keep their contrast on the dark background.
     this.dimMat.color.set(css("--grt")).lerp(new THREE.Color(NIGHT.line), night);
     [this.selMat, this.selFill].forEach((m) => m.color.set(css("--gr")).lerp(new THREE.Color(NIGHT.line), night));
@@ -717,11 +770,12 @@ export class Viewer {
         this.doorT = this.doorTarget > this.doorT ? Math.min(1, this.doorT + step) : Math.max(0, this.doorT - step);
         this._animateDoors(false);
       }
-      if (this.nightT !== this.nightTarget) {
-        const step = REDUCED() ? 1 : dt / 0.8;
-        this.nightT = this.nightTarget > this.nightT ? Math.min(1, this.nightT + step) : Math.max(0, this.nightT - step);
+      if (this.hour !== this.hourTarget) {
+        const step = REDUCED() ? 24 : dt * this.hourSpeed;
+        this.hour = this.hourTarget > this.hour ? Math.min(this.hourTarget, this.hour + step) : Math.max(this.hourTarget, this.hour - step);
         this._applyLight();
       }
+      if (this.sky.group.visible && !REDUCED()) this.sky.float(now);
       this.controls.update();
       this.renderer.render(this.scene, this.camera);
       this.labels.render(this.scene, this.camera);

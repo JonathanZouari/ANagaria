@@ -61,7 +61,42 @@ body.designer { height: 100vh; overflow: hidden; display: grid; grid-template-ro
 .build-stage { position: absolute; bottom: 84px; left: 50%; transform: translateX(-50%); z-index: 2; margin: 0; padding: 6px 18px; border-radius: 20px;
                background: var(--ink); color: var(--bg); font-size: 18px; font-weight: 700; white-space: nowrap; pointer-events: none; }
 .stage:has(.issue-card) .build-stage { bottom: auto; top: 168px; }  /* the issue cards use the bottom of the stage */
-.stage .hint { position: absolute; bottom: 10px; inset-inline: 0; text-align: center; font-size: 13px; color: var(--mut); z-index: 2; pointer-events: none; }
+/* "A day in ten seconds": the hour slider below the closet, with gold sparks around its thumb. */
+.stage-foot { position: absolute; bottom: 10px; inset-inline: 14px; z-index: 3; display: grid; gap: 6px; justify-items: center; pointer-events: none; }
+.day-bar { pointer-events: auto; width: 100%; max-width: 560px; box-sizing: border-box;
+           display: grid; gap: 4px; padding: 6px 14px 8px; border: 1px solid var(--ln); border-radius: 14px; background: var(--bg); color: var(--ink); }
+.day-bar[hidden], #day-play[hidden] { display: none; }
+.day-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+#day-play { min-width: 108px; }  /* same width as "עצירה", so the slider does not jump */
+#day-label { font-weight: 700; font-size: 14px; min-width: 150px; }
+#day-moments { justify-content: center; }
+.day-range { flex: 1 1 140px; position: relative; display: grid; align-items: center; }
+#day-hour { width: 100%; height: 36px; margin: 0; background: none; appearance: none; -webkit-appearance: none; cursor: pointer; }
+#day-hour::-webkit-slider-runnable-track { height: 8px; border: 1px solid var(--ctl); border-radius: 5px;
+  background: linear-gradient(to left, #f6b9a8, #ffe9c9 18%, #cfe6f5 38%, #ffd9a0 66%, #f08a45 78%, #27305e 86%, #0d1230); }
+#day-hour::-moz-range-track { height: 8px; border: 1px solid var(--ctl); border-radius: 5px;
+  background: linear-gradient(to left, #f6b9a8, #ffe9c9 18%, #cfe6f5 38%, #ffd9a0 66%, #f08a45 78%, #27305e 86%, #0d1230); }
+#day-hour::-webkit-slider-thumb { -webkit-appearance: none; width: 24px; height: 24px; margin-top: -9px; border-radius: 50%; border: 2px solid var(--ink); background: #f2c04e; }
+#day-hour::-moz-range-thumb { width: 20px; height: 20px; border-radius: 50%; border: 2px solid var(--ink); background: #f2c04e; }
+.day-spark { position: absolute; top: 50%; right: calc(12px + var(--at, 0) * (100% - 24px)); width: 44px; height: 44px; margin: -22px -22px 0 0; pointer-events: none;
+  background: radial-gradient(circle at 50% 6%, #d79a1e 1.5px, transparent 2.5px), radial-gradient(circle at 90% 30%, #d79a1e 1px, transparent 2px),
+    radial-gradient(circle at 80% 84%, #d79a1e 1.5px, transparent 2.5px), radial-gradient(circle at 24% 90%, #d79a1e 1px, transparent 2px),
+    radial-gradient(circle at 8% 36%, #d79a1e 1.5px, transparent 2.5px); }
+.day-bar.playing .day-spark { animation: day-spark 3s linear infinite; }  /* moves only during the automatic day (WCAG 2.2.2) */
+@keyframes day-spark { 50% { opacity: .35; } 100% { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .day-spark { display: none; } }
+html.a11y-calm .day-spark { display: none; }
+.stage:has(.day-bar:not([hidden])) .issues { bottom: 180px; max-height: 30%; }
+.stage:has(.day-bar:not([hidden])):not(:has(.issue-card)) .build-stage { bottom: 180px; }
+.stage .hint { margin: 0; text-align: center; font-size: 13px; color: var(--mut); }
+/* On a narrow stage (phone) the closet needs the room: the slider alone reaches every hour. */
+@container (max-width: 420px) {
+  #day-moments { display: none; }
+  .day-bar { padding: 4px 10px; }
+  .day-row { gap: 4px; }
+}
+/* The stage changes colour with the hour, so once it does the hint brings its own background. */
+.stage.sky .hint { padding: 1px 10px; border-radius: 10px; background: var(--bg); color: var(--ink); }
 
 .chat { width: 340px; flex: none; border-inline-start: 1px solid var(--ln); display: flex; flex-direction: column; min-height: 0; }
 .chat.collapsed { width: 64px; align-items: center; padding-top: 12px; gap: 12px; }
