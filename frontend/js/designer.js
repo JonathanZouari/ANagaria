@@ -16,6 +16,8 @@ let S = { view: null, options: null, step: Number(params.get("step")) || 1, visi
           mode: "wood", doorsOpen: true, clothes: true, night: false, order: null, materials: {} };
 const set = (patch) => { S = { ...S, ...patch }; render(); };
 
+let magic = true, catFound = false;
+try { magic = localStorage.getItem("magic") !== "off"; } catch { /* private mode: the default */ }
 let viewer, chat, queue = Promise.resolve();
 
 // ---------- server state ----------
@@ -55,7 +57,7 @@ async function start() {
     history.replaceState(null, "", `?${next}`);
   }
   const visited = new Set(view.version > 1 || params.get("step") ? [1, 2, 3, 4] : [1]);
-  viewer = new Viewer($(".stage"), { onCellClick: (cell) => set({ selected: cell, step: 2, visited: new Set([...S.visited, 2]) }) });
+  viewer = new Viewer($(".stage"), { onCellClick: (cell) => set({ selected: cell, step: 2, visited: new Set([...S.visited, 2]) }), onCat });
   viewer.setMaterials(options.materials);
   S = { ...S, options, view, visited, materials: Object.fromEntries(options.materials.map((m) => [m.code, m.name])) };
   chat = createChat($("#chat"), {
@@ -116,8 +118,12 @@ function render() {
   if (!orderMode) $("#head-actions").insertAdjacentHTML("beforeend", ` <button class="btn sm" data-act="share">שיתוף</button>`);
 
   const quote = view.quote;
+  // The picture first: the panel offers to pet the cat only in the cell where it can be seen.
+  viewer.update(view.data, S.options.constraints, { selected: S.selected, mode: S.mode, doorsOpen: S.doorsOpen, clothes: S.clothes, night: S.night,
+    cat: view.id, magic, badCells: view.issues.filter((i) => i.cell != null).map((i) => [i.wall, i.cell]) });
+  const home = viewer.catCell, cat = !!home && home.wall === S.selected?.wall && home.cell === S.selected?.cell;
   $("#panel").innerHTML = renderStep(step, { data: view.data, c: S.options.constraints, options: S.options, selected: S.selected,
-    issues: view.issues, quote, materials: S.materials, locked, admin: auth.user?.role === "admin", orderMode, order: S.order });
+    issues: view.issues, quote, materials: S.materials, locked, cat, admin: auth.user?.role === "admin", orderMode, order: S.order });
   $("#price").innerHTML = renderPrice(quote, step);
   $("#issues").innerHTML = view.issues.map((iss, i) => `<div class="issue-card"><p><strong>לא ניתן לייצר כך:</strong> ${esc(iss.message)}</p>
       ${iss.fix && !locked ? `<button class="btn primary sm" data-fix="${i}">${esc(iss.fix.label)}</button>` : ""}</div>`).join("");
@@ -128,8 +134,7 @@ function render() {
   $("#light-btn").setAttribute("aria-pressed", String(S.night));
   $("#light-btn").disabled = lines;
   $(".stage").classList.toggle("night", S.night && !lines);
-  viewer.update(view.data, S.options.constraints, { selected: S.selected, mode: S.mode, doorsOpen: S.doorsOpen, clothes: S.clothes, night: S.night,
-    badCells: view.issues.filter((i) => i.cell != null).map((i) => [i.wall, i.cell]) });
+  $("#magic-btn").setAttribute("aria-pressed", String(magic));
   describe(view);
   announcePrice(quote);
   chat.refresh();
@@ -139,6 +144,14 @@ function render() {
 // ---------- actions ----------
 
 const cellOf = () => S.selected && S.view.data.walls[S.selected.wall]?.cells[S.selected.cell];
+
+/** Somebody found the cat. Only this visit remembers it. */
+function onCat(what) {
+  if (what === "asleep") return announce("החתול חזר לישון");
+  if (catFound) return announce("החתול פקח עין");
+  catFound = true;
+  toast("מצאתם את החתול! הוא פקח עין", 4000);  // read aloud too
+}
 const goStep = (n) => { set({ step: n, visited: new Set([...S.visited, n]) }); announce(`שלב ${n} מתוך 4: ${STEPS[n - 1]}`); };
 
 async function ensureUser(reason) {
@@ -241,6 +254,10 @@ document.addEventListener("click", (e) => {
     case "cell": return set({ selected: { wall: Number(t.dataset.wall), cell: Number(t.dataset.cell) } });
     case "kind": return cell && change("update_cell", { ...S.selected, kind: v });
     case "count": return cell && change("update_cell", { ...S.selected, [t.dataset.field]: cell[t.dataset.field] + Number(t.dataset.delta) });
+    case "pet-cat":
+      if (viewer.assembling) viewer.skipAssembly();
+      if (!S.doorsOpen) { S = { ...S, doorsOpen: true }; viewer.setDoors(true); render(); }  // so that there is something to see
+      return viewer.petCat({ show: true });
     case "material": return change("set_appearance", { material: v });
     case "doors": return change("set_appearance", { doors: v });
     case "handle": return change("set_appearance", { handle: v });
@@ -283,6 +300,11 @@ $("#build-btn").addEventListener("click", () => {
     },
   });
   announce(`ההרכבה התחילה: ${kinds.map((k) => STAGES[k]).join(", ")}`);
+});
+$("#magic-btn").addEventListener("click", () => {
+  magic = !magic;
+  try { localStorage.setItem("magic", magic ? "on" : "off"); } catch { /* private mode: until the page closes */ }
+  render();
 });
 $("#clothes-btn").addEventListener("click", () => { S = { ...S, clothes: !S.clothes }; viewer.setClothes(S.clothes); render(); });
 $("#light-btn").addEventListener("click", () => { if (S.view) set({ night: !S.night }); });
