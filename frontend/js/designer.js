@@ -2,6 +2,7 @@
 import { api, auth, guest } from "./api.js";
 import { createChat } from "./chat.js";
 import { renderPrice, renderStep, STEPS } from "./panel.js";
+import { MAX_CM, MIN_CM, parseHeight, reachList, reachOf, reachText, tooHigh } from "./reach.js";
 import { suggestionsFor } from "./suggestions.js";
 import { announce, authModal, esc, LOGO, modal, money, mountA11y, specRows, specTable, toast } from "./ui.js";
 import { maybeStartTour, startTour } from "./tour.js";
@@ -130,6 +131,7 @@ function render() {
   $(".stage").classList.toggle("night", S.night && !lines);
   viewer.update(view.data, S.options.constraints, { selected: S.selected, mode: S.mode, doorsOpen: S.doorsOpen, clothes: S.clothes, night: S.night,
     badCells: view.issues.filter((i) => i.cell != null).map((i) => [i.wall, i.cell]) });
+  showReach();
   describe(view);
   announcePrice(quote);
   chat.refresh();
@@ -286,6 +288,42 @@ $("#build-btn").addEventListener("click", () => {
 });
 $("#clothes-btn").addEventListener("click", () => { S = { ...S, clothes: !S.clothes }; viewer.setClothes(S.clothes); render(); });
 $("#light-btn").addEventListener("click", () => { if (S.view) set({ night: !S.night }); });
+
+// "What can I reach?": display only. The height lives in the input alone: not in S, the address, storage or any request.
+const reachCm = $("#reach-cm"), reachStool = $("#reach-stool");
+let reachFramed = false;  // the camera makes room once per opening, not on every correction of the number
+let reachKey = "";  // what the 3D view shows now, so a render that changes nothing does not rebuild it
+
+function showReach() {
+  if (!S.view) return;
+  const open = !$("#reach").hidden, cm = open ? parseHeight(reachCm.value) : null, stool = reachStool.getAttribute("aria-pressed") === "true";
+  const { data } = S.view, c = S.options.constraints;
+  const items = cm ? tooHigh(data, c, reachOf(cm, stool)) : [];
+  const saved = cm && stool ? tooHigh(data, c, reachOf(cm)).length - items.length : 0;
+  const text = cm ? reachText(items, reachOf(cm, stool)) + (saved ? ` השרפרף הוסיף ${saved === 1 ? "פריט אחד" : `${saved} פריטים`} להישג היד.` : "") : `הקלידו גובה בין ${MIN_CM} ל־${MAX_CM} ס״מ.`;
+  if ($("#reach-text").textContent !== text) $("#reach-text").textContent = text;  // role="status" reads every change aloud
+  $("#reach-more").hidden = !items.length;
+  $("#reach-list").innerHTML = reachList(items, data.walls.length).map((line) => `<li>${esc(line)}</li>`).join("");
+  reachStool.disabled = !cm;
+  const key = cm ? `${cm}:${stool}` : "";
+  if (key !== reachKey) viewer.setReach(cm ? { cm, stool } : null);
+  reachKey = key;
+  if (cm && !reachFramed) { reachFramed = true; viewer.frame(); }
+}
+
+$("#reach-btn").addEventListener("click", () => {
+  if (!S.view) return;
+  const open = $("#reach").hidden;
+  $("#reach").hidden = !open;
+  $("#reach-btn").setAttribute("aria-expanded", String(open));
+  reachFramed = false;
+  if (open && !S.doorsOpen) { S = { ...S, doorsOpen: true }; viewer.setDoors(true); render(); }  // closed doors would hide the marks
+  showReach();
+  if (open) reachCm.focus();
+});
+reachCm.addEventListener("input", () => { reachCm.removeAttribute("aria-invalid"); showReach(); });
+reachCm.addEventListener("change", () => { if (reachCm.value !== "" || reachCm.validity.badInput) reachCm.setAttribute("aria-invalid", String(!parseHeight(reachCm.value))); });
+reachStool.addEventListener("click", () => { reachStool.setAttribute("aria-pressed", String(reachStool.getAttribute("aria-pressed") !== "true")); showReach(); });
 $("#fit-btn").addEventListener("click", () => viewer.fit());
 $("#photo-btn").addEventListener("click", async (e) => {
   if (!S.view) return;

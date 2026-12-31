@@ -3,8 +3,10 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { CSS2DObject, CSS2DRenderer } from "three/addons/renderers/CSS2DRenderer.js";
+import { buildReach } from "./apprentice.js";
 import { shirtLength, shirtXs, TOWEL_H, TOWEL_W, towelStacks } from "./clothes.js";
-import { cellWidth, doorCount, hasRail } from "./geometry.js";
+import { cellHeights, cellWidth, doorCount, hasRail } from "./geometry.js";
+import { reachOf, STOOL_CM, tooHigh } from "./reach.js";
 
 const PART_KINDS = ["body", "dividers", "shelves", "drawers", "doors"];  // the order a wall is assembled in
 const M = (mm) => mm / 1000;
@@ -125,6 +127,8 @@ export class Viewer {
     this.nightT = 0;
     this.nightTarget = 0;
     this.structureKey = null;
+    this.reach = null;  // { cm, stool } while "what can I reach?" is open; stays in the page only
+    this.lift = this.liftTarget = 0;  // metres the stool has raised the figure
 
     this.renderer = new THREE.WebGLRenderer({ antialias: true });
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
@@ -132,7 +136,7 @@ export class Viewer {
     this.renderer.domElement.setAttribute("aria-hidden", "true");
     container.append(this.renderer.domElement);
     this.labels = new CSS2DRenderer();
-    Object.assign(this.labels.domElement.style, { position: "absolute", inset: "0", pointerEvents: "none" });
+    Object.assign(this.labels.domElement.style, { position: "absolute", inset: "0", pointerEvents: "none", zIndex: "1" });
     container.append(this.labels.domElement);
 
     this.scene = new THREE.Scene();
@@ -190,6 +194,7 @@ export class Viewer {
   update(data, c, { selected = null, badCells = [], mode = this.mode, doorsOpen = true, clothes = this.clothesOn, night = false } = {}) {
     this._endAssembly("update");  // an edit always wins over a running assembly
     this.data = data;
+    this.c = c;
     this.mode = mode;
     this.clothesOn = clothes;
     this.doorTarget = doorsOpen ? 1 : 0;
@@ -201,8 +206,10 @@ export class Viewer {
     this.parts = [];  // { kind, wall, objs } in build order, for the assembly animation
     this.marks = [];  // selection and problem highlights, hidden while assembling
     const mat = this.materials[data.material] || Object.values(this.materials)[0];
-    data.walls.forEach((wall, wi) => this.root.add(this._wall(data, wall, wi, c, mat, selected, badCells)));
+    this.frames = data.walls.map((wall, wi) => this._wall(data, wall, wi, c, mat, selected, badCells));
+    this.root.add(...this.frames);
     this._dims(data);
+    this._buildReach();
     this._applyMode();
     const key = `${data.category}:${data.walls.length}`;
     if (key !== this.structureKey) { this.structureKey = key; this.fit(); }
@@ -225,6 +232,38 @@ export class Viewer {
 
   setMode(mode) { this.mode = mode; this._applyMode(); }
 
+  /** Show a person of `cm` next to the closet and mark what is too high; null removes it. */
+  setReach(reach) {
+    const appears = !this.reach;
+    this.reach = reach;
+    this.liftTarget = reach?.stool ? STOOL_CM / 100 : 0;
+    if (REDUCED() || appears) this.lift = this.liftTarget;
+    this._buildReach();
+  }
+
+  /** Make room for the figure from the current angle; a running assembly steers the camera itself. */
+  frame() {
+    if (this.run) return;
+    const { target, position } = this._fitPose(), dir = this.camera.position.clone().sub(this.controls.target).normalize();
+    this.controls.target.copy(target);
+    this.camera.position.copy(target).addScaledVector(dir, position.distanceTo(target));
+    this.controls.update();
+  }
+
+  _buildReach() {
+    if (this.reachView) {
+      this._disposeTree(this.reachView.group);
+      this.scene.remove(this.reachView.group);
+      this.reachView = null;
+    }
+    if (!this.reach || !this.data) return;
+    const { cm, stool } = this.reach, reach = reachOf(cm, stool);
+    this.reachView = buildReach({ data: this.data, c: this.c, frames: this.frames, cm, reach, lift: this.liftTarget, items: tooHigh(this.data, this.c, reach) });
+    this.reachView.body.position.y = this.lift;
+    this.reachView.marks.visible = !this.run;
+    this.scene.add(this.reachView.group);
+  }
+
   setClothes(on) { this.clothesOn = on; this._applyClothes(); }
 
   fit() {
@@ -237,6 +276,7 @@ export class Viewer {
 
   _fitPose() {
     const box = new THREE.Box3().setFromObject(this.root);
+    if (this.reachView) box.union(new THREE.Box3().setFromObject(this.reachView.body));
     const size = box.getSize(new THREE.Vector3()), center = box.getCenter(new THREE.Vector3());
     const r = Math.max(size.x, size.y, size.z);
     const walkin = this.data?.category === "walkin";
@@ -282,6 +322,7 @@ export class Viewer {
                delay: stage.at + (stage.parts.length > 1 ? i / (stage.parts.length - 1) : 0) * slot * 0.4 };
     }));
     this.marks.forEach((m) => { m.visible = false; });
+    if (this.reachView) this.reachView.marks.visible = false;
     this.run = { stages, pieces, buildMs, onStage, onEnd, start: performance.now(), stage: null, still: REDUCED(),
                  camera: { from: { position: this.camera.position.clone(), target: this.controls.target.clone() }, to: this._fitPose() } };
     this._applyClothes();
@@ -330,6 +371,7 @@ export class Viewer {
       skins.forEach(({ mesh, shared }) => { mesh.material.dispose(); mesh.material = shared; });
     });
     this.marks.forEach((m) => { m.visible = true; });
+    if (this.reachView) this.reachView.marks.visible = true;
     this._applyClothes();
     this.doorT = this.doorTarget = 1;
     this._animateDoors(true);
@@ -341,7 +383,7 @@ export class Viewer {
   snapshot(width, height, { background = "#faf8f5", ink = "#2f5d50" } = {}) {
     this._endAssembly("skip");  // a still shows the finished wardrobe
     const r = this.renderer, prevNight = this.nightT, prevSize = r.getSize(new THREE.Vector2()), prevRatio = r.getPixelRatio(), prevMode = this.mode;
-    const hidden = [this.grid, this.selFill, this.selMat, this.badMat, this.badLine];
+    const hidden = [...(this.reachView ? [this.reachView.group] : []), this.grid, this.selFill, this.selMat, this.badMat, this.badLine];
     const prevVisible = hidden.map((o) => o.visible), prevDim = this.dimMat.color.getHex();
 
     if (prevMode !== "wood") this.setMode("wood");
@@ -456,6 +498,7 @@ export class Viewer {
     wall.cells.forEach((cell, ci) => {
       const x0 = ci * cw + (ci === 0 ? p : p / 2), x1 = (ci + 1) * cw - (ci === n - 1 ? p : p / 2);
       const iw = x1 - x0, cx = (x0 + x1) / 2, top = H - p;
+      const at = cellHeights(cell, data.height, c);
       if (ci) part("dividers", this._box(p, H - 2 * p, D - 0.006, mat.body, ci * cw, H / 2, D / 2 + 0.003, g));
       let y = p;
       for (let d = 0; d < cell.drawers; d++) {
@@ -465,21 +508,21 @@ export class Viewer {
         y += dh;
       }
       let floor = y;
-      const shelfTop = hasRail(cell) ? top - M(c.hang_height) : top;
+      const shelfTop = M(at.shelfTop);
       const floors = cell.drawers || (hasRail(cell) && !cell.shelves) ? [] : [y];  // surfaces towels may sit on
       for (let s = 1; s <= cell.shelves; s++) {
-        const sy = y + ((shelfTop - y) * s) / (cell.shelves + 1);
+        const sy = M(at.shelves[s - 1]);
         part("shelves", this._box(iw, p, D - 0.04, mat.body, cx, sy, D / 2, g));
         floors.push(sy + p / 2);
         this._light(lit, x0, x1, floor, sy - p / 2, D, floor > y || !cell.drawers);
         floor = sy + p / 2;
       }
       this._light(lit, x0, x1, floor, top, D, floor > y || !cell.drawers);
-      this._clothes(g, cell, iw, cx, D, floors, hasRail(cell) ? shelfTop : top, top - 0.08, cell.shelves ? shelfTop + p / 2 : y);
+      this._clothes(g, cell, iw, cx, D, floors, hasRail(cell) ? shelfTop : top, M(at.rail ?? at.top), cell.shelves ? shelfTop + p / 2 : y);
       if (hasRail(cell)) {
         const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, iw, 16), this.metal);
         rail.rotation.z = Math.PI / 2;
-        rail.position.set(cx, top - 0.08, D / 2);
+        rail.position.set(cx, M(at.rail), D / 2);
         rail.userData.solid = true;
         g.add(rail);
         part("shelves", rail);
@@ -667,6 +710,16 @@ export class Viewer {
     });
   }
 
+  /** Free a group that owns its materials and textures (the closet itself shares them). */
+  _disposeTree(group) {
+    group.traverse((o) => {
+      o.geometry?.dispose();
+      o.material?.map?.dispose();
+      o.material?.dispose();
+      if (o.isCSS2DObject) o.element.remove();
+    });
+  }
+
   _dispose() {
     this.root.traverse((o) => {
       o.geometry?.dispose();
@@ -721,6 +774,11 @@ export class Viewer {
         const step = REDUCED() ? 1 : dt / 0.8;
         this.nightT = this.nightTarget > this.nightT ? Math.min(1, this.nightT + step) : Math.max(0, this.nightT - step);
         this._applyLight();
+      }
+      if (this.lift !== this.liftTarget) {
+        const step = REDUCED() ? 1 : dt * 0.6;
+        this.lift = this.liftTarget > this.lift ? Math.min(this.liftTarget, this.lift + step) : Math.max(this.liftTarget, this.lift - step);
+        if (this.reachView) this.reachView.body.position.y = this.lift;
       }
       this.controls.update();
       this.renderer.render(this.scene, this.camera);

@@ -45,23 +45,37 @@ body.designer { height: 100vh; overflow: hidden; display: grid; grid-template-ro
 .stage-top { position: absolute; top: 14px; inset-inline: 14px; z-index: 3; display: grid; gap: 10px; justify-items: start; pointer-events: none; }
 .stage-top > * { pointer-events: auto; }
 .stage .tools { display: flex; gap: 10px; flex-wrap: wrap; }
-#light-btn { background: var(--bg); }
-#light-btn[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+#light-btn, #reach-btn, #reach-stool { background: var(--bg); }
+#light-btn[aria-pressed="true"], #reach-btn[aria-expanded="true"], #reach-stool[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
 /* The night background is dark in both themes, so what sits on it needs light colours (WCAG 1.4.3, 1.4.11). */
 .stage.night .hint { color: #d8cfc2; }
-.stage.night #light-btn { border-color: #d8cfc2; }
+.stage.night #light-btn, .stage.night #reach-btn { border-color: #d8cfc2; }
 .stage.night:focus-visible, .stage.night :focus-visible { outline-color: #d6a56c; }
-.stage .issues { position: absolute; bottom: 44px; inset-inline: 14px; display: grid; gap: 8px; z-index: 2; max-height: 40%; overflow: auto;
+.stage .issues { pointer-events: auto; width: calc(100% - 28px); display: grid; gap: 8px; max-height: 26vh; overflow: auto;
                  justify-items: center; }
 .issue-card { background: var(--bg); border: 1.5px solid var(--bad); border-radius: var(--r-tile); padding: 10px 14px; width: min(520px, 100%);
               display: flex; gap: 12px; align-items: center; box-shadow: 0 6px 20px rgba(0,0,0,.12); }
 .issue-card p { margin: 0; flex: 1; font-size: 14px; }
 .issue-card strong { color: var(--bad); }
 #build-btn { min-width: 112px; }  /* same width as "דילוג", so the other buttons do not jump */
-.build-stage { position: absolute; bottom: 84px; left: 50%; transform: translateX(-50%); z-index: 2; margin: 0; padding: 6px 18px; border-radius: 20px;
+.build-stage { margin: 0 0 24px; padding: 6px 18px; border-radius: 20px;
                background: var(--ink); color: var(--bg); font-size: 18px; font-weight: 700; white-space: nowrap; pointer-events: none; }
-.stage:has(.issue-card) .build-stage { bottom: auto; top: 168px; }  /* the issue cards use the bottom of the stage */
-.stage .hint { position: absolute; bottom: 10px; inset-inline: 0; text-align: center; font-size: 13px; color: var(--mut); z-index: 2; pointer-events: none; }
+.stage .issues:empty { display: none; }
+/* "What can I reach?": below the closet, so the upper shelves stay in view. */
+/* Everything at the bottom of the stage is one stack, so nothing covers the issue cards and their buttons. */
+.stage-foot { position: absolute; bottom: 10px; inset-inline: 0; z-index: 3; display: grid; gap: 6px; justify-items: center; pointer-events: none; }
+.reach { pointer-events: auto; max-width: calc(100% - 28px); box-sizing: border-box;
+         display: grid; gap: 4px; padding: 8px 14px; border: 1px solid var(--ln); border-radius: 14px; background: var(--bg); color: var(--ink); font-size: 14px; }
+.reach[hidden], #reach-more[hidden] { display: none; }
+.reach p { margin: 0; }
+.reach-row { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
+.reach-row label { font-weight: 700; }
+#reach-cm { width: 84px; min-height: 36px; padding: 4px 10px; border: 1px solid var(--ctl); border-radius: 8px; background: var(--bg); color: var(--ink); font: inherit; }
+#reach-cm[aria-invalid="true"] { border: 2px solid var(--bad); }
+#reach-text { font-weight: 700; }
+.reach-note { font-size: 12.5px; color: var(--mut); }
+#reach-list { margin: 4px 0 0; padding-inline-start: 18px; max-height: 96px; overflow: auto; }
+.stage .hint { margin: 0; text-align: center; font-size: 13px; color: var(--mut); }
 
 .chat { width: 340px; flex: none; border-inline-start: 1px solid var(--ln); display: flex; flex-direction: column; min-height: 0; }
 .chat.collapsed { width: 64px; align-items: center; padding-top: 12px; gap: 12px; }
