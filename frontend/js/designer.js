@@ -336,7 +336,7 @@ function enterWalk() {
       first = false;
     },
     onExit: (reason) => {
-      const inside = $("#walk-pad").contains(document.activeElement) || document.activeElement === $(".stage");
+      const inside = $("#walk-pad").contains(document.activeElement) || [$(".stage"), $("#magic-btn")].includes(document.activeElement);  // what is about to be hidden
       ui(false);
       if (reopen) doors(true);
       if (inside) btn.focus();

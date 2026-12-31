@@ -49,8 +49,12 @@ body.designer { height: 100vh; overflow: hidden; display: grid; grid-template-ro
 :is(#light-btn, #magic-btn)[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
 /* The night background is dark in both themes, so what sits on it needs light colours (WCAG 1.4.3, 1.4.11). */
 .stage.night .hint { color: #d8cfc2; }
-:is(.stage.night, .stage.enchanted) :is(#light-btn, #magic-btn) { border-color: #d8cfc2; }
-.stage:is(.night, .enchanted):focus-visible, .stage:is(.night, .enchanted) :focus-visible { outline-color: #d6a56c; }
+:is(.stage.night, .stage.enchanted) :is(#light-btn, #magic-btn)[aria-pressed="true"], .stage.night :is(#light-btn, #magic-btn) { border-color: #d8cfc2; }
+.stage.night:focus-visible, .stage.night :focus-visible { outline-color: #d6a56c; }
+/* The hall mixes dark stone, light wood and white buttons, so the focus ring is dark next to the button and light around it. */
+.stage.enchanted:focus-visible, .stage.enchanted :focus-visible { outline-color: #1f1d1a; }
+.stage.enchanted :focus-visible { outline-offset: 0; box-shadow: 0 0 0 6px #fff; }
+.stage.enchanted:focus-visible::after { content: ""; position: absolute; inset: 3px; border: 3px solid #fff; z-index: 4; pointer-events: none; }
 .stage .issues { position: absolute; bottom: 44px; inset-inline: 14px; display: grid; gap: 8px; z-index: 2; max-height: 40%; overflow: auto;
                  justify-items: center; }
 .issue-card { background: var(--bg); border: 1.5px solid var(--bad); border-radius: var(--r-tile); padding: 10px 14px; width: min(520px, 100%);

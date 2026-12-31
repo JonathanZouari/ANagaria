@@ -188,6 +188,16 @@ test("המצלמה לא עוברת דרך קירות, לא בהליכה, לא ב
     if (viewer.camera.position.toArray().join() !== saved) out.push("camera not restored");
     if (viewer.camera.fov !== 35 || !viewer.controls.enabled || viewer.floor.visible) out.push("view not restored");
     if (reasons.join() !== "exit") out.push(reasons.join());
+    viewer.setEnchanted(false);
+    const still = () => { const s = viewer.snapshot(300, 300); return s.toDataURL?.() ?? s; };
+    const plain = still();
+    viewer.setEnchanted(true);
+    viewer.enterWalk({ onExit() {} });
+    await wait(1100);
+    if (!viewer.hall?.group.visible) out.push("hall not shown inside");
+    viewer.exitWalk();
+    if (viewer.hall.group.visible || viewer.hemi.color.getHex() !== 0xffffff) out.push("hall left behind");
+    if (still() !== plain) out.push("share image changed");
     return out;
   });
   expect(problems).toEqual([]);
@@ -220,8 +230,16 @@ test("רקע קסום: מוצג רק בפנים, נכבה במקלדת, נזכר
   await expect(stage(page)).not.toHaveClass(/enchanted/);
   await page.locator('[data-mode="wood"]').click();
   await expect(stage(page)).toHaveClass(/enchanted/);
+  await magic.focus();
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Shift+Tab");
+  const ring = await magic.evaluate((el) => { const s = getComputedStyle(el); return [s.outlineColor, s.boxShadow]; });
+  expect(ring[0]).toBe("rgb(31, 29, 26)");  // dark ring, light ring around it
+  expect(ring[1]).toContain("rgb(255, 255, 255)");
+  await shot(page, "magic-focus");
   await page.keyboard.press("Escape");
   await expect(magic).toBeHidden();
+  await expect(button(page)).toBeFocused();  // not lost with the hidden button
   await expect(stage(page)).not.toHaveClass(/enchanted/);
 });
 
