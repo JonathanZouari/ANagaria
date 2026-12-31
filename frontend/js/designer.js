@@ -1,6 +1,8 @@
 // Designer controller. One configuration state (the server's latest view) drives panel, price, 3D and Noa (FR-09).
 import { api, auth, guest } from "./api.js";
 import { createChat } from "./chat.js";
+import { appliedHTML, askItems, offerHTML } from "./packing.js";
+import { listItems, verdict } from "./packing-text.js";
 import { renderPrice, renderStep, STEPS } from "./panel.js";
 import { suggestionsFor } from "./suggestions.js";
 import { announce, authModal, esc, LOGO, modal, money, mountA11y, specRows, specTable, toast } from "./ui.js";
@@ -16,6 +18,11 @@ let S = { view: null, options: null, step: Number(params.get("step")) || 1, visi
           mode: "wood", doorsOpen: true, clothes: true, night: false, order: null, materials: {} };
 const set = (patch) => { S = { ...S, ...patch }; render(); };
 
+let magic = true;
+try { magic = localStorage.getItem("magic") !== "off"; } catch { /* private mode: the default */ }
+// Task 24: { plan, version, state: "offer" | "applied", undo }. It belongs to one version, so any other edit ends it.
+// packBusy: a suggestion is being computed or applied, so its buttons rest.
+let pack = null, packBusy = false, packItems = {};
 let viewer, chat, queue = Promise.resolve();
 
 // ---------- server state ----------
@@ -103,6 +110,8 @@ function render() {
   if (!S.view) return;
   const focus = focusKey(document.activeElement);
   const { view, step } = S;
+  if (pack && pack.version !== view.version) pack = null;
+  const offer = pack?.state === "offer" ? pack.plan : null;
   const locked = view.locked && !orderMode;
   $("#logo").innerHTML = LOGO;
   $("#stepper").innerHTML = STEPS.map((name, i) => {
@@ -116,7 +125,7 @@ function render() {
   if (!orderMode) $("#head-actions").insertAdjacentHTML("beforeend", ` <button class="btn sm" data-act="share">שיתוף</button>`);
 
   const quote = view.quote;
-  $("#panel").innerHTML = renderStep(step, { data: view.data, c: S.options.constraints, options: S.options, selected: S.selected,
+  $("#panel").innerHTML = offer ? offerHTML(offer, quote, packBusy) : renderStep(step, { packed: pack ? appliedHTML(pack.plan, locked, packBusy) : "", packing: packBusy, data: view.data, c: S.options.constraints, options: S.options, selected: S.selected,
     issues: view.issues, quote, materials: S.materials, locked, admin: auth.user?.role === "admin", orderMode, order: S.order });
   $("#price").innerHTML = renderPrice(quote, step);
   $("#issues").innerHTML = view.issues.map((iss, i) => `<div class="issue-card"><p><strong>לא ניתן לייצר כך:</strong> ${esc(iss.message)}</p>
@@ -128,8 +137,10 @@ function render() {
   $("#light-btn").setAttribute("aria-pressed", String(S.night));
   $("#light-btn").disabled = lines;
   $(".stage").classList.toggle("night", S.night && !lines);
-  viewer.update(view.data, S.options.constraints, { selected: S.selected, mode: S.mode, doorsOpen: S.doorsOpen, clothes: S.clothes, night: S.night,
-    badCells: view.issues.filter((i) => i.cell != null).map((i) => [i.wall, i.cell]) });
+  $("#pack-banner").hidden = !offer;
+  $("#magic-btn").setAttribute("aria-pressed", String(magic));
+  viewer.update(offer ? offer.data : view.data, S.options.constraints, { contents: pack?.plan ?? null, selected: S.selected, mode: S.mode, doorsOpen: S.doorsOpen, clothes: S.clothes, night: S.night,
+    badCells: offer ? [] : view.issues.filter((i) => i.cell != null).map((i) => [i.wall, i.cell]) });
   describe(view);
   announcePrice(quote);
   chat.refresh();
@@ -140,6 +151,93 @@ function render() {
 
 const cellOf = () => S.selected && S.view.data.walls[S.selected.wall]?.cells[S.selected.cell];
 const goStep = (n) => { set({ step: n, visited: new Set([...S.visited, n]) }); announce(`שלב ${n} מתוך 4: ${STEPS[n - 1]}`); };
+
+// Task 24: "pack my wardrobe". The server suggests; the design changes only when the customer accepts.
+const focusPack = () => ($("#pack-title") || $('[data-act="pack-open"]'))?.focus();
+
+async function openPack() {
+  const items = await askItems(packItems);
+  if (!items || packBusy) return;
+  packItems = items;
+  packBusy = true;
+  render();
+  try {
+    await queue;  // suggest for the version the customer sees
+    const plan = await api(`/configurations/${S.view.id}/packing`, { method: "POST", configId: S.view.id,
+      body: { expected_version: S.view.version, items } });
+    packBusy = false;
+    if (S.step !== 2) return;  // the customer has moved on
+    pack = { plan, version: plan.version, state: "offer" };
+    set({ selected: null, clothes: true, doorsOpen: true, mode: "wood" });
+    if (!pack) return toast("העיצוב השתנה בינתיים. אפשר לבקש הצעה חדשה");
+    if (!$(".modal-back")) focusPack();
+    announce(`הצעה, עוד לא הוחלה. ${verdict(plan)}`);
+  } catch (err) {
+    toast(err.message);
+    if (err.status === 409) await reload();
+  } finally {
+    if (packBusy) {
+      packBusy = false;
+      render();
+      if (S.step === 2 && !$(".modal-back")) focusPack();
+    }
+  }
+}
+
+const dropOffer = () => { if (!packBusy && pack?.state === "offer") { pack = null; render(); } };
+
+/** Cells that change together, in one new version. next: what `pack` becomes. Resolves with whether they really changed. */
+function changeCells(mine, cells, next) {
+  packBusy = true;
+  render();
+  const job = queue.then(async () => {
+    if (pack !== mine) {  // an edit that was already waiting came first
+      toast("העיצוב השתנה בינתיים. אפשר לבקש הצעה חדשה");
+      return false;
+    }
+    const { id, version } = S.view;
+    let view;
+    try {
+      view = await api(`/configurations/${id}/cells`, { method: "PATCH", configId: id, body: { expected_version: version, cells } });
+    } catch (err) {
+      // The answer may be lost although the change was made, so look at the design itself.
+      view = await api(`/configurations/${id}`, { configId: id }).catch(() => null);
+      const made = view?.version === version + 1 && cells.every(({ wall, cell, ...want }) =>
+        Object.entries(want).every(([k, v]) => view.data.walls[wall]?.cells[cell]?.[k] === v));
+      if (!made) {
+        toast(err.message);
+        packBusy = false;
+        if (view) set({ view });  // the same version keeps the offer or the undo, for another try
+        else render();
+        focusPack();
+        return false;
+      }
+    }
+    packBusy = false;
+    pack = next && { ...next, version: view.version };
+    set({ view });
+    return true;
+  }).finally(() => { if (packBusy) { packBusy = false; render(); } });
+  queue = job;
+  return job;
+}
+
+async function applyPack() {
+  const mine = pack, walls = S.view.data.walls;
+  if (mine?.state !== "offer") return;
+  const cells = mine.plan.ops.map(({ args }) => args);
+  const undo = cells.map(({ wall, cell }) => ({ wall, cell, ...walls[wall].cells[cell] }));
+  if (!(await changeCells(mine, cells, { plan: mine.plan, state: "applied", undo }))) return;
+  focusPack();
+  if (magic) viewer.packIn();
+  toast(mine.plan.fit === "partial" ? `הארון סודר. נשארו בחוץ: ${listItems(mine.plan.left)}` : "הארון סודר, ולכל פריט יש מקום");
+}
+
+async function undoPack() {
+  if (pack?.state !== "applied" || !(await changeCells(pack, pack.undo, null))) return;
+  $('[data-act="pack-open"]')?.focus();
+  toast("החלוקה הקודמת חזרה");
+}
 
 async function ensureUser(reason) {
   return auth.user || (await authModal(reason));
@@ -230,10 +328,12 @@ function onDimension(input) {
 document.addEventListener("click", (e) => {
   const t = e.target.closest("[data-act], [data-step], [data-fix], [data-mode]");
   if (!t || t.disabled || !S.view) return;
-  if (t.dataset.step) return goStep(Number(t.dataset.step));
+  if (packBusy && pack && !["save", "share"].includes(t.dataset.act) && !t.dataset.mode) return;  // the design is changing right now
+  if (t.dataset.step) { dropOffer(); return goStep(Number(t.dataset.step)); }
   if (t.dataset.fix) { const fix = S.view.issues[Number(t.dataset.fix)]?.fix; return fix && change(fix.op, fix.args); }
   if (t.dataset.mode) { set({ mode: t.dataset.mode }); return; }
   const v = t.dataset.v, cell = cellOf();
+  if (!t.dataset.act.startsWith("pack-")) dropOffer();
   switch (t.dataset.act) {
     case "category": return change("set_category", { category: v, walls: v === "walkin" ? 2 : 1 });
     case "walls": return change("set_category", { category: "walkin", walls: Number(v) });
@@ -241,6 +341,10 @@ document.addEventListener("click", (e) => {
     case "cell": return set({ selected: { wall: Number(t.dataset.wall), cell: Number(t.dataset.cell) } });
     case "kind": return cell && change("update_cell", { ...S.selected, kind: v });
     case "count": return cell && change("update_cell", { ...S.selected, [t.dataset.field]: cell[t.dataset.field] + Number(t.dataset.delta) });
+    case "pack-open": return openPack();
+    case "pack-cancel": dropOffer(); return $('[data-act="pack-open"]')?.focus();
+    case "pack-apply": return applyPack();
+    case "pack-undo": return undoPack();
     case "material": return change("set_appearance", { material: v });
     case "doors": return change("set_appearance", { doors: v });
     case "handle": return change("set_appearance", { handle: v });
@@ -284,11 +388,17 @@ $("#build-btn").addEventListener("click", () => {
   });
   announce(`ההרכבה התחילה: ${kinds.map((k) => STAGES[k]).join(", ")}`);
 });
+$("#magic-btn").addEventListener("click", () => {
+  magic = !magic;
+  try { localStorage.setItem("magic", magic ? "on" : "off"); } catch { /* private mode: until the page closes */ }
+  render();
+});
 $("#clothes-btn").addEventListener("click", () => { S = { ...S, clothes: !S.clothes }; viewer.setClothes(S.clothes); render(); });
 $("#light-btn").addEventListener("click", () => { if (S.view) set({ night: !S.night }); });
 $("#fit-btn").addEventListener("click", () => viewer.fit());
 $("#photo-btn").addEventListener("click", async (e) => {
   if (!S.view) return;
+  dropOffer();  // the picture shows the real design, with its own price
   const btn = e.currentTarget;
   btn.disabled = true;
   try {
