@@ -26,6 +26,7 @@ test("מעצבים ביחד: שינוי ובחירת תא מופיעים אצל 
   await expect(partner.getByRole("button", { name: "שמירה", exact: true })).toHaveCount(0);
   await expect(partner.getByRole("button", { name: "שיתוף", exact: true })).toHaveCount(0);
   await expect(partner.locator("#chat")).toBeHidden();
+  await expect(partner.locator("#together-bar [data-end]")).toBeHidden();
   await expect(partner.locator("#together-bar")).toContainText("בעל/ת העיצוב");
   await expect(page.locator("#together-bar")).toContainText("שותף/ה");
 
@@ -100,5 +101,26 @@ test("מידה שהוקלדה חלקית לא דורסת שינוי של השו�
   await page.waitForTimeout(1500);
   await expect(width(partner)).toHaveValue("230");
   await expect(page.getByText("העיצוב השתנה בינתיים, הקלידו שוב")).toBeVisible();
+  await partner.context().close();
+});
+
+test("שותף בטלפון: הארון והפאנל בתוך רוחב המסך", async ({ page, browser }) => {
+  await page.goto("/designer.html?category=wardrobe");
+  await page.locator("#panel h1").waitFor();
+  await page.getByRole("button", { name: "מעצבים ביחד", exact: true }).click();
+  const url = await page.getByLabel("קישור הזמנה").inputValue();
+  const partner = await openPartner(browser, url.replace("?id=", "?step=2&id="));
+  await partner.setViewportSize({ width: 375, height: 812 });
+
+  await expect.poll(() => partner.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);  // after the 3D resizes
+  for (const sel of [".stage canvas", ".panel", "#together-bar"]) {
+    const box = await partner.locator(sel).boundingBox();
+    expect(box.x, sel).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width, sel).toBeLessThanOrEqual(375);
+  }
+  expect(await axeViolations(partner)).toEqual([]);
+  await partner.screenshot({ path: "test-results/phone-partner.png" });
+  await partner.locator('[data-act="cell"][data-cell="1"]').click();
+  await partner.screenshot({ path: "test-results/phone-partner-full.png", fullPage: true });
   await partner.context().close();
 });

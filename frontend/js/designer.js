@@ -93,7 +93,7 @@ async function start() {
     together.connect();
   }
   render();
-  if (!orderMode && !view.locked) maybeStartTour();
+  if (!orderMode && !view.locked && !partner) maybeStartTour();  // the tour introduces things a partner does not have
 }
 
 // ---------- rendering ----------
