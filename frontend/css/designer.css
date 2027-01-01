@@ -97,3 +97,13 @@ body.designer { height: 100vh; overflow: hidden; display: grid; grid-template-ro
 .voice-set { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 6px 14px; font-size: 14px; border-bottom: 1px solid var(--ln); }
 .voice-set select { min-height: 36px; font: inherit; font-size: 14px; border: 1px solid var(--ctl); border-radius: var(--r-btn); background: var(--bg); color: var(--ink); }
 .voice-set .switch { min-height: 36px; }
+
+/* "Surprise me" (task 28) */
+#surprise-btn[hidden] { display: none; }
+.surprise-card { position: absolute; bottom: 48px; inset-inline-start: 14px; z-index: 4; display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+  max-width: min(360px, 92%); padding: 12px 16px; border-radius: 14px; background: var(--bg); color: var(--ink); border: 2px solid #a9781c;
+  box-shadow: 0 0 18px rgba(224, 165, 43, .45); }
+.surprise-card p { width: 100%; margin: 0; }
+.sparks { position: absolute; inset: 0; z-index: 3; pointer-events: none; overflow: hidden; }
+.sparks span { position: absolute; color: #ffc440; text-shadow: 0 0 10px #e0a52b; opacity: 0; animation: spark .9s ease-out 2; }
+@keyframes spark { 0% { opacity: 0; transform: scale(.2) rotate(0); } 45% { opacity: 1; } 100% { opacity: 0; transform: scale(1.4) rotate(90deg); } }

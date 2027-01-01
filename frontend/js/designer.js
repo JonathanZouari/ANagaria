@@ -6,6 +6,7 @@ import { suggestionsFor } from "./suggestions.js";
 import { announce, authModal, esc, LOGO, modal, money, mountA11y, specRows, specTable, toast } from "./ui.js";
 import { maybeStartTour, startTour } from "./tour.js";
 import { saveImage } from "./share-image.js";
+import { setupSurprise } from "./surprise-ui.js";
 import { Viewer } from "./viewer3d.js";
 
 const params = new URLSearchParams(location.search);
@@ -34,6 +35,29 @@ function change(op, args) {
     }
   });
   return queue;
+}
+
+// Several operations as one step (task 28): the screen is redrawn once, after the last one.
+function changeMany(ops) {
+  const done = queue.then(async () => {
+    try {
+      for (const [op, args] of ops) {
+        const view = await api(`/configurations/${S.view.id}`, { method: "PATCH", configId: S.view.id,
+          body: { expected_version: S.view.version, op, args } });
+        S = { ...S, view };
+      }
+      return "saved";
+    } catch (err) {
+      toast(err.message);
+      if (err.status !== 409) return "failed";
+      await reload();
+      return "conflict";
+    } finally {
+      render();
+    }
+  });
+  queue = done;
+  return done;
 }
 
 async function reload() {
@@ -130,6 +154,8 @@ function render() {
   $(".stage").classList.toggle("night", S.night && !lines);
   viewer.update(view.data, S.options.constraints, { selected: S.selected, mode: S.mode, doorsOpen: S.doorsOpen, clothes: S.clothes, night: S.night,
     badCells: view.issues.filter((i) => i.cell != null).map((i) => [i.wall, i.cell]) });
+  $("#surprise-btn").hidden = view.locked || !!orderMode;
+  surprise.sync();
   describe(view);
   announcePrice(quote);
   chat.refresh();
@@ -268,6 +294,7 @@ const BUILD_END = { done: "ההרכבה הסתיימה", skip: "ההרכבה ד�
 $("#build-btn").addEventListener("click", () => {
   if (!viewer) return;
   if (viewer.assembling) return viewer.skipAssembly();
+  surprise.close();  // the assembly shows the doors too
   const btn = $("#build-btn"), caption = $("#build-stage"), walls = S.view.data.walls.length;
   S = { ...S, doorsOpen: true };  // the assembly always ends with the doors open
   $("#doors-btn").textContent = "סגירת דלתות";
@@ -284,6 +311,21 @@ $("#build-btn").addEventListener("click", () => {
   });
   announce(`ההרכבה התחילה: ${kinds.map((k) => STAGES[k]).join(", ")}`);
 });
+// "Surprise me" (task 28). The spinning pictures are display only; the result is saved through the server.
+const surprise = setupSurprise($("#surprise-btn"), $(".stage"), {
+  state: () => S,
+  hasDesign: () => S.view.version > 1 || params.has("model") || S.view.data.model_id != null,
+  settle: () => queue,
+  lock: (on) => document.querySelectorAll(".stage, #panel, #price, #stepper, #chat, #head-actions").forEach((el) => { el.inert = on; }),
+  peek: (on) => viewer.parts.filter((p) => p.kind === "doors").forEach((p) => p.objs.forEach((o) => { o.visible = !on; })),
+  prepare: () => {
+    if (viewer.assembling) viewer.skipAssembly();
+    S = { ...S, doorsOpen: true, selected: null };  // the inside is what changes
+    viewer.setDoors(true);
+  },
+  preview: (data) => viewer.update(data, S.options.constraints, { mode: S.mode, doorsOpen: true, clothes: S.clothes, night: S.night }),
+  apply: changeMany,
+});
 $("#clothes-btn").addEventListener("click", () => { S = { ...S, clothes: !S.clothes }; viewer.setClothes(S.clothes); render(); });
 $("#light-btn").addEventListener("click", () => { if (S.view) set({ night: !S.night }); });
 $("#fit-btn").addEventListener("click", () => viewer.fit());
@@ -291,6 +333,7 @@ $("#photo-btn").addEventListener("click", async (e) => {
   if (!S.view) return;
   const btn = e.currentTarget;
   btn.disabled = true;
+  surprise.close();  // the picture shows the doors
   try {
     await queue;  // the image shows the latest saved state, with its price
     const result = await saveImage(viewer, S.view, S.materials);
