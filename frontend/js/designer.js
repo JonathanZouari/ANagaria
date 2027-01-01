@@ -6,6 +6,7 @@ import { suggestionsFor } from "./suggestions.js";
 import { announce, authModal, esc, LOGO, modal, money, mountA11y, specRows, specTable, toast } from "./ui.js";
 import { maybeStartTour, startTour } from "./tour.js";
 import { saveImage } from "./share-image.js";
+import { watchReactions } from "./reactions.js";
 import { Viewer } from "./viewer3d.js";
 
 const params = new URLSearchParams(location.search);
@@ -63,6 +64,9 @@ async function start() {
     selected: () => S.selected, suggestions,
   });
   render();
+  if (!orderMode) watchReactions({ viewer, walls: () => S.view.data.walls.length,
+    load: () => api(`/configurations/${S.view.id}/reactions`, { configId: S.view.id }),
+    clear: () => api(`/configurations/${S.view.id}/reactions`, { method: "DELETE", configId: S.view.id }) });
   if (!orderMode && !view.locked) maybeStartTour();
 }
 

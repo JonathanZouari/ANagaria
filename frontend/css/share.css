@@ -6,3 +6,5 @@
 #share-doors[hidden] { display: none; }
 #share-link { width: 100%; padding: 10px; margin: 8px 0; font: inherit; }
 #head-actions { display: flex; gap: 6px; }
+#vote-cells, #vote-emoji { display: flex; flex-wrap: wrap; gap: 8px; margin-block: 10px; }
+#vote [aria-pressed="true"] { background: var(--ink); color: var(--bg); }
