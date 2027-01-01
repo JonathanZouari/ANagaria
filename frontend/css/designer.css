@@ -97,3 +97,20 @@ body.designer { height: 100vh; overflow: hidden; display: grid; grid-template-ro
 .voice-set { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 6px 14px; font-size: 14px; border-bottom: 1px solid var(--ln); }
 .voice-set select { min-height: 36px; font: inherit; font-size: 14px; border: 1px solid var(--ctl); border-radius: var(--r-btn); background: var(--bg); color: var(--ink); }
 .voice-set .switch { min-height: 36px; }
+
+/* Time machine (task 30): the history controls sit at the bottom of the stage. */
+.time-bar { position: absolute; bottom: 36px; inset-inline: 14px; z-index: 4; display: grid; gap: 8px; padding: 10px 14px; font-size: 14px;
+  background: var(--bg); color: var(--ink); border: 1px solid var(--ln); border-radius: 12px; box-shadow: 0 6px 20px rgba(0,0,0,.12); }
+.time-bar[hidden], .time-bar [hidden], .time-dust[hidden] { display: none; }  /* .btn sets its own display */
+.stage.night .time-bar :focus-visible { outline-color: var(--oak); }
+.time-bar .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.time-bar input[type="range"] { flex: 1; min-width: 140px; min-height: 28px; accent-color: var(--gr); }
+.time-bar output { font-weight: 700; min-width: 13ch; }
+.time-bar .note { color: var(--mut); }
+.time-bar [data-dust][aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+.time-bar .glass { flex: none; color: var(--oak); }
+.time-dust { position: absolute; inset: 0; z-index: 1; pointer-events: none; opacity: 0;
+  background-image: radial-gradient(circle, #d6a56c 0 2px, transparent 3px), radial-gradient(circle, #e8c98f 0 1.5px, transparent 2.5px);
+  background-size: 90px 110px, 130px 70px; }
+.time-dust.on { animation: time-dust .6s ease-out; }
+@keyframes time-dust { from { opacity: .8; background-position: 0 0, 40px 20px; } to { opacity: 0; background-position: 0 40px, 40px 55px; } }
