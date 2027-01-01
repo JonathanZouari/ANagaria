@@ -27,6 +27,8 @@ export async function api(path, { method = "GET", body, configId } = {}) {
   if (auth.token) headers.Authorization = `Bearer ${auth.token}`;
   const gt = configId && guest.get(configId);
   if (gt) headers["X-Guest-Token"] = gt;
+  const invite = configId && JSON.parse(sessionStorage.getItem(`invite:${configId}`) || "null");
+  if (invite?.role === "partner") headers["X-Invite-Token"] = invite.token;  // designing together (task 29)
   let res;
   try {
     res = await fetch(BASE + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
