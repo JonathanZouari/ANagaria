@@ -7,6 +7,8 @@ import { announce, authModal, esc, LOGO, modal, money, mountA11y, specRows, spec
 import { maybeStartTour, startTour } from "./tour.js";
 import { saveImage } from "./share-image.js";
 import { Viewer } from "./viewer3d.js";
+import { MagicShow } from "./magic-show.js";
+import { parseCommand } from "./voice-commands.js";
 
 const params = new URLSearchParams(location.search);
 const $ = (sel) => document.querySelector(sel);
@@ -16,11 +18,12 @@ let S = { view: null, options: null, step: Number(params.get("step")) || 1, visi
           mode: "wood", doorsOpen: true, clothes: true, night: false, order: null, materials: {} };
 const set = (patch) => { S = { ...S, ...patch }; render(); };
 
-let viewer, chat, queue = Promise.resolve();
+let viewer, chat, show, queue = Promise.resolve();
 
 // ---------- server state ----------
 
 function change(op, args) {
+  show?.stop();
   // Serialize edits so each one is applied on top of the version the previous one produced.
   queue = queue.then(async () => {
     try {
@@ -57,10 +60,11 @@ async function start() {
   const visited = new Set(view.version > 1 || params.get("step") ? [1, 2, 3, 4] : [1]);
   viewer = new Viewer($(".stage"), { onCellClick: (cell) => set({ selected: cell, step: 2, visited: new Set([...S.visited, 2]) }) });
   viewer.setMaterials(options.materials);
+  show = new MagicShow(viewer, { run: runView, caption: showCaption, end: endShow });
   S = { ...S, options, view, visited, materials: Object.fromEntries(options.materials.map((m) => [m.code, m.name])) };
   chat = createChat($("#chat"), {
     getConfig: () => S.view, beforeSend: () => queue, onConfig: (view) => set({ view }), reload,
-    selected: () => S.selected, suggestions,
+    selected: () => S.selected, suggestions, command,
   });
   render();
   if (!orderMode && !view.locked) maybeStartTour();
@@ -259,7 +263,79 @@ document.addEventListener("change", (e) => {
   if (e.target.matches('[data-act="mirror"]')) change("set_appearance", { mirror: e.target.checked });
 });
 
-$("#doors-btn").addEventListener("click", () => { S = { ...S, doorsOpen: !S.doorsOpen }; viewer.setDoors(S.doorsOpen); render(); });
+$("#doors-btn").addEventListener("click", () => {
+  const open = !S.doorsOpen;  // what the customer asked for, before a running show restores its own state
+  show?.stop();
+  setDoorsOpen(open);
+});
+
+// ---------- view commands (task 26): the same actions by voice, typing or button. Display only. ----------
+
+function setDoorsOpen(open) {
+  S = { ...S, doorsOpen: open };
+  viewer.setDoors(open);
+  render();
+}
+
+function runView(id) {
+  if (id === "open" || id === "close") setDoorsOpen(id === "open");
+  else if (id === "night") set({ mode: "wood", night: true });  // the line drawing has no lighting
+  else if (id === "day") set({ night: false });
+  else if (id === "rotate") viewer.move({ yaw: Math.PI / 6 });
+  else if (id === "zoomIn") viewer.move({ zoom: 0.72 });
+  else if (id === "zoomOut") viewer.move({ zoom: 1.38 });
+  else if (id === "fit") viewer.fit();
+}
+
+let beforeShow = null;  // what the show changes and puts back
+const showCaption = (text) => { const el = $("#magic-caption"); el.textContent = text; el.hidden = !text; };
+
+function endShow(finished) {
+  $("#magic-btn").textContent = "✨ מופע קסם";
+  if (finished) viewer.fit();  // a stopped show leaves the camera where the customer is steering it
+  set({ night: beforeShow.night, mode: beforeShow.mode });
+  setDoorsOpen(beforeShow.doorsOpen);
+  announce(finished ? "המופע הסתיים" : "המופע נעצר");
+}
+
+function startShow() {
+  show.stop();
+  beforeShow = { night: S.night, mode: S.mode, doorsOpen: S.doorsOpen };
+  if (!show.play()) return false;
+  $("#magic-btn").textContent = "עצירת המופע";
+  return true;
+}
+const CALM_REPLY = "האנימציות כבויות, אז בלי מופע: הדלתות פתוחות והאור דולק.";
+
+/** Returns the reply for a view command, or null when the text is meant for Noa. */
+function command(text) {
+  const found = parseCommand(text);
+  if (!viewer || !S.view) return null;
+  if (!found) { show.stop(); return null; }
+  if (found.id === "show") return startShow() ? found.reply : CALM_REPLY;
+  else {
+    show.stop();
+    if (found.id === "stop") viewer.halt();
+    else { runView(found.id); show.puff(); }
+  }
+  return found.reply;
+}
+
+$("#magic-btn").addEventListener("click", () => {
+  if (!viewer) return;
+  if (show.playing) return show.stop();
+  announce(startShow() ? "המופע מתחיל" : CALM_REPLY);
+});
+// A screen reader may send only a click, and the panel and header are outside the view: they stop the show too.
+document.addEventListener("click", (e) => {
+  if (!e.target.closest?.("#chat, #magic-btn, #doors-btn, #light-btn")) show?.stop();
+}, { capture: true });
+document.querySelectorAll("[data-view]").forEach((b) => b.addEventListener("click", () => { if (viewer) runView(b.dataset.view); }));
+// Any other touch of the view or its buttons takes over from the show.
+["pointerdown", "wheel", "keydown"].forEach((type) => $(".stage").addEventListener(type, (e) => {
+  if (e.target.closest?.("#magic-btn, #doors-btn, #light-btn") || (type === "keydown" && ["Tab", "Shift"].includes(e.key))) return;
+  show?.stop();
+}, { capture: true, passive: true }));
 
 // "How it is built": display only, the design itself does not change. The stages change too fast to be read aloud,
 // so the caption is hidden from screen readers and they get one message at the start and one at the end.
@@ -285,7 +361,11 @@ $("#build-btn").addEventListener("click", () => {
   announce(`ההרכבה התחילה: ${kinds.map((k) => STAGES[k]).join(", ")}`);
 });
 $("#clothes-btn").addEventListener("click", () => { S = { ...S, clothes: !S.clothes }; viewer.setClothes(S.clothes); render(); });
-$("#light-btn").addEventListener("click", () => { if (S.view) set({ night: !S.night }); });
+$("#light-btn").addEventListener("click", () => {
+  const night = !S.night;
+  show?.stop();
+  if (S.view) set({ night });
+});
 $("#fit-btn").addEventListener("click", () => viewer.fit());
 $("#photo-btn").addEventListener("click", async (e) => {
   if (!S.view) return;

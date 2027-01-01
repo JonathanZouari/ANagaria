@@ -97,3 +97,13 @@ body.designer { height: 100vh; overflow: hidden; display: grid; grid-template-ro
 .voice-set { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 6px 14px; font-size: 14px; border-bottom: 1px solid var(--ln); }
 .voice-set select { min-height: 36px; font: inherit; font-size: 14px; border: 1px solid var(--ctl); border-radius: var(--r-btn); background: var(--bg); color: var(--ink); }
 .voice-set .switch { min-height: 36px; }
+
+/* Spoken commands and the magic show (task 26) */
+.magic-btn { background: #ffe9b0; border-color: #a9781c; color: #3b2a05; }
+.stage.night .magic-btn { background: #ffe9b0; color: #3b2a05; }
+.magic-caption { position: absolute; bottom: 72px; inset-inline: 0; z-index: 3; margin: 0; text-align: center; pointer-events: none;
+  font-size: clamp(28px, 5cqi, 52px); font-weight: 800; color: #ffd97a; text-shadow: 0 0 18px #a9781c, 0 2px 4px #000; }
+.icon-btn.mic.on { box-shadow: 0 0 0 4px #ffc94a; animation: mic-glow 1.1s ease-in-out infinite; }
+@keyframes mic-glow { 50% { box-shadow: 0 0 0 9px rgba(255, 201, 74, .35); } }
+@media (prefers-reduced-motion: reduce) { .icon-btn.mic.on { animation: none; } }
+:root.a11y-calm .icon-btn.mic.on { animation: none; }

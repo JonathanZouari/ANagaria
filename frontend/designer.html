@@ -43,6 +43,10 @@
         <button class="btn sm" type="button" id="light-btn" aria-pressed="false">תאורה</button>
         <button class="btn sm" type="button" id="fit-btn" style="background:var(--bg)">מרכוז</button>
         <button class="btn sm" type="button" id="photo-btn" style="background:var(--bg)">שמירת תמונה</button>
+        <button class="btn sm" type="button" data-view="rotate" style="background:var(--bg)">סיבוב</button>
+        <button class="btn sm" type="button" data-view="zoomIn" style="background:var(--bg)">התקרבות</button>
+        <button class="btn sm" type="button" data-view="zoomOut" style="background:var(--bg)">התרחקות</button>
+        <button class="btn sm magic-btn" type="button" id="magic-btn">✨ מופע קסם</button>
       </div>
       <details class="describe" id="describe">
         <summary>תיאור הארון בטקסט</summary>
@@ -51,6 +55,7 @@
       </details>
       </div>
       <p class="build-stage" id="build-stage" aria-hidden="true" hidden></p>
+      <p class="magic-caption" id="magic-caption" aria-hidden="true" hidden></p>
       <div class="issues" id="issues" role="alert"></div>
       <p class="hint">גררו או השתמשו בחצים לסיבוב · גלגלת או +/− לזום · לחצו על תא לעריכה · התצוגה להמחשה בלבד, לא שרטוט ייצור</p>
     </section>
