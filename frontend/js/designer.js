@@ -6,6 +6,7 @@ import { suggestionsFor } from "./suggestions.js";
 import { announce, authModal, esc, LOGO, modal, money, mountA11y, specRows, specTable, toast } from "./ui.js";
 import { maybeStartTour, startTour } from "./tour.js";
 import { saveImage } from "./share-image.js";
+import { createTimeMachine } from "./timemachine.js";
 import { Viewer } from "./viewer3d.js";
 
 const params = new URLSearchParams(location.search);
@@ -16,11 +17,12 @@ let S = { view: null, options: null, step: Number(params.get("step")) || 1, visi
           mode: "wood", doorsOpen: true, clothes: true, night: false, order: null, materials: {} };
 const set = (patch) => { S = { ...S, ...patch }; render(); };
 
-let viewer, chat, queue = Promise.resolve();
+let viewer, chat, timeMachine, queue = Promise.resolve();
 
 // ---------- server state ----------
 
 function change(op, args) {
+  if (timeMachine?.busy()) return queue;  // an older version is on screen
   // Serialize edits so each one is applied on top of the version the previous one produced.
   queue = queue.then(async () => {
     try {
@@ -55,12 +57,16 @@ async function start() {
     history.replaceState(null, "", `?${next}`);
   }
   const visited = new Set(view.version > 1 || params.get("step") ? [1, 2, 3, 4] : [1]);
-  viewer = new Viewer($(".stage"), { onCellClick: (cell) => set({ selected: cell, step: 2, visited: new Set([...S.visited, 2]) }) });
+  viewer = new Viewer($(".stage"), { onCellClick: (cell) => {
+    if (!timeMachine.data()) set({ selected: cell, step: 2, visited: new Set([...S.visited, 2]) });  // the past is not editable
+  } });
+  timeMachine = createTimeMachine({ viewer, render, before: async () => { chat.stop(); await chat.idle(); await queue; },
+    load: () => api(`/configurations/${S.view.id}/versions`, { configId: S.view.id }) });
   viewer.setMaterials(options.materials);
   S = { ...S, options, view, visited, materials: Object.fromEntries(options.materials.map((m) => [m.code, m.name])) };
   chat = createChat($("#chat"), {
     getConfig: () => S.view, beforeSend: () => queue, onConfig: (view) => set({ view }), reload,
-    selected: () => S.selected, suggestions,
+    selected: () => S.selected, suggestions, blocked: () => timeMachine.busy(),
   });
   render();
   if (!orderMode && !view.locked) maybeStartTour();
@@ -128,9 +134,10 @@ function render() {
   $("#light-btn").setAttribute("aria-pressed", String(S.night));
   $("#light-btn").disabled = lines;
   $(".stage").classList.toggle("night", S.night && !lines);
-  viewer.update(view.data, S.options.constraints, { selected: S.selected, mode: S.mode, doorsOpen: S.doorsOpen, clothes: S.clothes, night: S.night,
-    badCells: view.issues.filter((i) => i.cell != null).map((i) => [i.wall, i.cell]) });
-  describe(view);
+  const past = timeMachine.data();  // an older version on screen: display only, the design stays as it is
+  viewer.update(past || view.data, S.options.constraints, { selected: past ? null : S.selected, mode: S.mode, doorsOpen: S.doorsOpen, clothes: S.clothes, night: S.night,
+    badCells: past ? [] : view.issues.filter((i) => i.cell != null).map((i) => [i.wall, i.cell]) });
+  describe(past ? { ...view, data: past } : view);
   announcePrice(quote);
   chat.refresh();
   restoreFocus(focus);
@@ -296,7 +303,7 @@ $("#photo-btn").addEventListener("click", async (e) => {
     const result = await saveImage(viewer, S.view, S.materials);
     if (result === "downloaded") toast("התמונה נשמרה");
   } catch (err) { toast(err.message || "לא הצלחנו לשמור את התמונה"); }
-  finally { btn.disabled = false; }
+  finally { btn.disabled = timeMachine.busy(); }
 });
 $("#tour-btn").addEventListener("click", startTour);
 

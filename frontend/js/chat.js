@@ -63,8 +63,14 @@ export function createChat(root, hooks) {
     box.querySelectorAll(".chip").forEach((b) => { b.onclick = () => send(b.textContent); });
   }
 
-  async function send(text, viaVoice = false) {
-    if (busy) return;
+  let pending = Promise.resolve();
+  const blocked = () => hooks.blocked?.() && (toast("נועה לא משנה את העיצוב בזמן צפייה בעבר"), true);
+  function send(text, viaVoice = false) {
+    if (busy || blocked()) return;
+    pending = deliver(text, viaVoice);
+  }
+
+  async function deliver(text, viaVoice) {
     spokenTurn = viaVoice;
     history.push({ who: "me", text });
     busy = true;
@@ -102,7 +108,7 @@ export function createChat(root, hooks) {
 
   function startVoice() {
     if (!Recognition) { toast("הדפדפן לא תומך בזיהוי דיבור. אפשר להקליד לנועה."); return; }
-    if (busy) return;
+    if (busy || blocked()) return;
     speechSynthesis?.cancel();
     recog = new Recognition();
     recog.lang = "he-IL";
@@ -126,5 +132,7 @@ export function createChat(root, hooks) {
   function stopVoice() { if (recog && listening) recog.stop(); }
 
   render();
-  return { refresh: renderSuggest };
+  // The time machine drops a recording in progress and waits for an answer that is already on its way.
+  return { refresh: renderSuggest, stop: () => { if (recog && listening) { recog.onresult = null; recog.abort(); } },
+           idle: () => pending };
 }

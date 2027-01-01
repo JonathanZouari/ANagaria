@@ -42,6 +42,7 @@
         <button class="btn sm" type="button" id="clothes-btn" style="background:var(--bg)">הסתרת בגדים</button>
         <button class="btn sm" type="button" id="light-btn" aria-pressed="false">תאורה</button>
         <button class="btn sm" type="button" id="fit-btn" style="background:var(--bg)">מרכוז</button>
+        <button class="btn sm" type="button" id="time-btn" aria-expanded="false" aria-controls="time-bar" style="background:var(--bg)">מכונת הזמן</button>
         <button class="btn sm" type="button" id="photo-btn" style="background:var(--bg)">שמירת תמונה</button>
       </div>
       <details class="describe" id="describe">
@@ -52,6 +53,22 @@
       </div>
       <p class="build-stage" id="build-stage" aria-hidden="true" hidden></p>
       <div class="issues" id="issues" role="alert"></div>
+      <div class="time-dust" id="time-dust" aria-hidden="true" hidden></div>
+      <div class="time-bar" id="time-bar" role="group" aria-label="מכונת הזמן" hidden>
+        <div class="row">
+          <svg class="glass" width="18" height="22" viewBox="0 0 18 22" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M2 2h14M2 20h14M4 2c0 5 3 6 5 9-2 3-5 4-5 9M14 2c0 5-3 6-5 9 2 3 5 4 5 9"/></svg>
+          <label for="time-range">ציר הזמן</label>
+          <input id="time-range" type="range" min="0" step="1">
+          <output id="time-label" for="time-range" aria-live="off"></output>
+        </div>
+        <div class="row">
+          <button class="btn sm primary" type="button" data-play>נגן</button>
+          <button class="btn sm" type="button" data-video>הורדת סרטון</button>
+          <button class="btn sm" type="button" data-dust aria-pressed="true">ניצוצות</button>
+          <button class="btn sm" type="button" data-exit>חזרה להווה</button>
+          <span class="note">צפייה בלבד. המחיר בצד הוא של העיצוב הנוכחי</span>
+        </div>
+      </div>
       <p class="hint">גררו או השתמשו בחצים לסיבוב · גלגלת או +/− לזום · לחצו על תא לעריכה · התצוגה להמחשה בלבד, לא שרטוט ייצור</p>
     </section>
     <aside class="chat" id="chat" aria-label="נועה, העוזרת הדיגיטלית"></aside>
