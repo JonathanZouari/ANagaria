@@ -5,6 +5,7 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { CSS2DObject, CSS2DRenderer } from "three/addons/renderers/CSS2DRenderer.js";
 import { shirtLength, shirtXs, TOWEL_H, TOWEL_W, towelStacks } from "./clothes.js";
 import { cellWidth, doorCount, hasRail } from "./geometry.js";
+import { Spotlight } from "./spotlight.js";
 
 const PART_KINDS = ["body", "dividers", "shelves", "drawers", "doors"];  // the order a wall is assembled in
 const M = (mm) => mm / 1000;
@@ -150,6 +151,7 @@ export class Viewer {
     this.scene.add(this.grid);
     this.root = new THREE.Group();
     this.scene.add(this.root);
+    this.spot = new Spotlight(this.scene, this.camera, this.controls);
 
     this.lineMat = new THREE.LineBasicMaterial({ color: css("--ink") });
     this.dashMat = new THREE.LineDashedMaterial({ color: css("--ink"), dashSize: 0.03, gapSize: 0.02 });
@@ -207,7 +209,13 @@ export class Viewer {
     const key = `${data.category}:${data.walls.length}`;
     if (key !== this.structureKey) { this.structureKey = key; this.fit(); }
     this._animateDoors(false);  // place rebuilt doors at the current animation point
+    this.spot.place(this);
   }
+
+  /** Light one cell ({ wall, cell }, zero-based) and glide the camera to it. Display only. */
+  spotlight(target) { this._endAssembly("skip"); return this.spot.show(target, this); }
+
+  clearSpotlight() { this.spot.clear(); }
 
   setDoors(open) { this.doorTarget = open ? 1 : 0; if (REDUCED()) this.doorT = this.doorTarget; }
 
@@ -229,6 +237,7 @@ export class Viewer {
 
   fit() {
     this._releaseCamera();
+    this.spot.clear();
     const pose = this._fitPose();
     this.controls.target.copy(pose.target);
     this.camera.position.copy(pose.position);
@@ -258,6 +267,7 @@ export class Viewer {
    */
   assemble({ onStage, onEnd }) {
     this._endAssembly("skip");
+    this.spot.clear();
     this.doorT = this.doorTarget = 0;
     this._animateDoors(true);
     const order = ({ kind, wall }) => wall * PART_KINDS.length + PART_KINDS.indexOf(kind);
@@ -293,7 +303,7 @@ export class Viewer {
   skipAssembly() { this._endAssembly("skip"); }
 
   /** The customer moved the camera: stop steering it, keep assembling. */
-  _releaseCamera() { if (this.run) this.run.camera = null; }
+  _releaseCamera() { if (this.run) this.run.camera = null; this.spot.release(); }
 
   _assemblyFrame(now) {
     const run = this.run, t = Math.max(0, now - run.start);
@@ -340,6 +350,7 @@ export class Viewer {
   // fixed light background whatever the device theme. Returns a 2D canvas with the 3D render and the dimension labels.
   snapshot(width, height, { background = "#faf8f5", ink = "#2f5d50" } = {}) {
     this._endAssembly("skip");  // a still shows the finished wardrobe
+    this.spot.clear();  // and no highlight, with every wall and door in place
     const r = this.renderer, prevNight = this.nightT, prevSize = r.getSize(new THREE.Vector2()), prevRatio = r.getPixelRatio(), prevMode = this.mode;
     const hidden = [this.grid, this.selFill, this.selMat, this.badMat, this.badLine];
     const prevVisible = hidden.map((o) => o.visible), prevDim = this.dimMat.color.getHex();
@@ -686,7 +697,8 @@ export class Viewer {
       const r = el.getBoundingClientRect();
       v.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
       ray.setFromCamera(v, this.camera);
-      const hit = ray.intersectObjects(this.hits || [], false)[0];
+      // A wall hidden while Noa points must not catch the click.
+      const hit = ray.intersectObjects((this.hits || []).filter((h) => h.parent.visible), false)[0];
       if (hit) this.onCellClick(hit.object.userData.cell);
     });
   }
@@ -722,6 +734,7 @@ export class Viewer {
         this.nightT = this.nightTarget > this.nightT ? Math.min(1, this.nightT + step) : Math.max(0, this.nightT - step);
         this._applyLight();
       }
+      this.spot.tick(now);
       this.controls.update();
       this.renderer.render(this.scene, this.camera);
       this.labels.render(this.scene, this.camera);

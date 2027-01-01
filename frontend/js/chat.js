@@ -10,7 +10,7 @@ const loadVoice = () => { try { return { auto: false, rate: "1", ...JSON.parse(l
 
 /**
  * hooks: getConfig() → current view, beforeSend() → Promise (flush pending manual edits),
- * onConfig(view) → apply agent result, reload() → refetch after a failure, suggestions() → [text]
+ * onConfig(view) → apply agent result, onFocus(cell | null) → light the cell Noa talks about, reload() → refetch after a failure, suggestions() → [text]
  */
 export function createChat(root, hooks) {
   let collapsed = false, conversationId = null, busy = false, listening = false, recog = null, spokenTurn = false, voice = loadVoice();
@@ -68,6 +68,7 @@ export function createChat(root, hooks) {
     spokenTurn = viaVoice;
     history.push({ who: "me", text });
     busy = true;
+    hooks.onFocus(null);
     render();
     try {
       await hooks.beforeSend();
@@ -77,7 +78,8 @@ export function createChat(root, hooks) {
       conversationId = res.conversation_id;
       history.push({ who: "noa", text: res.reply });
       hooks.onConfig(res.config);
-      announce(`נועה: ${res.reply}`);
+      if (res.focus) hooks.onFocus(res.focus);
+      announce(res.focus ? `נועה: ${res.reply} (מסומן על הארון: תא ${res.focus.cell + 1}, קיר ${res.focus.wall + 1})` : `נועה: ${res.reply}`);
       if (spokenTurn || voice.auto) speak(res.reply);
     } catch (err) {
       const text = err.message || "נועה לא זמינה כרגע. אפשר להמשיך לעצב ידנית.";

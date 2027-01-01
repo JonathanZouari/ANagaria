@@ -61,6 +61,10 @@ async function start() {
   chat = createChat($("#chat"), {
     getConfig: () => S.view, beforeSend: () => queue, onConfig: (view) => set({ view }), reload,
     selected: () => S.selected, suggestions,
+    onFocus: (cell) => {
+      if (!cell) return viewer.clearSpotlight();
+      viewer.spotlight(cell);
+    },
   });
   render();
   if (!orderMode && !view.locked) maybeStartTour();
@@ -259,7 +263,7 @@ document.addEventListener("change", (e) => {
   if (e.target.matches('[data-act="mirror"]')) change("set_appearance", { mirror: e.target.checked });
 });
 
-$("#doors-btn").addEventListener("click", () => { S = { ...S, doorsOpen: !S.doorsOpen }; viewer.setDoors(S.doorsOpen); render(); });
+$("#doors-btn").addEventListener("click", () => { viewer.clearSpotlight(); S = { ...S, doorsOpen: !S.doorsOpen }; viewer.setDoors(S.doorsOpen); render(); });
 
 // "How it is built": display only, the design itself does not change. The stages change too fast to be read aloud,
 // so the caption is hidden from screen readers and they get one message at the start and one at the end.

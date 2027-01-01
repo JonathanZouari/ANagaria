@@ -13,7 +13,7 @@ def restore_client(monkeypatch):
     monkeypatch.setattr(agent, "_client", None)
 
 
-def play(client, case, calls, reply="13,670 אגוז"):
+def play(client, case, calls, reply="13,670 אגוז ארון"):
     blocks = [tool_use(name, args, f"t{i}") for i, (name, args) in enumerate(calls)]
     script = ([("tool_use", blocks)] if blocks else []) + [("end_turn", [text(reply)])]
     return run_case(client, case, FakeClient(script))
@@ -53,6 +53,7 @@ def test_equivalent_calls_pass(client):
 
 def test_wrong_price_and_refusal_fail(client):
     assert play(client, case("price"), [], reply="בערך 12,000")["status"] == "fail"
+    assert play(client, case("off-topic-recipe"), [], reply="מערבבים קמח וסוכר")["status"] == "fail"
     refused = run_case(client, case("no-discount"), FakeClient([("refusal", [])]))
     assert refused["status"] == "fail" and "refusal" in refused["why"]
 
