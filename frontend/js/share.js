@@ -1,4 +1,5 @@
 import { elevationSVG, footer, header, priceLines, specRows, specTable } from "./ui.js";
+import { createVoting } from "./reactions.js";
 
 header("");
 footer();
@@ -25,6 +26,7 @@ async function load() {
   status.textContent = "גרסה " + shared.version + " · הקישור תקף עד " +
     new Date(shared.expires * 1000).toLocaleDateString("he-IL");
   document.querySelector("#share-content").hidden = false;
+  const voting = createVoting({ base, token, data: shared.data });
   // The elevation remains available if WebGL or the 3D module is unavailable.
   try {
     const optionsResponse = await fetch(base + "/api/v1/catalog/options", { referrerPolicy: "no-referrer" });
@@ -34,12 +36,14 @@ async function load() {
       Object.fromEntries(options.materials.map(m => [m.code, m.name]))));
     const { Viewer } = await import("./viewer3d.js");
     stage.replaceChildren();
-    const viewer = new Viewer(stage, { onCellClick: () => {} });
+    let open = false;
+    const viewer = new Viewer(stage, { onCellClick: (cell) => voting.select(cell) });
     viewer.setMaterials(options.materials);
-    viewer.update(shared.data, options.constraints, { doorsOpen: false });
+    const draw = (selected) => viewer.update(shared.data, options.constraints, { doorsOpen: open, selected });
+    draw(voting.selected());
+    voting.attach(viewer, draw);
     if (shared.data.doors !== "none") {
       const doors = document.querySelector("#share-doors");
-      let open = false;
       doors.hidden = false;
       doors.onclick = () => {
         open = !open;

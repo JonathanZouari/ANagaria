@@ -203,6 +203,8 @@ export class Viewer {
     const mat = this.materials[data.material] || Object.values(this.materials)[0];
     data.walls.forEach((wall, wi) => this.root.add(this._wall(data, wall, wi, c, mat, selected, badCells)));
     this._dims(data);
+    this._badgeObjects = [];  // disposed with the rest of the model
+    this._drawBadges();
     this._applyMode();
     const key = `${data.category}:${data.walls.length}`;
     if (key !== this.structureKey) { this.structureKey = key; this.fit(); }
@@ -413,7 +415,7 @@ export class Viewer {
     g.textAlign = "center";
     g.textBaseline = "middle";
     this.root.traverse((o) => {
-      if (!o.isCSS2DObject) return;
+      if (!o.isCSS2DObject || o.userData.badge) return;  // friends' reactions stay out of the saved image
       o.getWorldPosition(v).project(cam);
       if (v.z > 1) return;
       const x = ((v.x + 1) / 2) * width, y = ((1 - v.y) / 2) * height, text = o.element.textContent;
@@ -488,6 +490,7 @@ export class Viewer {
       const isSel = selected && selected.wall === wi && selected.cell === ci;
       const hit = this._box(iw, H - 2 * p, D, bad ? this.badMat : isSel ? this.selFill : this.hitMat, cx, H / 2, D / 2, g, false);
       hit.userData.cell = { wall: wi, cell: ci };
+      hit.userData.front = { g, x: cx, y: H * 0.72, z: D + 0.04 };
       this.hits.push(hit);
       if (bad || isSel) this.marks.push(hit);
       if (bad || (selected && selected.wall === wi && selected.cell === ci)) {
@@ -676,6 +679,32 @@ export class Viewer {
   }
 
   // ---------- interaction / loop ----------
+
+  /** Small labels on cells: [{ wall, cell, text, pop }]. Kept across rebuilds of the model. */
+  setBadges(badges) {
+    this.badges = badges;
+    (this._badgeObjects || []).forEach((o) => { o.removeFromParent(); o.element.remove(); });
+    this._badgeObjects = [];
+    this._drawBadges();
+  }
+
+  _drawBadges() {
+    (this.badges || []).forEach(({ wall, cell, text, pop, old }) => {
+      const hit = (this.hits || []).find((h) => h.userData.cell.wall === wall && h.userData.cell.cell === cell);
+      if (!hit) return;
+      const el = document.createElement("div");
+      el.className = "cell-badge";
+      const chip = el.appendChild(document.createElement("span"));  // the renderer owns the outer transform
+      chip.className = [pop && "pop", old && "old"].filter(Boolean).join(" ");
+      chip.textContent = text;
+      const obj = new CSS2DObject(el);
+      const { g, x, y, z } = hit.userData.front;
+      obj.position.set(x, y, z);
+      obj.userData.badge = obj.userData.always = true;
+      g.add(obj);
+      this._badgeObjects.push(obj);
+    });
+  }
 
   _bindPointer() {
     const el = this.renderer.domElement, ray = new THREE.Raycaster(), v = new THREE.Vector2();
