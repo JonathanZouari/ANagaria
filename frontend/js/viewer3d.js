@@ -214,6 +214,27 @@ export class Viewer {
   /** Keyboard alternative to dragging: rotate by angles (radians) around the target, and zoom by a factor. */
   nudge({ yaw = 0, pitch = 0, zoom = 1 } = {}) {
     this._releaseCamera();
+    this._orbit(yaw, pitch, zoom);
+  }
+
+  /** The same turn and zoom as a smooth move (spoken commands and the magic show). */
+  move({ yaw = 0, zoom = 1, ms = 700 } = {}) {
+    this._releaseCamera();
+    if (REDUCED()) return this._orbit(yaw, 0, zoom);
+    this.tween = { yaw, zoom, ms, start: performance.now(), done: 0 };
+  }
+
+  /** Stop a smooth move where it is. */
+  halt() { this.tween = null; }
+
+  _tween(now) {
+    const t = this.tween, k = ease(clamp01((now - t.start) / t.ms));
+    this._orbit(t.yaw * (k - t.done), 0, t.zoom ** (k - t.done));
+    t.done = k;
+    if (k === 1) this.tween = null;
+  }
+
+  _orbit(yaw, pitch, zoom) {
     const offset = this.camera.position.clone().sub(this.controls.target);
     const s = new THREE.Spherical().setFromVector3(offset);
     s.theta += yaw;
@@ -293,7 +314,7 @@ export class Viewer {
   skipAssembly() { this._endAssembly("skip"); }
 
   /** The customer moved the camera: stop steering it, keep assembling. */
-  _releaseCamera() { if (this.run) this.run.camera = null; }
+  _releaseCamera() { if (this.run) this.run.camera = null; this.tween = null; }
 
   _assemblyFrame(now) {
     const run = this.run, t = Math.max(0, now - run.start);
@@ -722,6 +743,7 @@ export class Viewer {
         this.nightT = this.nightTarget > this.nightT ? Math.min(1, this.nightT + step) : Math.max(0, this.nightT - step);
         this._applyLight();
       }
+      if (this.tween) this._tween(now);
       this.controls.update();
       this.renderer.render(this.scene, this.camera);
       this.labels.render(this.scene, this.camera);
