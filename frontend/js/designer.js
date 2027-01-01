@@ -7,6 +7,7 @@ import { announce, authModal, esc, LOGO, modal, money, mountA11y, specRows, spec
 import { maybeStartTour, startTour } from "./tour.js";
 import { saveImage } from "./share-image.js";
 import { Viewer } from "./viewer3d.js";
+import { setupHandPanel } from "./hand-panel.js";
 
 const params = new URLSearchParams(location.search);
 const $ = (sel) => document.querySelector(sel);
@@ -299,6 +300,19 @@ $("#photo-btn").addEventListener("click", async (e) => {
   finally { btn.disabled = false; }
 });
 $("#tour-btn").addEventListener("click", startTour);
+
+// Hand control (task 27): the same view changes as mouse and keys, never the design.
+setupHandPanel($("#hands-btn"), $("#hands-panel"), $(".stage"), {
+  // A hand does not interrupt "how it is built".
+  rotate: (yaw) => { if (viewer && !viewer.assembling) viewer.nudge({ yaw }); },
+  zoom: (zoom) => { if (viewer && !viewer.assembling) viewer.nudge({ zoom }); },
+  doors: (open) => {
+    if (!viewer || !S.view || viewer.assembling || S.doorsOpen === open) return;
+    S = { ...S, doorsOpen: open };
+    viewer.setDoors(open);
+    $("#doors-btn").textContent = open ? "סגירת דלתות" : "פתיחת דלתות";  // no full redraw: a half-typed field stays
+  },
+});
 
 // Keyboard alternative to dragging the 3D view (WCAG 2.5.7). Only when the stage itself has focus.
 const KEYS = { ArrowLeft: { yaw: -0.15 }, ArrowRight: { yaw: 0.15 }, ArrowUp: { pitch: -0.1 }, ArrowDown: { pitch: 0.1 },

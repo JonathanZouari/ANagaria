@@ -1,0 +1,90 @@
+// The hand-control panel (task 27): consent, mirrored preview, what was recognised and a golden wand trail.
+import { createHandControl } from "./gestures.js";
+import { announce } from "./ui.js";
+
+const NAMES = { open: "כף פתוחה", fist: "אגרוף", pinch: "צביטה", other: "יד" };
+const DONE = { open: "הדלתות נפתחות", close: "הדלתות נסגרות" };
+const TRAIL = 26;
+const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches || document.documentElement.classList.contains("a11y-calm");
+
+/** hooks: rotate(yaw), zoom(factor), doors(open) */
+export function setupHandPanel(button, panel, stage, hooks) {
+  const $ = (s) => panel.querySelector(s);
+  const status = $("[data-status]"), ask = $("[data-ask]"), live = $("[data-live]"), bar = $("progress");
+  let trail = [];
+  // The canvases exist only while the panel is open, so the 3D view stays the only canvas otherwise.
+  const overlay = document.createElement("canvas"), trailCanvas = document.createElement("canvas");
+  overlay.setAttribute("aria-hidden", "true");
+  trailCanvas.setAttribute("aria-hidden", "true");
+  trailCanvas.className = "wand-trail";
+
+  function drawTrail(point) {
+    const { clientWidth: w, clientHeight: h } = trailCanvas, g = trailCanvas.getContext("2d");
+    if (trailCanvas.width !== w || trailCanvas.height !== h) [trailCanvas.width, trailCanvas.height] = [w, h];
+    g.clearRect(0, 0, w, h);
+    trail = point && !calm() ? [...trail, point].slice(-TRAIL) : trail.slice(1);
+    trail.forEach((p, i) => {
+      const k = (i + 1) / trail.length;
+      g.fillStyle = `rgba(255, 196, 64, ${k * 0.85})`;
+      g.shadowColor = "#e0a52b";
+      g.shadowBlur = 16 * k;
+      g.beginPath();
+      g.arc(p.x * w, p.y * h, 2 + 7 * k, 0, 7);
+      g.fill();
+    });
+  }
+
+  const control = createHandControl($("video"), overlay, {
+    status(text) { status.textContent = text; announce(text); },
+    failed() { $("[data-stop]").textContent = "סגירה"; },
+    frame({ pose, actions, progress, point }) {
+      drawTrail(point);
+      bar.value = progress;
+      let text = pose ? NAMES[pose] : "הראו יד למצלמה";
+      for (const a of actions) {
+        if (a.type === "rotate") hooks.rotate(a.yaw);
+        else if (a.type === "zoom") hooks.zoom(a.factor);
+        else { hooks.doors(a.type === "open"); announce(DONE[a.type]); }
+      }
+      if (status.textContent !== text) status.textContent = text;
+    },
+  });
+
+  function close() {
+    control.stop();
+    trail = [];
+    overlay.remove();
+    trailCanvas.remove();
+    panel.hidden = true;
+    button.setAttribute("aria-expanded", "false");
+  }
+
+  button.addEventListener("click", () => {
+    if (!panel.hidden) return close();
+    panel.hidden = false;
+    ask.hidden = false;
+    live.hidden = true;
+    status.textContent = "";
+    button.setAttribute("aria-expanded", "true");
+    $("[data-start]").focus();
+  });
+  $("[data-start]").addEventListener("click", () => {
+    ask.hidden = true;
+    live.hidden = false;
+    $(".hands-view").append(overlay);
+    stage.append(trailCanvas);
+    $("[data-stop]").focus();
+    $("[data-stop]").textContent = "כיבוי המצלמה";
+    control.start();
+  });
+  panel.querySelectorAll("[data-close], [data-stop]").forEach((b) => b.addEventListener("click", () => { close(); button.focus(); }));
+  // Escape belongs to whatever has the focus: a dialog, the tour or a field keeps it.
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape" || panel.hidden || !(e.target === document.body || e.target === stage || e.target === button || panel.contains(e.target))) return;
+    close();
+    button.focus();
+  });
+  // The camera never stays on in a tab nobody is looking at.
+  document.addEventListener("visibilitychange", () => { if (document.hidden && control.active) close(); });
+  addEventListener("pagehide", close);
+}
