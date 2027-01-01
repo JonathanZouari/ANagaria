@@ -5,7 +5,7 @@ import secrets
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
-from . import domain, pricing
+from . import domain, pricing, together
 from .db import CatalogModel, Configuration, ConfigurationVersion, Material, Quote, User, now
 from .rules import active_rules
 from .security import error
@@ -22,9 +22,10 @@ def can_read(conf: Configuration, user: User | None, guest_token: str | None) ->
         hmac.compare_digest(conf.guest_token, guest_token or "")
 
 
-def load_config(db: Session, config_id: str, user: User | None, guest_token: str | None, write: bool = False) -> Configuration:
+def load_config(db: Session, config_id: str, user: User | None, guest_token: str | None, write: bool = False,
+                invite: str | None = None) -> Configuration:
     conf = db.get(Configuration, config_id)
-    if conf is None or not can_read(conf, user, guest_token):
+    if conf is None or not (together.invited(config_id, invite) or can_read(conf, user, guest_token)):
         raise error(404, "not_found", "העיצוב לא נמצא")
     if write and conf.locked and not (user and user.role == "admin"):
         raise error(409, "locked", "העיצוב נשלח לבדיקת הנגר ולא ניתן לשנות אותו")
@@ -90,8 +91,9 @@ def mutate(db: Session, conf: Configuration, expected_version: int, op: str, arg
     except domain.OpError as exc:
         raise error(422, "invalid_change", str(exc)) from exc
     data = domain.dump(new)
+    unlocked = [] if actor and actor.role == "admin" else [Configuration.locked.is_(False)]
     result = db.execute(update(Configuration)
-                        .where(Configuration.id == conf.id, Configuration.version == expected_version)
+                        .where(Configuration.id == conf.id, Configuration.version == expected_version, *unlocked)
                         .values(version=expected_version + 1, data=data, updated_at=now()))
     if result.rowcount != 1:  # type: ignore[attr-defined]
         db.rollback()

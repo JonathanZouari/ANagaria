@@ -44,6 +44,10 @@ body.designer { height: 100vh; overflow: hidden; display: grid; grid-template-ro
 /* Tools, then the text description below them however many rows the tools take. Gaps let drags reach the 3D view. */
 .stage-top { position: absolute; top: 14px; inset-inline: 14px; z-index: 3; display: grid; gap: 10px; justify-items: start; pointer-events: none; }
 .stage-top > * { pointer-events: auto; }
+.together { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 10px; font-size: 14px;
+  background: var(--bg); color: var(--ink); border: 1px solid var(--ln); border-radius: 10px; }
+.together [data-sparkles][aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+.together[hidden], .chat[hidden] { display: none; }
 .stage .tools { display: flex; gap: 10px; flex-wrap: wrap; }
 #light-btn { background: var(--bg); }
 #light-btn[aria-pressed="true"] { background: var(--ink); color: var(--bg); }

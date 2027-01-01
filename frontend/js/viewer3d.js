@@ -187,7 +187,8 @@ export class Viewer {
     }));
   }
 
-  update(data, c, { selected = null, badCells = [], mode = this.mode, doorsOpen = true, clothes = this.clothesOn, night = false } = {}) {
+  update(data, c, { selected = null, badCells = [], mode = this.mode, doorsOpen = true, clothes = this.clothesOn, night = false, peers = this.peers || [] } = {}) {
+    this.peers = peers;  // cells the others selected (designing together)
     this._endAssembly("update");  // an edit always wins over a running assembly
     this.data = data;
     this.mode = mode;
@@ -203,6 +204,8 @@ export class Viewer {
     const mat = this.materials[data.material] || Object.values(this.materials)[0];
     data.walls.forEach((wall, wi) => this.root.add(this._wall(data, wall, wi, c, mat, selected, badCells)));
     this._dims(data);
+    this._peerMarks = [];  // disposed with the rest of the model
+    this._drawPeers();
     this._applyMode();
     const key = `${data.category}:${data.walls.length}`;
     if (key !== this.structureKey) { this.structureKey = key; this.fit(); }
@@ -497,10 +500,59 @@ export class Viewer {
         g.add(outline);
         this.marks.push(outline);
       }
+      hit.userData.frame = { g, w: iw, h: H - 2 * p, x: cx, y: H / 2, D };
     });
     g.add(lit.back.mesh(mat.glowDark), lit.body.mesh(mat.glowBody), lit.led.mesh(this.ledMat));
     this._doors(data, wall, wi, c, mat, g, W, H, D, p);
     return g;
+  }
+
+  /** Designing together: only the highlights change, so a running assembly and the panel are left alone. */
+  setPeers(peers) {
+    this.peers = peers;
+    this._peerMarks.forEach((m) => { m.removeFromParent(); m.geometry.dispose(); m.material.dispose(); });
+    this.marks = this.marks.filter((m) => !this._peerMarks.includes(m));
+    this._peerMarks = [];
+    this._drawPeers();
+  }
+
+  _drawPeers() {
+    const drawn = {};
+    this.peers.forEach((s) => {
+      const hit = (this.hits || []).find((h) => h.userData.cell.wall === s.wall && h.userData.cell.cell === s.cell);
+      if (!hit) return;
+      const { g, w, h, x, y, D } = hit.userData.frame;
+      const inset = 0.05 + 0.04 * (drawn[`${s.wall}:${s.cell}`] = (drawn[`${s.wall}:${s.cell}`] ?? -1) + 1);
+      this._peerMark(g, s, w - inset, h - inset, x, y, D);
+    });
+  }
+
+  /** Another participant's cell: a frame in their wand colour, just in front, with optional still sparkles. */
+  _peerMark(g, { color, sparkles }, w, h, x, y, D) {
+    const frame = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.PlaneGeometry(w, h)), new THREE.LineBasicMaterial({ color }));
+    frame.position.set(x, y, D + 0.03);
+    frame.userData.always = true;
+    const fill = new THREE.Mesh(new THREE.PlaneGeometry(w, h),
+      new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.2, depthWrite: false }));
+    fill.position.copy(frame.position);
+    const marks = [frame, fill];
+    if (sparkles) {
+      const points = Array.from({ length: 36 }, (_, i) => {
+        const t = (i / 36) * 2 * (w + h), jitter = (((i * 7) % 5) - 2) * 0.008;
+        const [px, py] = t < w ? [t - w / 2, h / 2] : t < w + h ? [w / 2, h / 2 - (t - w)]
+          : t < 2 * w + h ? [w / 2 - (t - w - h), -h / 2] : [-w / 2, -h / 2 + (t - 2 * w - h)];
+        return new THREE.Vector3(px + jitter, py - jitter, jitter);
+      });
+      const stars = new THREE.Points(new THREE.BufferGeometry().setFromPoints(points), new THREE.PointsMaterial({ color, size: 0.065 }));
+      stars.position.copy(frame.position);
+      marks.push(stars);
+    }
+    marks.forEach((m) => {
+      m.visible = !this.assembling;
+      g.add(m);
+      this.marks.push(m);
+      this._peerMarks.push(m);
+    });
   }
 
   // Sample clothes (task 3): shirts on the rail, folded towels on the shelves. Display only,

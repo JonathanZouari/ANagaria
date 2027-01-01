@@ -6,6 +6,7 @@ import { suggestionsFor } from "./suggestions.js";
 import { announce, authModal, esc, LOGO, modal, money, mountA11y, specRows, specTable, toast } from "./ui.js";
 import { maybeStartTour, startTour } from "./tour.js";
 import { saveImage } from "./share-image.js";
+import { createTogether, takeInvite } from "./together.js";
 import { Viewer } from "./viewer3d.js";
 
 const params = new URLSearchParams(location.search);
@@ -17,12 +18,18 @@ let S = { view: null, options: null, step: Number(params.get("step")) || 1, visi
 const set = (patch) => { S = { ...S, ...patch }; render(); };
 
 let viewer, chat, queue = Promise.resolve();
+// Designing together: `remoteRev` counts changes that arrived from someone else, `partner` is an invited visitor.
+let together, peers = [], partner = false, remoteRev = 0, refreshing = false;
 
 // ---------- server state ----------
 
 function change(op, args) {
   // Serialize edits so each one is applied on top of the version the previous one produced.
+  const seen = remoteRev;
   queue = queue.then(async () => {
+    // The args were computed from what was on screen. If someone else's change arrived since, sending them
+    // with the new version number would overwrite it without a conflict.
+    if (seen !== remoteRev) { toast("העיצוב השתנה בינתיים, נסו שוב"); return render(); }
     try {
       const view = await api(`/configurations/${S.view.id}`, { method: "PATCH", configId: S.view.id,
         body: { expected_version: S.view.version, op, args } });
@@ -37,10 +44,27 @@ function change(op, args) {
 }
 
 async function reload() {
-  try { set({ view: await api(`/configurations/${S.view.id}`, { configId: S.view.id }) }); } catch (err) { toast(err.message); }
+  try {
+    const view = await api(`/configurations/${S.view.id}`, { configId: S.view.id });
+    if (view.version !== S.view.version) remoteRev++;
+    const selected = view.data.walls[S.selected?.wall]?.cells[S.selected.cell] ? S.selected : null;  // the cell may be gone
+    // Replacing a half-typed field makes the browser fire "change", which would send the old value over theirs.
+    const field = document.activeElement;
+    if (view.version !== S.view.version && field?.matches("[data-dim]") && field.value !== field.defaultValue) {
+      toast("העיצוב השתנה בינתיים, הקלידו שוב");
+    }
+    refreshing = true;
+    try { set({ view, selected }); } finally { refreshing = false; }
+  } catch (err) { toast(err.message); }
+}
+
+// Queued behind local edits, so our own change is already in S.view and is not fetched again.
+function onRemote({ version, locked }) {
+  queue = queue.then(() => (version > S.view.version || locked !== S.view.locked ? reload() : null));
 }
 
 async function start() {
+  partner = Boolean(params.get("id")) && takeInvite(params.get("id"));
   const options = await api("/catalog/options");
   let view;
   if (params.get("id")) {
@@ -62,6 +86,12 @@ async function start() {
     getConfig: () => S.view, beforeSend: () => queue, onConfig: (view) => set({ view }), reload,
     selected: () => S.selected, suggestions,
   });
+  if (partner) $("#chat").hidden = true;  // Noa costs money per message, so she stays with the owner
+  if (!orderMode) {
+    together = createTogether({ bar: $("#together-bar"), id: view.id, getWalls: () => S.view.data.walls.length,
+      onVersion: onRemote, onPeers: (next) => { peers = next; viewer.setPeers(next); } });
+    together.connect();
+  }
   render();
   if (!orderMode && !view.locked) maybeStartTour();
 }
@@ -112,12 +142,15 @@ function render() {
   }).join("");
   $("#save-state").textContent = orderMode ? `מצב נגר · הזמנה ${orderMode}` : view.locked ? "נשלח לבדיקה" : view.saved ? "נשמר באזור האישי" : "טיוטה, לא שמורה";
   $("#head-actions").innerHTML = orderMode ? `<a class="btn sm" href="admin.html?order=${orderMode}">חזרה להזמנה</a>`
+    : partner ? `<span class="badge">מעצבים ביחד, כאורחים</span>`
     : view.locked ? `<a class="btn sm" href="account.html">לאזור האישי</a>` : `<button class="btn sm" data-act="save">שמירה</button>`;
-  if (!orderMode) $("#head-actions").insertAdjacentHTML("beforeend", ` <button class="btn sm" data-act="share">שיתוף</button>`);
+  if (!orderMode && !partner) $("#head-actions").insertAdjacentHTML("beforeend", ` <button class="btn sm" data-act="share">שיתוף</button>` +
+    (view.locked ? "" : ` <button class="btn sm" data-act="together">מעצבים ביחד</button>`));
 
   const quote = view.quote;
   $("#panel").innerHTML = renderStep(step, { data: view.data, c: S.options.constraints, options: S.options, selected: S.selected,
     issues: view.issues, quote, materials: S.materials, locked, admin: auth.user?.role === "admin", orderMode, order: S.order });
+  if (partner) $("#panel").querySelectorAll('[data-act="submit"], [data-act="catalog-save"]').forEach((b) => b.remove());
   $("#price").innerHTML = renderPrice(quote, step);
   $("#issues").innerHTML = view.issues.map((iss, i) => `<div class="issue-card"><p><strong>לא ניתן לייצר כך:</strong> ${esc(iss.message)}</p>
       ${iss.fix && !locked ? `<button class="btn primary sm" data-fix="${i}">${esc(iss.fix.label)}</button>` : ""}</div>`).join("");
@@ -128,11 +161,12 @@ function render() {
   $("#light-btn").setAttribute("aria-pressed", String(S.night));
   $("#light-btn").disabled = lines;
   $(".stage").classList.toggle("night", S.night && !lines);
-  viewer.update(view.data, S.options.constraints, { selected: S.selected, mode: S.mode, doorsOpen: S.doorsOpen, clothes: S.clothes, night: S.night,
+  viewer.update(view.data, S.options.constraints, { selected: S.selected, mode: S.mode, doorsOpen: S.doorsOpen, clothes: S.clothes, night: S.night, peers,
     badCells: view.issues.filter((i) => i.cell != null).map((i) => [i.wall, i.cell]) });
   describe(view);
   announcePrice(quote);
   chat.refresh();
+  together?.select(S.selected);
   restoreFocus(focus);
 }
 
@@ -176,10 +210,13 @@ async function save() {
 }
 
 async function submit() {
+  const seen = remoteRev;
   if (!(await ensureUser("submit"))) return;
   await queue;
+  if (seen !== remoteRev) return toast("העיצוב השתנה בינתיים. בדקו אותו ושלחו שוב.");
   try {
-    const order = await api(`/configurations/${S.view.id}/submit`, { method: "POST", configId: S.view.id });
+    const order = await api(`/configurations/${S.view.id}/submit`, { method: "POST", configId: S.view.id,
+      body: { expected_version: S.view.version } });
     guest.drop(S.view.id);
     S = { ...S, order };
     await reload();
@@ -248,6 +285,7 @@ document.addEventListener("click", (e) => {
     case "next": return goStep(Math.min(4, S.step + 1));
     case "save": return save();
     case "share": return shareDesign();
+    case "together": return queue.then(() => together.invite()).then(render).catch((err) => toast(err.message));
     case "submit": return submit();
     case "revise": return revise();
     case "catalog-save": return saveToCatalog();
@@ -255,6 +293,7 @@ document.addEventListener("click", (e) => {
 });
 
 document.addEventListener("change", (e) => {
+  if (refreshing) return;
   if (e.target.matches("[data-dim]")) onDimension(e.target);
   if (e.target.matches('[data-act="mirror"]')) change("set_appearance", { mirror: e.target.checked });
 });
