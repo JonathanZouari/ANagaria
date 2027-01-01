@@ -303,6 +303,9 @@ $("#tour-btn").addEventListener("click", startTour);
 
 // Hand control (task 27): the same view changes as mouse and keys, never the design.
 setupHandPanel($("#hands-btn"), $("#hands-panel"), $(".stage"), {
+  viewer: () => viewer,
+  data: () => S.view.data,
+  fit: () => viewer?.fit(),
   // A hand does not interrupt "how it is built".
   rotate: (yaw) => { if (viewer && !viewer.assembling) viewer.nudge({ yaw }); },
   zoom: (zoom) => { if (viewer && !viewer.assembling) viewer.nudge({ zoom }); },

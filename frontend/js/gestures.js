@@ -14,12 +14,15 @@ const ARM_MS = 250;      // a hand that just appeared or changed pose does not m
 const LOST_MS = 250;     // a hand missing for a moment is still the same hand
 const STEADY = 3;        // frames a new pose needs before it counts
 const TURN = 4, REACH = 3;
+const EDGE = 0.18;       // the wand reaches the edges of the view before the hand reaches the edges of the picture
 
-const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, (a.z ?? 0) - (b.z ?? 0));
+const REAIM = 0.15;      // after a choice the wand has to move this far before it can choose again
 
-/** "pinch" | "fist" | "open" | "other", from the 21 hand landmarks. `aspect` is picture width over height. */
+/** "pinch" | "fist" | "open" | "point" (index finger only) | "other", from the 21 hand landmarks. `aspect` is picture width over height. */
 export function classify(points, aspect = 1, previous = null) {
-  const hand = points.map((p) => ({ x: p.x * aspect, y: p.y }));  // equal units on both axes
+  // Equal units on all axes. Depth (z) keeps a finger aimed at the camera from looking like a fist.
+  const hand = points.map((p) => ({ x: p.x * aspect, y: p.y, z: (p.z ?? 0) * aspect }));
   const wrist = hand[0], size = dist(wrist, hand[9]) || 1e-6;
   const out = [[8, 6], [12, 10], [16, 14], [20, 18]].filter(([tip, joint]) => dist(hand[tip], wrist) > dist(hand[joint], wrist) * 1.15).length;
   const gap = dist(hand[4], hand[8]) / size;
@@ -27,13 +30,14 @@ export function classify(points, aspect = 1, previous = null) {
   if (previous === "pinch" && gap < 0.5) return "pinch";
   if (gap < 0.35 && dist(hand[8], wrist) > size && dist(hand[8], hand[5]) > size * 0.45) return "pinch";
   if (out === 0) return "fist";
+  if (out === 1 && dist(hand[8], wrist) > dist(hand[6], wrist) * 1.15) return "point";
   return out === 4 ? "open" : "other";
 }
 
 /** Turns a stream of hands into actions. Call update(hand | null, milliseconds, aspect) for every camera frame. */
 export function createTracker() {
-  let pose, since, candidate, count, last, at, ref, anchor, fired, seen;
-  const reset = () => { pose = candidate = last = at = ref = anchor = null; count = 0; fired = false; };
+  let pose, since, candidate, count, last, at, ref, anchor, fired, seen, tipAt;
+  const reset = () => { pose = candidate = last = at = ref = anchor = tipAt = null; count = 0; fired = false; };
   reset();
   return {
     update(hand, now, aspect = 1) {
@@ -56,7 +60,16 @@ export function createTracker() {
       if (changed) { pose = read; since = now; candidate = null; anchor = null; fired = false; }
       if (jumped) { since = now; anchor = null; }
 
-      if (now - since < ARM_MS || pose === "fist") ref = at;
+      // The wand: where the index finger points, stretched over the whole view.
+      let aim = null;
+      if (pose === "point") {
+        const stretch = (v) => Math.max(0, Math.min(1, (v - EDGE) / (1 - 2 * EDGE)));
+        const tip = { x: stretch(1 - hand[8].x), y: stretch(hand[8].y) };
+        tipAt = tipAt && !changed && !jumped ? { x: (tipAt.x + tip.x) / 2, y: (tipAt.y + tip.y) / 2 } : tip;
+        aim = tipAt;
+      } else tipAt = null;
+
+      if (now - since < ARM_MS || pose === "fist" || pose === "point") ref = at;
       else {
         const axis = pose === "pinch" ? "y" : "x", moved = at[axis] - ref[axis];
         if (Math.abs(moved) > JITTER) {
@@ -72,7 +85,12 @@ export function createTracker() {
         progress = fired ? 0 : Math.min(1, (now - anchor.since) / HOLD_MS);
         if (progress === 1) { fired = true; actions.push({ type: pose === "open" ? "open" : "close" }); }
       }
-      return { pose, actions, progress, point: { x: 1 - hand[8].x, y: hand[8].y } };
+      if (aim && now - since >= ARM_MS) {
+        if (!anchor || dist(anchor, aim) > (fired ? REAIM : STILL)) { anchor = { ...aim, since: now }; fired = false; }
+        progress = fired ? 0 : Math.min(1, (now - anchor.since) / HOLD_MS);
+        if (progress === 1) { fired = true; actions.push({ type: "select", ...aim }); }
+      }
+      return { pose, actions, progress, aim, point: aim ?? { x: 1 - hand[8].x, y: hand[8].y } };
     },
   };
 }

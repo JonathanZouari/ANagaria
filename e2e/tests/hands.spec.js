@@ -9,10 +9,10 @@ const STUB = `
   export const FilesetResolver = { forVisionTasks: async () => ({}) };
   export const HandLandmarker = { createFromOptions: async () => ({ detectForVideo: () => ({ landmarks: [hand] }), close() { window.closed_ = true; } }) };`;
 
-async function open(page) {
+async function open(page, stub = STUB) {
   const loaded = [];
   page.on("request", (r) => { if (/mediapipe/.test(r.url())) loaded.push(r.url()); });
-  await page.route("**/tasks-vision@*/vision_bundle.mjs", (route) => route.fulfill({ contentType: "text/javascript", body: STUB, headers: { "Access-Control-Allow-Origin": "*" } }));
+  await page.route("**/tasks-vision@*/vision_bundle.mjs", (route) => route.fulfill({ contentType: "text/javascript", body: stub, headers: { "Access-Control-Allow-Origin": "*" } }));
   await page.addInitScript(() => {
     window.asked = 0;
     navigator.mediaDevices.getUserMedia = async () => {
@@ -57,4 +57,33 @@ test("axe: חלון השליטה בידיים", async ({ page }) => {
   await open(page);
   await page.locator("#hands-btn").click();
   expect(await axeViolations(page)).toEqual([]);
+});
+
+test("שרביט: אצבע על תא פותחת כרטיס עם התוכן שלו, בלי לשנות את העיצוב", async ({ page }) => {
+  // Only the index finger is out, pointing at the middle of the view.
+  const pointing = STUB.replace("export const FilesetResolver", "hand[6] = { x: 0.5, y: 0.53 }; hand[8] = { x: 0.5, y: 0.5 }; hand[5] = { x: 0.5, y: 0.56 }; hand[4] = { x: 0.3, y: 0.6 };\n  export const FilesetResolver");
+  const changes = [];
+  page.on("request", (r) => { if (r.method() === "PATCH") changes.push(r.url()); });
+  await open(page, pointing);
+  await page.locator("#hands-btn").click();
+  await page.getByRole("button", { name: "הפעלת המצלמה" }).click();
+  await expect(page.locator(".wand-card")).toContainText("תא 2");
+  await expect(page.locator(".wand-card")).toContainText("מגירות");
+  expect(changes).toEqual([]);
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".wand-card")).toHaveCount(0);
+});
+
+test("שרביט: הכרטיס מתעדכן ונסגר, גם אחרי שינוי בארון", async ({ page }) => {
+  const pointing = STUB.replace("export const FilesetResolver",
+    "hand[6] = { x: 0.5, y: 0.53 }; hand[8] = { x: 0.5, y: 0.5 }; hand[5] = { x: 0.5, y: 0.56 }; hand[4] = { x: 0.3, y: 0.6 };\n  export const FilesetResolver");
+  await open(page, pointing);
+  await page.locator("#hands-btn").click();
+  await page.getByRole("button", { name: "הפעלת המצלמה" }).click();
+  const card = page.locator(".wand-card");
+  await expect(card).toContainText("תא 2");
+  await page.locator("#clothes-btn").click();  // a redraw keeps the card
+  await expect(card).toContainText("תא 2");
+  await page.getByText("חדר ארונות", { exact: true }).click();  // a different structure drops it
+  await expect(card).toHaveCount(0);
 });

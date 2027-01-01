@@ -8,7 +8,7 @@ function hand(pose, x = 0.5, y = 0.5) {
   const put = (i, dx, dy) => { points[i] = { x: x + dx, y: y + dy }; };
   put(0, 0, 0.1);   // wrist
   put(9, 0, 0);     // palm centre: hand size 0.1
-  const stretched = { open: [8, 12, 16, 20], fist: [], pinch: [12, 16, 20], other: [8] }[pose];
+  const stretched = { open: [8, 12, 16, 20], fist: [], pinch: [12, 16, 20], point: [8], other: [8, 12] }[pose];
   [[8, 6, -0.03], [12, 10, -0.01], [16, 14, 0.01], [20, 18, 0.03]].forEach(([tip, joint, dx]) => {
     put(joint, dx, -0.04);
     put(tip, dx, stretched.includes(tip) ? -0.1 : 0.04);
@@ -22,7 +22,7 @@ const actionsOf = (tracker, frames) => frames.flatMap(([h, t]) => tracker.update
 const repeat = (pose, times, step = 100) => Array.from({ length: times }, (_, i) => [hand(pose), i * step]);
 
 test("the four poses", () => {
-  for (const pose of ["open", "fist", "pinch", "other"]) assert.equal(classify(hand(pose)), pose);
+  for (const pose of ["open", "fist", "pinch", "point", "other"]) assert.equal(classify(hand(pose)), pose);
 });
 
 test("an open hand held still opens the doors, once", () => {
@@ -71,4 +71,28 @@ test("a pinch held while the index bends a little stays a pinch", () => {
   bent[8] = { x: 0.44, y: 0.47 };
   bent[4] = { x: 0.44, y: 0.5 };
   assert.equal(classify(bent, 1, "pinch"), "pinch");
+});
+
+test("a finger held still selects where it points, once, without turning the wardrobe", () => {
+  const actions = actionsOf(createTracker(), repeat("point", 30));
+  assert.deepEqual(actions.map((a) => a.type), ["select"]);
+  assert.ok(actions[0].x >= 0 && actions[0].x <= 1 && actions[0].y >= 0 && actions[0].y <= 1);
+});
+
+test("the wand follows the mirror and reaches the edges", () => {
+  const aim = (x) => createTracker().update(hand("point", x), 0).aim.x;
+  assert.equal(aim(0.95), 0);
+  assert.equal(aim(0.1), 1);
+});
+
+test("a finger aimed at the camera is still pointing, not a fist", () => {
+  const h = hand("point");
+  h[8] = { x: h[5].x, y: h[5].y, z: -0.16 };  // almost no length in the picture, all of it in depth
+  h[6] = { x: h[5].x, y: h[5].y, z: -0.08 };
+  assert.equal(classify(h), "point");
+});
+
+test("a small tremor after choosing does not choose again", () => {
+  const frames = Array.from({ length: 60 }, (_, i) => [hand("point", 0.5 + (i > 20 ? 0.04 : 0), 0.5), i * 100]);
+  assert.equal(actionsOf(createTracker(), frames).filter((a) => a.type === "select").length, 1);
 });

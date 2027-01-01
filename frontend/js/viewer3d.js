@@ -207,6 +207,7 @@ export class Viewer {
     const key = `${data.category}:${data.walls.length}`;
     if (key !== this.structureKey) { this.structureKey = key; this.fit(); }
     this._animateDoors(false);  // place rebuilt doors at the current animation point
+    this.wand?.refresh();
   }
 
   setDoors(open) { this.doorTarget = open ? 1 : 0; if (REDUCED()) this.doorT = this.doorTarget; }
@@ -229,6 +230,7 @@ export class Viewer {
 
   fit() {
     this._releaseCamera();
+    this.wand?.clear();
     const pose = this._fitPose();
     this.controls.target.copy(pose.target);
     this.camera.position.copy(pose.position);
@@ -258,6 +260,7 @@ export class Viewer {
    */
   assemble({ onStage, onEnd }) {
     this._endAssembly("skip");
+    this.wand?.clear();
     this.doorT = this.doorTarget = 0;
     this._animateDoors(true);
     const order = ({ kind, wall }) => wall * PART_KINDS.length + PART_KINDS.indexOf(kind);
@@ -293,7 +296,7 @@ export class Viewer {
   skipAssembly() { this._endAssembly("skip"); }
 
   /** The customer moved the camera: stop steering it, keep assembling. */
-  _releaseCamera() { if (this.run) this.run.camera = null; }
+  _releaseCamera() { if (this.run) this.run.camera = null; this.wand?.release(); }
 
   _assemblyFrame(now) {
     const run = this.run, t = Math.max(0, now - run.start);
@@ -340,6 +343,7 @@ export class Viewer {
   // fixed light background whatever the device theme. Returns a 2D canvas with the 3D render and the dimension labels.
   snapshot(width, height, { background = "#faf8f5", ink = "#2f5d50" } = {}) {
     this._endAssembly("skip");  // a still shows the finished wardrobe
+    this.wand?.clear();  // without the golden frame, with every wall and door
     const r = this.renderer, prevNight = this.nightT, prevSize = r.getSize(new THREE.Vector2()), prevRatio = r.getPixelRatio(), prevMode = this.mode;
     const hidden = [this.grid, this.selFill, this.selMat, this.badMat, this.badLine];
     const prevVisible = hidden.map((o) => o.visible), prevDim = this.dimMat.color.getHex();
@@ -676,6 +680,13 @@ export class Viewer {
   }
 
   // ---------- interaction / loop ----------
+
+  /** The cell under a point of the view (0..1 from the top left), or null. Used by the wand (task 27). */
+  pick(x, y) {
+    const ray = new THREE.Raycaster();
+    ray.setFromCamera(new THREE.Vector2(x * 2 - 1, 1 - y * 2), this.camera);
+    return ray.intersectObjects((this.hits || []).filter((h) => h.parent.visible), false)[0]?.object.userData.cell ?? null;
+  }
 
   _bindPointer() {
     const el = this.renderer.domElement, ray = new THREE.Raycaster(), v = new THREE.Vector2();

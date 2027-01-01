@@ -110,3 +110,8 @@ body.designer { height: 100vh; overflow: hidden; display: grid; grid-template-ro
 .hands-view video, .hands-view canvas { display: block; width: 100%; border-radius: 10px; }
 .stage .hands-view canvas { position: absolute; inset: 0; height: 100%; }
 .hands-panel progress { width: 100%; accent-color: #a9781c; }
+
+.wand-card { position: absolute; top: 40%; inset-inline-end: 14px; z-index: 4; display: grid; gap: 2px; min-width: 150px; padding: 12px 16px;
+  border-radius: 14px; background: var(--bg); color: var(--ink); border: 2px solid #a9781c; box-shadow: 0 0 18px rgba(224, 165, 43, .45); }
+.wand-card strong { font-size: 19px; }
+.wand-card .btn { margin-top: 6px; }

@@ -1,13 +1,14 @@
 // The hand-control panel (task 27): consent, mirrored preview, what was recognised and a golden wand trail.
 import { createHandControl } from "./gestures.js";
 import { announce } from "./ui.js";
+import { createWand } from "./wand.js";
 
-const NAMES = { open: "כף פתוחה", fist: "אגרוף", pinch: "צביטה", other: "יד" };
+const NAMES = { open: "כף פתוחה", fist: "אגרוף", pinch: "צביטה", point: "שרביט", other: "יד" };
 const DONE = { open: "הדלתות נפתחות", close: "הדלתות נסגרות" };
 const TRAIL = 26;
 const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches || document.documentElement.classList.contains("a11y-calm");
 
-/** hooks: rotate(yaw), zoom(factor), doors(open) */
+/** hooks: viewer(), data(), rotate(yaw), zoom(factor), doors(open), fit() */
 export function setupHandPanel(button, panel, stage, hooks) {
   const $ = (s) => panel.querySelector(s);
   const status = $("[data-status]"), ask = $("[data-ask]"), live = $("[data-live]"), bar = $("progress");
@@ -18,11 +19,14 @@ export function setupHandPanel(button, panel, stage, hooks) {
   trailCanvas.setAttribute("aria-hidden", "true");
   trailCanvas.className = "wand-trail";
 
-  function drawTrail(point) {
+  let wand = null;
+
+  function drawTrail(point, wanding) {
     const { clientWidth: w, clientHeight: h } = trailCanvas, g = trailCanvas.getContext("2d");
     if (trailCanvas.width !== w || trailCanvas.height !== h) [trailCanvas.width, trailCanvas.height] = [w, h];
     g.clearRect(0, 0, w, h);
-    trail = point && !calm() ? [...trail, point].slice(-TRAIL) : trail.slice(1);
+    // With motion turned off there is no trail, but the tip of the wand must still be seen.
+    trail = point && (!calm() || wanding) ? [...trail, point].slice(calm() ? -1 : -TRAIL) : trail.slice(1);
     trail.forEach((p, i) => {
       const k = (i + 1) / trail.length;
       g.fillStyle = `rgba(255, 196, 64, ${k * 0.85})`;
@@ -36,15 +40,22 @@ export function setupHandPanel(button, panel, stage, hooks) {
 
   const control = createHandControl($("video"), overlay, {
     status(text) { status.textContent = text; announce(text); },
-    failed() { $("[data-stop]").textContent = "סגירה"; },
-    frame({ pose, actions, progress, point }) {
-      drawTrail(point);
+    failed() { wand?.clear(); $("[data-stop]").textContent = "סגירה"; },
+    frame({ pose, actions, progress, point, aim }) {
+      drawTrail(point, !!aim);
+      wand ??= hooks.viewer() && createWand(hooks.viewer(), stage, { data: hooks.data, announce, onSelect: () => hooks.doors(true) });
+      wand?.aim(aim);
       bar.value = progress;
       let text = pose ? NAMES[pose] : "הראו יד למצלמה";
       for (const a of actions) {
         if (a.type === "rotate") hooks.rotate(a.yaw);
         else if (a.type === "zoom") hooks.zoom(a.factor);
-        else { hooks.doors(a.type === "open"); announce(DONE[a.type]); }
+        else if (a.type === "select") wand?.select(a);
+        else {
+          if (a.type === "close" && wand?.selected) { wand.clear(); hooks.fit(); }  // a fist also puts the wand away
+          hooks.doors(a.type === "open");
+          announce(DONE[a.type]);
+        }
       }
       if (status.textContent !== text) status.textContent = text;
     },
@@ -52,6 +63,8 @@ export function setupHandPanel(button, panel, stage, hooks) {
 
   function close() {
     control.stop();
+    wand?.clear();
+    wand = null;
     trail = [];
     overlay.remove();
     trailCanvas.remove();
