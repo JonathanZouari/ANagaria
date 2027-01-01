@@ -1,0 +1,26 @@
+.game { padding-block: 20px 40px; }
+.game .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-block: 12px; }
+.game .row[hidden], #result[hidden] { display: none; }
+#levels [aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+#tray .chip { touch-action: none; cursor: grab; }
+#boards { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); }
+#boards figure { margin: 0; }
+#boards svg { display: block; width: 100%; height: auto; direction: ltr; user-select: none; }
+.wood { fill: var(--stage); stroke: var(--ctl); stroke-width: 8; }
+.piece { cursor: grab; }
+.piece rect { fill: #d8ab75; stroke: #5b3c1c; stroke-width: 8; }
+.piece text { fill: #1f1d1a; font-size: 60px; font-weight: 700; text-anchor: middle; pointer-events: none; }
+.piece.held rect { fill: #f0d3a8; stroke-dasharray: 30 18; }
+.piece.bad rect { fill: #f3b4a8; stroke: var(--bad); stroke-width: 16; }
+.piece:focus-visible { outline: none; }
+.piece:focus-visible rect { stroke: var(--grt); stroke-width: 22; }
+.refused { animation: shake .3s; }
+@keyframes shake { 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }
+.dust { fill: var(--oak); pointer-events: none; animation: dust .9s ease-out forwards; }
+@keyframes dust { to { opacity: 0; transform: translateY(-140px); } }
+html.a11y-calm .dust, html.a11y-calm .refused { animation: none; }
+html.a11y-calm .dust { display: none; }
+@media (prefers-reduced-motion: reduce) { .dust { display: none; } }
+#result { margin-block: 16px; padding: 18px; border: 1px solid var(--ln); border-radius: 12px; text-align: center; }
+.stars { font-size: 44px; color: var(--oak); margin: 4px 0; }
+@media (max-width: 700px) { #boards { grid-template-columns: 1fr; max-width: 420px; margin-inline: auto; } }
