@@ -48,6 +48,10 @@
         <button class="btn sm" type="button" id="spark-btn" aria-pressed="true">קסם</button>
         <button class="btn sm" type="button" id="fit-btn" style="background:var(--bg)">מרכוז</button>
         <button class="btn sm" type="button" id="photo-btn" style="background:var(--bg)">שמירת תמונה</button>
+        <button class="btn sm" type="button" data-view="rotate" style="background:var(--bg)">סיבוב</button>
+        <button class="btn sm" type="button" data-view="zoomIn" style="background:var(--bg)">התקרבות</button>
+        <button class="btn sm" type="button" data-view="zoomOut" style="background:var(--bg)">התרחקות</button>
+        <button class="btn sm show-btn" type="button" id="show-btn">✨ מופע קסם</button>
       </div>
       <details class="describe" id="describe">
         <summary>תיאור הארון בטקסט</summary>
@@ -59,6 +63,7 @@
       <div class="stage-foot">
       <p class="build-stage" id="pack-banner" hidden>הצעה, עוד לא הוחלה</p>
       <p class="build-stage" id="build-stage" aria-hidden="true" hidden></p>
+      <p class="magic-caption" id="magic-caption" aria-hidden="true" hidden></p>
       <p class="build-stage" id="walk-look" aria-hidden="true" hidden></p>
       <div class="issues" id="issues" role="alert"></div>
       <div class="walk-pad" id="walk-pad" role="group" aria-label="תנועה בתוך החדר" dir="ltr" hidden>

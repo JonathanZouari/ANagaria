@@ -10,6 +10,7 @@ const loadVoice = () => { try { return { auto: false, rate: "1", ...JSON.parse(l
 
 /**
  * hooks: getConfig() → current view, beforeSend() → Promise (flush pending manual edits),
+ * command(text) → run a view command and return its reply, or null when the text is for Noa,
  * onConfig(view) → apply agent result, onFocus(cell | null) → light the cell Noa talks about, reload() → refetch after a failure, suggestions() → [text]
  */
 export function createChat(root, hooks) {
@@ -63,8 +64,24 @@ export function createChat(root, hooks) {
     box.querySelectorAll(".chip").forEach((b) => { b.onclick = () => send(b.textContent); });
   }
 
+  /** A view command runs at once in the browser, without asking Noa. */
+  function runCommand(text) {
+    const reply = hooks.command(text);
+    if (reply === null) return false;
+    history.push({ who: "me", text }, { who: "noa", text: reply });
+    const input = root.querySelector("#chat-in"), typing = document.activeElement === input;
+    const draft = input && input.value.trim() !== text ? input.value : "";  // a spoken or chip command keeps what was typed
+    render();
+    const next = root.querySelector("#chat-in");
+    if (next) next.value = draft;
+    if (typing) next?.focus();
+    announce(reply);
+    if (voice.auto) speak(reply);
+    return true;
+  }
+
   async function send(text, viaVoice = false) {
-    if (busy) return;
+    if (runCommand(text) || busy) return;
     spokenTurn = viaVoice;
     history.push({ who: "me", text });
     busy = true;

@@ -13,6 +13,8 @@ import { cellParts, touchText } from "./openings.js";
 import { saveImage } from "./share-image.js";
 import { createSounds, soundsOf } from "./sounds.js";
 import { Viewer } from "./viewer3d.js";
+import { MagicShow } from "./magic-show.js";
+import { parseCommand } from "./voice-commands.js";
 
 const params = new URLSearchParams(location.search);
 const $ = (sel) => document.querySelector(sel);
@@ -29,11 +31,12 @@ try { spark = localStorage.getItem("magic") !== "off"; } catch { /* private mode
 // Task 24: { plan, version, state: "offer" | "applied", undo }. It belongs to one version, so any other edit ends it.
 // packBusy: a suggestion is being computed or applied, so its buttons rest.
 let pack = null, packBusy = false, packItems = {};
-let viewer, chat, queue = Promise.resolve();
+let viewer, chat, show, queue = Promise.resolve();
 
 // ---------- server state ----------
 
 function change(op, args) {
+  show?.stop();
   // Serialize edits so each one is applied on top of the version the previous one produced.
   queue = queue.then(async () => {
     try {
@@ -71,10 +74,11 @@ async function start() {
   viewer = new Viewer($(".stage"), { onCellClick: (cell) => set({ selected: cell, step: 2, visited: new Set([...S.visited, 2]) }), onTouch, onCat,
     onMove: (move) => soundsOf(move).forEach((name) => sounds.play(name, move.size)) });
   viewer.setMaterials(options.materials);
+  show = new MagicShow(viewer, { run: runView, caption: showCaption, end: endShow });
   S = { ...S, options, view, visited, materials: Object.fromEntries(options.materials.map((m) => [m.code, m.name])) };
   chat = createChat($("#chat"), {
     getConfig: () => S.view, beforeSend: () => queue, onConfig: (view) => set({ view }), reload,
-    selected: () => S.selected, suggestions,
+    selected: () => S.selected, suggestions, command,
     onFocus: (cell) => {
       if (!cell) return viewer.clearSpotlight();
       viewer.spotlight(cell);
@@ -411,7 +415,85 @@ document.addEventListener("change", (e) => {
   if (e.target.matches('[data-act="mirror"]')) change("set_appearance", { mirror: e.target.checked });
 });
 
-$("#doors-btn").addEventListener("click", () => { viewer.clearSpotlight(); S = { ...S, doorsOpen: !S.doorsOpen }; viewer.setDoors(S.doorsOpen); render(); });
+$("#doors-btn").addEventListener("click", () => {
+  const open = !S.doorsOpen;  // what the customer asked for, before a running show restores its own state
+  show?.stop();
+  setDoorsOpen(open);
+});
+
+// ---------- view commands (task 26): the same actions by voice, typing or button. Display only. ----------
+
+function setDoorsOpen(open) {
+  viewer.clearSpotlight();
+  S = { ...S, doorsOpen: open };
+  viewer.setDoors(open);
+  render();
+}
+
+function runView(id) {
+  if (id === "open" || id === "close") setDoorsOpen(id === "open");
+  else if (id === "night") { set({ mode: "wood" }); pickHour(21, false); }  // the line drawing has no lighting
+  else if (id === "day") { if (isNight(S.hour)) pickHour(S.dayHour, false); }
+  else if (id === "rotate") viewer.move({ yaw: Math.PI / 6 });
+  else if (id === "zoomIn") viewer.move({ zoom: 0.72 });
+  else if (id === "zoomOut") viewer.move({ zoom: 1.38 });
+  else if (id === "fit") viewer.fit();
+}
+
+let beforeShow = null;  // what the show changes and puts back
+const showCaption = (text) => { const el = $("#magic-caption"); el.textContent = text; el.hidden = !text; };
+
+function endShow(finished) {
+  $("#show-btn").textContent = "✨ מופע קסם";
+  if (finished) viewer.fit();  // a stopped show leaves the camera where the customer is steering it
+  set({ hour: beforeShow.hour, sky: beforeShow.sky, mode: beforeShow.mode });
+  setDoorsOpen(beforeShow.doorsOpen);
+  if (beforeShow.version === S.view.version) { viewer.restore(beforeShow.open); render(); }  // also doors and drawers moved one by one
+  announce(finished ? "המופע הסתיים" : "המופע נעצר");
+}
+
+function startShow() {
+  show.stop();
+  viewer.exitWalk();  // the show is a tour around the closet, from outside
+  viewer.clearSpotlight();
+  stopDay();
+  dropOffer();
+  beforeShow = { hour: S.hour, sky: S.sky, mode: S.mode, doorsOpen: S.doorsOpen, open: viewer.open, version: S.view.version };
+  if (!show.play()) return false;
+  $("#show-btn").textContent = "עצירת המופע";
+  return true;
+}
+const CALM_REPLY = "האנימציות כבויות, אז בלי מופע: הדלתות פתוחות והאור דולק.";
+
+/** Returns the reply for a view command, or null when the text is meant for Noa. */
+function command(text) {
+  const found = parseCommand(text);
+  if (!viewer || !S.view) return null;
+  if (!found) { show.stop(); return null; }
+  if (found.id === "show") return startShow() ? found.reply : CALM_REPLY;
+  else {
+    show.stop();
+    if (found.id === "stop") viewer.halt();
+    else { runView(found.id); show.puff(); }
+  }
+  return found.reply;
+}
+
+$("#show-btn").addEventListener("click", () => {
+  if (!viewer) return;
+  if (show.playing) return show.stop();
+  announce(startShow() ? "המופע מתחיל" : CALM_REPLY);
+});
+// A screen reader may send only a click, and the panel and header are outside the view: they stop the show too.
+document.addEventListener("click", (e) => {
+  if (!e.target.closest?.("#chat, #show-btn, #doors-btn, #light-btn")) show?.stop();
+}, { capture: true });
+document.querySelectorAll("[data-view]").forEach((b) => b.addEventListener("click", () => { if (viewer) runView(b.dataset.view); }));
+// Any other touch of the view or its buttons takes over from the show.
+["pointerdown", "wheel", "keydown"].forEach((type) => $(".stage").addEventListener(type, (e) => {
+  if (e.target.closest?.("#show-btn, #doors-btn, #light-btn") || (type === "keydown" && ["Tab", "Shift"].includes(e.key))) return;
+  show?.stop();
+}, { capture: true, passive: true }));
 
 // "How it is built": display only, the design itself does not change. The stages change too fast to be read aloud,
 // so the caption is hidden from screen readers and they get one message at the start and one at the end.
@@ -469,6 +551,7 @@ $("#magic-btn").addEventListener("click", () => {
 });
 
 function enterWalk() {
+  show?.stop();
   viewer.skipAssembly();  // it ends with the doors open, so it has to end before they close
   const { data } = S.view, btn = $("#walk-btn"), look = $("#walk-look");
   if (!viewer.canWalk()) return toast("המעבר בין הקירות צר מדי לכניסה. הרחבת הקיר הראשי תפנה מקום.", 5000);
@@ -620,7 +703,11 @@ $("#day-play").addEventListener("click", () => {
 });
 CALM.addEventListener("change", showHour);
 new MutationObserver(showHour).observe(document.documentElement, { attributeFilter: ["class"] });
-$("#light-btn").addEventListener("click", () => pickHour(isNight(S.hour) ? S.dayHour : 21, false));
+$("#light-btn").addEventListener("click", () => {
+  const night = isNight(S.hour);  // what was asked for, before a running show puts the light back
+  show?.stop();
+  pickHour(night ? S.dayHour : 21, false);
+});
 
 // "What can I reach?": display only. The height lives in the input alone: not in S, the address, storage or any request.
 const reachCm = $("#reach-cm"), reachStool = $("#reach-stool");

@@ -461,6 +461,7 @@ export class Viewer {
   /** Light one cell ({ wall, cell }, zero-based) and glide the camera to it. Display only. Noa points from outside the closet. */
   spotlight(target) {
     this._endAssembly("skip");
+    this.halt();
     this.exitWalk();
     const shown = this.spot.show(target, this);
     this._moved();  // doors and walls stepped aside
@@ -473,6 +474,28 @@ export class Viewer {
   /** Keyboard alternative to dragging: rotate by angles (radians) around the target, and zoom by a factor. */
   nudge({ yaw = 0, pitch = 0, zoom = 1 } = {}) {
     this._releaseCamera();
+    this._orbit(yaw, pitch, zoom);
+  }
+
+  /** The same turn and zoom as a smooth move (spoken commands and the magic show). */
+  move({ yaw = 0, zoom = 1, ms = 700 } = {}) {
+    this.exitWalk();  // turning and zooming are for the view from outside
+    this._releaseCamera();
+    if (REDUCED()) return this._orbit(yaw, 0, zoom);
+    this.tween = { yaw, zoom, ms, start: performance.now(), done: 0 };
+  }
+
+  /** Stop a smooth move where it is. */
+  halt() { this.tween = null; }
+
+  _tween(now) {
+    const t = this.tween, k = ease(clamp01((now - t.start) / t.ms));
+    this._orbit(t.yaw * (k - t.done), 0, t.zoom ** (k - t.done));
+    t.done = k;
+    if (k === 1) this.tween = null;
+  }
+
+  _orbit(yaw, pitch, zoom) {
     const offset = this.camera.position.clone().sub(this.controls.target);
     const s = new THREE.Spherical().setFromVector3(offset);
     s.theta += yaw;
@@ -761,7 +784,7 @@ export class Viewer {
   skipAssembly() { this._endAssembly("skip"); }
 
   /** The customer moved the camera: stop steering it, keep assembling. */
-  _releaseCamera() { if (this.run) this.run.camera = null; this.spot.release(); }
+  _releaseCamera() { if (this.run) this.run.camera = null; this.spot.release(); this.tween = null; }
 
   _assemblyFrame(now) {
     const run = this.run, t = Math.max(0, now - run.start);
@@ -1364,6 +1387,7 @@ export class Viewer {
       }
       if (this.catCell) this._stepCat(Math.min(dt, 0.1));
       this.spot.tick(now);
+      if (this.tween) this._tween(now);
       if (this.sky.group.visible && !REDUCED()) this.sky.float(now);
       if (this.walk) this._walkFrame(now, Math.min(dt, 0.1)); else this.controls.update();
       this.renderer.render(this.scene, this.camera);
