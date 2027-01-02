@@ -9,7 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from . import agent, seed, settings
-from .routes import accessibility, admin, configs, orders, public
+from .routes import accessibility, admin, configs, orders, public, together
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
 log = logging.getLogger("api")
@@ -39,7 +39,7 @@ async def request_id(request: Request, call_next):
 
 # Added last so it is outermost: error responses from the middleware above also get CORS headers.
 app.add_middleware(CORSMiddleware, allow_origins=settings.CORS_ORIGINS, allow_credentials=False,
-                   allow_methods=["GET", "POST", "PATCH", "PUT"], allow_headers=["Authorization", "Content-Type", "X-Guest-Token"])
+                   allow_methods=["GET", "POST", "PATCH", "PUT"], allow_headers=["Authorization", "Content-Type", "X-Guest-Token", "X-Invite-Token"])
 
 
 @app.exception_handler(HTTPException)
@@ -55,7 +55,7 @@ async def validation_error(request: Request, exc: RequestValidationError):
                          "request_id": getattr(request.state, "rid", None)}, status_code=422)
 
 
-for router in (public.router, accessibility.router, configs.router, orders.router, admin.router, agent.router):
+for router in (public.router, accessibility.router, configs.router, orders.router, admin.router, agent.router, together.router):
     app.include_router(router, prefix="/api/v1")
 
 

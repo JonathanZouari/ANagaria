@@ -47,6 +47,10 @@ class CellsIn(BaseModel):
     cells: list[CellIn] = Field(min_length=1, max_length=300)
 
 
+class SubmitIn(BaseModel):
+    expected_version: int = Field(ge=1)
+
+
 SHARE_TTL_SECONDS = 7 * 24 * 60 * 60
 
 
@@ -90,15 +94,18 @@ def my_designs(user: User = Depends(require_user), db: Session = Depends(get_db)
 
 @router.get("/configurations/{config_id}")
 def read(config_id: str, user: User | None = Depends(optional_user), x_guest_token: str | None = Header(default=None),
-         db: Session = Depends(get_db)):
-    return services.view(db, services.load_config(db, config_id, user, x_guest_token))
+         x_invite_token: str | None = Header(default=None), db: Session = Depends(get_db)):
+    return services.view(db, services.load_config(db, config_id, user, x_guest_token, invite=x_invite_token))
 
 
 @router.patch("/configurations/{config_id}")
 def change(config_id: str, body: ChangeIn, user: User | None = Depends(optional_user),
-           x_guest_token: str | None = Header(default=None), db: Session = Depends(get_db)):
-    conf = services.load_config(db, config_id, user, x_guest_token, write=True)
+           x_guest_token: str | None = Header(default=None), x_invite_token: str | None = Header(default=None),
+           db: Session = Depends(get_db)):
+    conf = services.load_config(db, config_id, user, x_guest_token, write=True, invite=x_invite_token)
     source = "admin" if user and user.role == "admin" and conf.owner_id != user.id else "manual"
+    if not services.can_read(conf, user, x_guest_token):
+        source = "partner"
     conf = services.mutate(db, conf, body.expected_version, body.op, body.args, user, source)
     return services.view(db, conf)
 
@@ -123,15 +130,17 @@ def pack(config_id: str, body: PackIn, request: Request, user: User | None = Dep
 
 
 @router.post("/configurations/{config_id}/validate")
-def validate(config_id: str, user: User | None = Depends(optional_user),
-             x_guest_token: str | None = Header(default=None), db: Session = Depends(get_db)):
-    return services.evaluate(db, services.load_config(db, config_id, user, x_guest_token).data)["issues"]
+def validate(config_id: str, user: User | None = Depends(optional_user), x_guest_token: str | None = Header(default=None),
+             x_invite_token: str | None = Header(default=None), db: Session = Depends(get_db)):
+    conf = services.load_config(db, config_id, user, x_guest_token, invite=x_invite_token)
+    return services.evaluate(db, conf.data)["issues"]
 
 
 @router.post("/configurations/{config_id}/quote")
-def quote(config_id: str, user: User | None = Depends(optional_user),
-          x_guest_token: str | None = Header(default=None), db: Session = Depends(get_db)):
-    return services.evaluate(db, services.load_config(db, config_id, user, x_guest_token).data)["quote"]
+def quote(config_id: str, user: User | None = Depends(optional_user), x_guest_token: str | None = Header(default=None),
+          x_invite_token: str | None = Header(default=None), db: Session = Depends(get_db)):
+    conf = services.load_config(db, config_id, user, x_guest_token, invite=x_invite_token)
+    return services.evaluate(db, conf.data)["quote"]
 
 
 @router.post("/configurations/{config_id}/save")
@@ -147,11 +156,11 @@ def save(config_id: str, user: User = Depends(require_user), x_guest_token: str 
 
 
 @router.post("/configurations/{config_id}/submit")
-def submit(config_id: str, user: User = Depends(require_user), x_guest_token: str | None = Header(default=None),
-           db: Session = Depends(get_db)):
+def submit(config_id: str, body: SubmitIn | None = None, user: User = Depends(require_user),
+           x_guest_token: str | None = Header(default=None), db: Session = Depends(get_db)):
     conf = services.load_config(db, config_id, user, x_guest_token, write=True)
     if conf.owner_id is None:
         conf.owner_id, conf.guest_token = user.id, None
         db.flush()
-    order = workflow.submit(db, user, conf)
+    order = workflow.submit(db, user, conf, body.expected_version if body else None)
     return workflow.order_view(db, order)

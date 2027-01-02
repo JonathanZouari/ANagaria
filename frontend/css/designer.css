@@ -47,6 +47,10 @@ body.designer { height: 100vh; overflow: hidden; display: grid; grid-template-ro
 /* Tools, then the text description below them however many rows the tools take. Gaps let drags reach the 3D view. */
 .stage-top { position: absolute; top: 14px; inset-inline: 14px; z-index: 3; display: grid; gap: 10px; justify-items: start; pointer-events: none; }
 .stage-top > * { pointer-events: auto; }
+.together { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 10px; font-size: 14px;
+  background: var(--bg); color: var(--ink); border: 1px solid var(--ln); border-radius: 10px; }
+.together [data-sparkles][aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+.together[hidden], .together [hidden], .chat[hidden] { display: none; }  /* .btn sets its own display */
 .stage .tools { display: flex; gap: 10px; flex-wrap: wrap; }
 /* Toolbar buttons: a solid background over the 3D view, inverted while on. */
 .stage .tools .btn:not(.primary) { background: var(--bg); }
@@ -234,3 +238,21 @@ html.a11y-calm .day-spark { display: none; }
 .sparks { position: absolute; inset: 0; z-index: 3; pointer-events: none; overflow: hidden; }
 .sparks span { position: absolute; color: #ffc440; text-shadow: 0 0 10px #e0a52b; opacity: 0; animation: spark .9s ease-out 2; }
 @keyframes spark { 0% { opacity: 0; transform: scale(.2) rotate(0); } 45% { opacity: 1; } 100% { opacity: 0; transform: scale(1.4) rotate(90deg); } }
+/* Narrow screens (a partner usually joins from a phone): the wardrobe first, then the panel, then Noa; the page scrolls. */
+@media (max-width: 820px) {
+  body.designer { height: auto; overflow: visible; display: block; }
+  .d-head { flex-wrap: wrap; gap: 8px; padding: 8px 12px; }
+  .stepper { order: 1; flex: 1 0 100%; justify-content: flex-start; overflow-x: auto; padding: 4px; }
+  .stepper button { flex: none; }
+  .d-main { flex-direction: column; }
+  .stage { order: -1; flex: none; height: 60vh; height: 60svh; min-height: 380px; }
+  .stage-top { top: 8px; inset-inline: 8px; gap: 6px; grid-template-columns: minmax(0, 1fr); }
+  .stage .tools { flex-wrap: nowrap; overflow-x: auto; gap: 6px; padding: 4px; max-width: 100%; }
+  .stage .tools > * { flex: none; white-space: nowrap; }
+  .stage .hint { display: none; }
+  .panel, .chat { width: 100%; border-inline: 0; border-top: 1px solid var(--ln); }
+  .panel-body { overflow: visible; padding: 16px; }
+  .panel-foot { padding: 12px 16px; }
+  .chat { height: 70vh; }
+  .chat.collapsed { width: 100%; height: auto; padding: 12px; }
+}
