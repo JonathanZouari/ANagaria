@@ -15,6 +15,7 @@ import { buildSky } from "./sky.js";
 import { anyDoor, doorKey, drawerKey, pullOut, setAll, sync, toggleDoor, toggleDrawer, whisperingDrawer } from "./openings.js";
 import { buildWhisper, Sparks } from "./sparks.js";
 import { clearance, EYE, floorPlan, settle, walk } from "./walk.js";
+import { buildContents, Flight } from "./packed-clothes.js";
 
 const PART_KINDS = ["body", "dividers", "shelves", "drawers", "doors"];  // the order a wall is assembled in
 const M = (mm) => mm / 1000;
@@ -254,10 +255,14 @@ export class Viewer {
   }
 
   update(data, c, { selected = null, badCells = [], mode = this.mode, doorsOpen = true, clothes = this.clothesOn, hour = NOON, sky = false,
-                    magic = this.magic, seed = "", cat = null } = {}) {
+                    magic = this.magic, seed = "", cat = null, contents = null } = {}) {
     this._endAssembly("update");  // an edit always wins over a running assembly
+    this._endFlight();
+    this.last = [data, c, { selected, badCells, mode, doorsOpen, clothes, hour, sky, magic, seed, cat, contents }];
     this.data = data;
     this.c = c;
+    this.contents = contents;  // task 24: { cells, sizes }, the customer's own clothes instead of the samples
+    this.packed = [];
     this.mode = mode;
     this.clothesOn = clothes;
     this.magic = magic;
@@ -498,6 +503,16 @@ export class Viewer {
 
   setClothes(on) { this.clothesOn = on; this._applyClothes(); }
 
+  /** The customer's clothes fly in from a suitcase in front of the wardrobe. They are already in place when motion is off. */
+  packIn() {
+    this._endFlight();
+    if (this.walk || REDUCED() || !this.clothesOn || this.mode === "lines" || !this.packed.length) return;
+    const { walls, depth } = this.data;
+    this.flight = new Flight(this.root, this.packed, new THREE.Vector3(M(walls[0].width) / 2, 0.15, M(depth) + 0.75));
+  }
+
+  _endFlight() { this.flight?.end(); this.flight = null; }
+
   fit() {
     if (this.walk) return this._walkToStart();
     this._releaseCamera();
@@ -508,6 +523,7 @@ export class Viewer {
   }
 
   _fitPose() {
+    this._endFlight();  // frame the wardrobe, not the suitcase in front of it
     const box = this._withoutCat(() => new THREE.Box3().setFromObject(this.root));
     if (this.reachView) box.union(new THREE.Box3().setFromObject(this.reachView.body));
     const size = box.getSize(new THREE.Vector3()), center = box.getCenter(new THREE.Vector3());
@@ -687,6 +703,7 @@ export class Viewer {
    */
   assemble({ onStage, onEnd }) {
     this._endAssembly("skip");
+    this._endFlight();
     this.exitWalk();
     this.open = setAll(this.data, this.c, false);
     this._retarget();
@@ -773,7 +790,18 @@ export class Viewer {
 
   // Still image for sharing (TASKS #5): wood view from the user's current angle, re-framed to fit, on a clean
   // fixed light background whatever the device theme. Returns a 2D canvas with the 3D render and the dimension labels.
-  snapshot(width, height, options) { return this._withoutCat(() => this._snapshot(width, height, options)); }
+  snapshot(width, height, options) {
+    this._endAssembly("skip");
+    this._endFlight();
+    this.exitWalk();
+    const still = () => this._withoutCat(() => this._snapshot(width, height, options));
+    if (!this.contents) return still();
+    // What the customer owns is private: the picture shows the usual sample clothes.
+    const [data, c, state] = this.last;
+    const now = { ...state, mode: this.mode, clothes: this.clothesOn, doorsOpen: this.doorsOpen ?? true, hour: this.hourTarget, sky: this.skyOn };
+    this.update(data, c, { ...now, contents: null });
+    try { return still(); } finally { this.update(data, c, now); }
+  }
 
   _snapshot(width, height, { background = "#faf8f5", ink = "#2f5d50" } = {}) {
     this._endAssembly("skip");  // a still shows the finished wardrobe
@@ -921,11 +949,18 @@ export class Viewer {
       const panels = data.doors === "sliding" ? doorCount(wall, data.doors, c) : 0, strip = W / panels;
       const clears = panels ? Array.from({ length: panels >> 1 }, (_, i) => [(2 * i + 1) * strip + 0.015, (2 * i + 2) * strip - 0.015])
         : [wi ? [0, W] : [data.walls.length > 1 ? D : 0, data.walls.length > 2 ? W - D : W]];
-      floors.forEach((fy, k) => {
+      const got = this.contents?.cells.find((x) => x.wall === wi && x.cell === ci), packed = got && Object.keys(got.items).length > 0;
+      if (!packed) floors.forEach((fy, k) => {  // the cat does not lie in the customer's things
         const above = k + 1 < floors.length ? floors[k + 1] - p : hasRail(cell) ? shelfTop : top;
         clears.forEach((clear) => this.shelves.push({ wall: wi, cell: ci, shelf: k, x0, x1, gap: above - fy, depth: D - 0.026, clear, g, y: fy, z: D / 2 - 0.007 }));
       });
-      this._clothes(g, cell, iw, cx, D, floors, hasRail(cell) ? shelfTop : top, M(at.rail ?? at.top), cell.shelves ? shelfTop + p / 2 : y);
+      if (this.contents) {
+        if (packed) {
+          const grp = buildContents(got, this.contents.sizes, { iw, cx, D, floors: floors.length ? floors : [y], railY: M(at.rail ?? at.top) });
+          g.add(grp);
+          this.packed.push(grp);
+        }
+      } else this._clothes(g, cell, iw, cx, D, floors, hasRail(cell) ? shelfTop : top, M(at.rail ?? at.top), cell.shelves ? shelfTop + p / 2 : y);
       if (hasRail(cell)) {
         const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, iw, 16), this.metal);
         rail.rotation.z = Math.PI / 2;
@@ -1291,6 +1326,7 @@ export class Viewer {
       const dt = (now - last) / 1000;
       last = now;
       if (this.run) this._assemblyFrame(now);
+      if (this.flight && !this.flight.step(Math.min(dt, 0.1))) this.flight = null;
       this._stepMotion(dt);
       this.sparks.step(dt);
       if (!REDUCED()) this.movers.forEach((m) => m.whisper?.pose(this.motion.get(m.key).value, now / 1000));

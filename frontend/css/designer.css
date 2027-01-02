@@ -169,3 +169,31 @@ html.a11y-calm .day-spark { display: none; }
 .voice-set { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 6px 14px; font-size: 14px; border-bottom: 1px solid var(--ln); }
 .voice-set select { min-height: 36px; font: inherit; font-size: 14px; border: 1px solid var(--ctl); border-radius: var(--r-btn); background: var(--bg); color: var(--ink); }
 .voice-set .switch { min-height: 36px; }
+
+/* Task 24: the suggestion in the panel, and the suitcase form. The case keeps its own leather colours in both themes. */
+.pack-open { width: 100%; margin-bottom: 8px; }
+.pack-offer h2:focus-visible { outline-offset: 4px; }
+.pack-verdict { font-weight: 600; padding: 10px 12px; border-radius: var(--r-tile); background: var(--grs); color: var(--grt); }
+.pack-verdict.warn { background: var(--bads); color: var(--bad); }
+.pack-list { list-style: none; margin: 0 0 14px; padding: 0; display: grid; gap: 8px; }
+.pack-list li { border: 1px solid var(--ln); border-radius: var(--r-tile); padding: 8px 12px; }
+.pack-actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 12px 0; }
+.modal.suitcase { padding: 0; background: #4a2c1a; color: #fbf1df; border: 3px solid #2f1a0e; }
+.case-lid { height: 74px; position: relative; border-bottom: 4px solid #d2a548;
+            background: radial-gradient(circle at 12% 40%, #f3d483 0 2px, transparent 3px), radial-gradient(circle at 28% 68%, #f3d483 0 1.5px, transparent 2.5px),
+              radial-gradient(circle at 47% 30%, #f3d483 0 2.5px, transparent 3.5px), radial-gradient(circle at 66% 62%, #f3d483 0 1.5px, transparent 2.5px),
+              radial-gradient(circle at 86% 36%, #f3d483 0 2px, transparent 3px), linear-gradient(#2c2350, #41336f); }
+.case-handle { position: absolute; bottom: -13px; left: 50%; width: 92px; height: 20px; margin-left: -46px; border-radius: 10px; background: #d2a548; border: 3px solid #2f1a0e; }
+.case { margin: 12px; padding: 16px 18px 8px; border: 2px dashed #c79a4b; border-radius: 10px; }
+.case-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 6px 0; }
+.case-row label { font-weight: 600; }
+.case .counter input { width: 72px; min-height: 40px; text-align: center; font: inherit; font-weight: 700; border: 1px solid #c79a4b; border-radius: var(--r-btn); background: #fbf1df; color: #2b1a10; }
+.case .counter input[aria-invalid="true"] { outline: 3px solid #ffb3a8; }
+.case .counter button { background: #fbf1df; color: #2b1a10; border-color: #c79a4b; }
+.case .btn { border-color: #f3d483; color: #fbf1df; }
+.case .case-go { background: #f3d483; color: #2b1a10; }
+.case :focus-visible { outline-color: #fff; }
+.case-err { color: #ffc9c0; min-height: 1.5em; margin: 6px 0 0; font-weight: 600; }
+.case-note { font-size: 14px; color: #ecdcc0; }
+.case .counter input { appearance: textfield; }  /* − and + are next to it */
+.case .counter input::-webkit-inner-spin-button { appearance: none; margin: 0; }

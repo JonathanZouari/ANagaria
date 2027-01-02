@@ -1,17 +1,18 @@
 """Configuration drafts: create, read, version-checked change, save/claim, and order submission."""
 import time
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Depends, Header
+from fastapi import APIRouter, Depends, Header, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from .. import services, workflow
+from .. import packing, services, workflow
 from ..db import Configuration, User, get_db
-from ..security import error, make_share_token, optional_user, read_share_token, require_user
+from ..security import RateLimiter, client_ip, error, make_share_token, optional_user, read_share_token, require_user
 
 router = APIRouter()
+pack_limiter = RateLimiter(30)  # the search costs more than an ordinary request, and guests may ask
 
 
 class CreateIn(BaseModel):
@@ -23,6 +24,27 @@ class ChangeIn(BaseModel):
     expected_version: int = Field(ge=1)
     op: str = Field(max_length=40)
     args: dict[str, Any] = Field(default_factory=dict)
+
+
+Count = Annotated[int, Field(ge=0, le=packing.MAX_ITEMS)]
+
+
+class PackIn(BaseModel):
+    expected_version: int = Field(ge=1)
+    items: dict[Literal["dress", "shirt", "trousers", "sweater", "shoes"], Count]
+
+
+class CellIn(BaseModel):
+    wall: int = Field(ge=0)
+    cell: int = Field(ge=0)
+    kind: str = Field(max_length=20)
+    shelves: int = Field(ge=0)
+    drawers: int = Field(ge=0)
+
+
+class CellsIn(BaseModel):
+    expected_version: int = Field(ge=1)
+    cells: list[CellIn] = Field(min_length=1, max_length=300)
 
 
 SHARE_TTL_SECONDS = 7 * 24 * 60 * 60
@@ -79,6 +101,25 @@ def change(config_id: str, body: ChangeIn, user: User | None = Depends(optional_
     source = "admin" if user and user.role == "admin" and conf.owner_id != user.id else "manual"
     conf = services.mutate(db, conf, body.expected_version, body.op, body.args, user, source)
     return services.view(db, conf)
+
+
+@router.patch("/configurations/{config_id}/cells")
+def change_cells(config_id: str, body: CellsIn, user: User | None = Depends(optional_user),
+                 x_guest_token: str | None = Header(default=None), db: Session = Depends(get_db)):
+    """An accepted suggestion (task 24), or its undo: ordinary update_cell operations that succeed or fail together."""
+    conf = services.load_config(db, config_id, user, x_guest_token, write=True)
+    source = "admin" if user and user.role == "admin" and conf.owner_id != user.id else "manual"
+    ops = [("update_cell", cell.model_dump()) for cell in body.cells]
+    return services.view(db, services.mutate_all(db, conf, body.expected_version, ops, user, source))
+
+
+@router.post("/configurations/{config_id}/packing")
+def pack(config_id: str, body: PackIn, request: Request, user: User | None = Depends(optional_user),
+         x_guest_token: str | None = Header(default=None), db: Session = Depends(get_db)):
+    """A suggestion only (task 24): nothing is stored, neither the design nor the list of clothes."""
+    pack_limiter.check(client_ip(request))
+    conf = services.load_config(db, config_id, user, x_guest_token, write=True)
+    return services.suggest_packing(db, conf, body.expected_version, body.items)
 
 
 @router.post("/configurations/{config_id}/validate")

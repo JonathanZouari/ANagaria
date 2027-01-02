@@ -2,6 +2,8 @@
 import { api, auth, guest } from "./api.js";
 import { createChat } from "./chat.js";
 import { clampHour, DAY_END, DAY_START, hourLabel, hourName, isNight, MOMENTS, NOON, PLAY_MS, playHour } from "./daylight.js";
+import { appliedHTML, askItems, offerHTML } from "./packing.js";
+import { listItems, verdict } from "./packing-text.js";
 import { renderPrice, renderStep, STEPS } from "./panel.js";
 import { MAX_CM, MIN_CM, parseHeight, reachList, reachOf, reachText, tooHigh } from "./reach.js";
 import { suggestionsFor } from "./suggestions.js";
@@ -24,6 +26,9 @@ const sounds = createSounds();  // off on every visit, until the user turns it o
 let catFound = false;
 let spark = true;  // sparks and the whispering drawer (task 22); the hall around a walking visitor is `magic`
 try { spark = localStorage.getItem("magic") !== "off"; } catch { /* private mode: the default */ }
+// Task 24: { plan, version, state: "offer" | "applied", undo }. It belongs to one version, so any other edit ends it.
+// packBusy: a suggestion is being computed or applied, so its buttons rest.
+let pack = null, packBusy = false, packItems = {};
 let viewer, chat, queue = Promise.resolve();
 
 // ---------- server state ----------
@@ -112,6 +117,8 @@ function render() {
   if (!S.view) return;
   const focus = focusKey(document.activeElement);
   const { view, step } = S;
+  if (pack && pack.version !== view.version) pack = null;
+  const offer = pack?.state === "offer" ? pack.plan : null;
   const locked = view.locked && !orderMode;
   $("#logo").innerHTML = LOGO;
   $("#stepper").innerHTML = STEPS.map((name, i) => {
@@ -126,11 +133,11 @@ function render() {
 
   const quote = view.quote;
   // The picture first: the panel's buttons say what is open in it.
-  viewer.update(view.data, S.options.constraints, { selected: S.selected, mode: S.mode, doorsOpen: S.doorsOpen, clothes: S.clothes, hour: S.hour, sky: S.sky,
-    magic: spark, seed: String(view.id), cat: view.id, badCells: view.issues.filter((i) => i.cell != null).map((i) => [i.wall, i.cell]) });
+  viewer.update(offer ? offer.data : view.data, S.options.constraints, { contents: pack?.plan ?? null, selected: S.selected, mode: S.mode, doorsOpen: S.doorsOpen, clothes: S.clothes, hour: S.hour, sky: S.sky,
+    magic: spark, seed: String(view.id), cat: view.id, badCells: offer ? [] : view.issues.filter((i) => i.cell != null).map((i) => [i.wall, i.cell]) });
   S.doorsOpen = viewer.doorsOpen ?? S.doorsOpen;
   const home = viewer.catCell, cat = !!home && home.wall === S.selected?.wall && home.cell === S.selected?.cell;
-  $("#panel").innerHTML = renderStep(step, { data: view.data, c: S.options.constraints, options: S.options, selected: S.selected,
+  $("#panel").innerHTML = offer ? offerHTML(offer, quote, packBusy) : renderStep(step, { packed: pack ? appliedHTML(pack.plan, locked, packBusy) : "", packing: packBusy, data: view.data, c: S.options.constraints, options: S.options, selected: S.selected,
     issues: view.issues, quote, materials: S.materials, locked, cat,
     peek: cellOf() ? cellParts(viewer.open, view.data, S.options.constraints, S.selected.wall, S.selected.cell) : null, admin: auth.user?.role === "admin", orderMode, order: S.order });
   $("#price").innerHTML = renderPrice(quote, step);
@@ -149,6 +156,7 @@ function render() {
   if (viewer.walking) showMagic();
   $("#sound-btn").setAttribute("aria-pressed", String(sounds.on));
   $("#spark-btn").setAttribute("aria-pressed", String(spark));
+  $("#pack-banner").hidden = !offer;
   describe(view);
   announcePrice(quote);
   chat.refresh();
@@ -177,6 +185,93 @@ function onCat(what) {
 }
 
 const goStep = (n) => { set({ step: n, visited: new Set([...S.visited, n]) }); announce(`שלב ${n} מתוך 4: ${STEPS[n - 1]}`); };
+
+// Task 24: "pack my wardrobe". The server suggests; the design changes only when the customer accepts.
+const focusPack = () => ($("#pack-title") || $('[data-act="pack-open"]'))?.focus();
+
+async function openPack() {
+  const items = await askItems(packItems);
+  if (!items || packBusy) return;
+  packItems = items;
+  packBusy = true;
+  render();
+  try {
+    await queue;  // suggest for the version the customer sees
+    const plan = await api(`/configurations/${S.view.id}/packing`, { method: "POST", configId: S.view.id,
+      body: { expected_version: S.view.version, items } });
+    packBusy = false;
+    if (S.step !== 2) return;  // the customer has moved on
+    pack = { plan, version: plan.version, state: "offer" };
+    set({ selected: null, clothes: true, doorsOpen: true, mode: "wood" });
+    if (!pack) return toast("העיצוב השתנה בינתיים. אפשר לבקש הצעה חדשה");
+    if (!$(".modal-back")) focusPack();
+    announce(`הצעה, עוד לא הוחלה. ${verdict(plan)}`);
+  } catch (err) {
+    toast(err.message);
+    if (err.status === 409) await reload();
+  } finally {
+    if (packBusy) {
+      packBusy = false;
+      render();
+      if (S.step === 2 && !$(".modal-back")) focusPack();
+    }
+  }
+}
+
+const dropOffer = () => { if (!packBusy && pack?.state === "offer") { pack = null; render(); } };
+
+/** Cells that change together, in one new version. next: what `pack` becomes. Resolves with whether they really changed. */
+function changeCells(mine, cells, next) {
+  packBusy = true;
+  render();
+  const job = queue.then(async () => {
+    if (pack !== mine) {  // an edit that was already waiting came first
+      toast("העיצוב השתנה בינתיים. אפשר לבקש הצעה חדשה");
+      return false;
+    }
+    const { id, version } = S.view;
+    let view;
+    try {
+      view = await api(`/configurations/${id}/cells`, { method: "PATCH", configId: id, body: { expected_version: version, cells } });
+    } catch (err) {
+      // The answer may be lost although the change was made, so look at the design itself.
+      view = await api(`/configurations/${id}`, { configId: id }).catch(() => null);
+      const made = view?.version === version + 1 && cells.every(({ wall, cell, ...want }) =>
+        Object.entries(want).every(([k, v]) => view.data.walls[wall]?.cells[cell]?.[k] === v));
+      if (!made) {
+        toast(err.message);
+        packBusy = false;
+        if (view) set({ view });  // the same version keeps the offer or the undo, for another try
+        else render();
+        focusPack();
+        return false;
+      }
+    }
+    packBusy = false;
+    pack = next && { ...next, version: view.version };
+    set({ view });
+    return true;
+  }).finally(() => { if (packBusy) { packBusy = false; render(); } });
+  queue = job;
+  return job;
+}
+
+async function applyPack() {
+  const mine = pack, walls = S.view.data.walls;
+  if (mine?.state !== "offer") return;
+  const cells = mine.plan.ops.map(({ args }) => args);
+  const undo = cells.map(({ wall, cell }) => ({ wall, cell, ...walls[wall].cells[cell] }));
+  if (!(await changeCells(mine, cells, { plan: mine.plan, state: "applied", undo }))) return;
+  focusPack();
+  if (spark) viewer.packIn();
+  toast(mine.plan.fit === "partial" ? `הארון סודר. נשארו בחוץ: ${listItems(mine.plan.left)}` : "הארון סודר, ולכל פריט יש מקום");
+}
+
+async function undoPack() {
+  if (pack?.state !== "applied" || !(await changeCells(pack, pack.undo, null))) return;
+  $('[data-act="pack-open"]')?.focus();
+  toast("החלוקה הקודמת חזרה");
+}
 
 async function ensureUser(reason) {
   return auth.user || (await authModal(reason));
@@ -267,10 +362,12 @@ function onDimension(input) {
 document.addEventListener("click", (e) => {
   const t = e.target.closest("[data-act], [data-step], [data-fix], [data-mode]");
   if (!t || t.disabled || !S.view) return;
-  if (t.dataset.step) return goStep(Number(t.dataset.step));
+  if (packBusy && pack && !["save", "share"].includes(t.dataset.act) && !t.dataset.mode) return;  // the design is changing right now
+  if (t.dataset.step) { dropOffer(); return goStep(Number(t.dataset.step)); }
   if (t.dataset.fix) { const fix = S.view.issues[Number(t.dataset.fix)]?.fix; return fix && change(fix.op, fix.args); }
   if (t.dataset.mode) { set({ mode: t.dataset.mode }); return; }
   const v = t.dataset.v, cell = cellOf();
+  if (!t.dataset.act.startsWith("pack-")) dropOffer();
   switch (t.dataset.act) {
     case "category": return change("set_category", { category: v, walls: v === "walkin" ? 2 : 1 });
     case "walls": return change("set_category", { category: "walkin", walls: Number(v) });
@@ -288,6 +385,10 @@ document.addEventListener("click", (e) => {
       // Open everything, also a door that was closed by itself, so that there is something to see. Not around a walking visitor.
       if (!viewer.walking) { S = { ...S, doorsOpen: true }; viewer.setDoors(true); render(); }
       return viewer.petCat({ show: true });
+    case "pack-open": return openPack();
+    case "pack-cancel": dropOffer(); return $('[data-act="pack-open"]')?.focus();
+    case "pack-apply": return applyPack();
+    case "pack-undo": return undoPack();
     case "material": return change("set_appearance", { material: v });
     case "doors": return change("set_appearance", { doors: v });
     case "handle": return change("set_appearance", { handle: v });
@@ -525,7 +626,7 @@ let reachKey = "";  // what the 3D view shows now, so a render that changes noth
 function showReach() {
   if (!S.view) return;
   const open = !$("#reach").hidden, cm = open ? parseHeight(reachCm.value) : null, stool = reachStool.getAttribute("aria-pressed") === "true";
-  const { data } = S.view, c = S.options.constraints;
+  const data = pack?.state === "offer" ? pack.plan.data : S.view.data, c = S.options.constraints;  // what the picture shows
   const items = cm ? tooHigh(data, c, reachOf(cm, stool)) : [];
   const saved = cm && stool ? tooHigh(data, c, reachOf(cm)).length - items.length : 0;
   const text = cm ? reachText(items, reachOf(cm, stool)) + (saved ? ` השרפרף הוסיף ${saved === 1 ? "פריט אחד" : `${saved} פריטים`} להישג היד.` : "") : `הקלידו גובה בין ${MIN_CM} ל־${MAX_CM} ס״מ.`;
@@ -555,6 +656,7 @@ reachStool.addEventListener("click", () => { reachStool.setAttribute("aria-press
 $("#fit-btn").addEventListener("click", () => viewer.fit());
 $("#photo-btn").addEventListener("click", async (e) => {
   if (!S.view) return;
+  dropOffer();  // the picture shows the real design, with its own price
   const btn = e.currentTarget;
   btn.disabled = true;
   try {
