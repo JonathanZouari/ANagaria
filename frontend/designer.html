@@ -43,6 +43,7 @@
         <button class="btn sm" type="button" id="doors-btn" style="background:var(--bg)">סגירת דלתות</button>
         <button class="btn sm" type="button" id="clothes-btn" style="background:var(--bg)">הסתרת בגדים</button>
         <button class="btn sm" type="button" id="light-btn" aria-pressed="false">תאורה</button>
+        <button class="btn sm" type="button" id="reach-btn" aria-expanded="false" aria-controls="reach">לאן אני מגיע/ה?</button>
         <button class="btn sm" type="button" id="fit-btn" style="background:var(--bg)">מרכוז</button>
         <button class="btn sm" type="button" id="photo-btn" style="background:var(--bg)">שמירת תמונה</button>
       </div>
@@ -64,6 +65,16 @@
         <button type="button" data-walk="left" aria-label="פנייה שמאלה">◀</button>
         <button type="button" data-walk="back" aria-label="אחורה">▼</button>
         <button type="button" data-walk="right" aria-label="פנייה ימינה">▶</button>
+      </div>
+      <div class="reach" id="reach" role="group" aria-label="לאן אני מגיע/ה?" hidden>
+        <div class="reach-row">
+          <label for="reach-cm">הגובה שלי בס״מ</label>
+          <input id="reach-cm" type="number" inputmode="numeric" min="100" max="210" step="1" autocomplete="off" dir="ltr" aria-describedby="reach-text reach-note">
+          <button class="btn sm" type="button" id="reach-stool" aria-pressed="false">לחש השרפרף (+30 ס״מ)</button>
+        </div>
+        <p id="reach-text" role="status"></p>
+        <details id="reach-more" hidden><summary>מה גבוה מדי?</summary><ul id="reach-list" tabindex="0" aria-label="מה גבוה מדי"></ul></details>
+        <p class="reach-note" id="reach-note">הערכה בלבד, לפי יחס ממוצע בין גובה הגוף להישג היד. הגובה לא נשמר ולא נשלח.</p>
       </div>
       <div class="day-bar" id="day-bar" role="group" aria-label="שעות היממה">
         <div class="day-row">

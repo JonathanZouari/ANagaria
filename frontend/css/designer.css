@@ -45,11 +45,14 @@ body.designer { height: 100vh; overflow: hidden; display: grid; grid-template-ro
 .stage-top { position: absolute; top: 14px; inset-inline: 14px; z-index: 3; display: grid; gap: 10px; justify-items: start; pointer-events: none; }
 .stage-top > * { pointer-events: auto; }
 .stage .tools { display: flex; gap: 10px; flex-wrap: wrap; }
-#light-btn, #magic-btn { background: var(--bg); }
-:is(#light-btn, #magic-btn)[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+/* Toolbar buttons: a solid background over the 3D view, inverted while on. */
+.stage .tools .btn:not(.primary) { background: var(--bg); }
+.stage .tools .btn:is([aria-pressed="true"], [aria-expanded="true"]) { background: var(--ink); color: var(--bg); }
+#reach-stool { background: var(--bg); }
+#reach-stool[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
 /* The night background is dark in both themes, so what sits on it needs light colours (WCAG 1.4.3, 1.4.11). */
 .stage.night .hint { color: #d8cfc2; }
-:is(.stage.night, .stage.enchanted) :is(#light-btn, #magic-btn)[aria-pressed="true"], .stage.night :is(#light-btn, #magic-btn) { border-color: #d8cfc2; }
+:is(.stage.night, .stage.enchanted) .tools .btn:is([aria-pressed="true"], [aria-expanded="true"]), .stage.night .tools .btn:not(.primary) { border-color: #d8cfc2; }
 .stage.night:focus-visible, .stage.night :focus-visible { outline-color: #d6a56c; }
 /* The hall mixes dark stone, light wood and white buttons, so the focus ring is dark next to the button and light around it. */
 .stage.enchanted:focus-visible, .stage.enchanted :focus-visible { outline-color: #1f1d1a; }
@@ -66,7 +69,7 @@ body.designer { height: 100vh; overflow: hidden; display: grid; grid-template-ro
 .build-stage[hidden] { display: none; }
 /* Walking inside: only the tools that make sense there, and buttons for those who do not drag. */
 #walk-btn[hidden], #magic-btn[hidden], .walk-pad[hidden] { display: none; }
-.stage.walking :is(#build-btn, #fit-btn, #photo-btn) { display: none; }
+.stage.walking :is(#build-btn, #fit-btn, #photo-btn, #reach-btn, .reach) { display: none; }
 .walk-pad { pointer-events: auto; justify-self: end; display: grid; grid-template-columns: repeat(3, 48px); gap: 6px; }
 .walk-pad button { width: 48px; height: 48px; border: 1px solid var(--ctl); border-radius: var(--r-tile); background: var(--bg); color: var(--ink);
                    font-size: 18px; line-height: 1; cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none; }
@@ -110,6 +113,18 @@ html.a11y-calm .day-spark { display: none; }
 }
 /* The stage changes colour with the hour, so once it does the hint brings its own background. */
 .stage.sky .hint { padding: 1px 10px; border-radius: 10px; background: var(--bg); color: var(--ink); }
+/* "What can I reach?": below the closet, so the upper shelves stay in view. */
+.reach { pointer-events: auto; max-width: 100%; box-sizing: border-box;
+         display: grid; gap: 4px; padding: 8px 14px; border: 1px solid var(--ln); border-radius: 14px; background: var(--bg); color: var(--ink); font-size: 14px; }
+.reach[hidden], #reach-more[hidden] { display: none; }
+.reach p { margin: 0; }
+.reach-row { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
+.reach-row label { font-weight: 700; }
+#reach-cm { width: 84px; min-height: 36px; padding: 4px 10px; border: 1px solid var(--ctl); border-radius: 8px; background: var(--bg); color: var(--ink); font: inherit; }
+#reach-cm[aria-invalid="true"] { border: 2px solid var(--bad); }
+#reach-text { font-weight: 700; }
+.reach-note { font-size: 12.5px; color: var(--mut); }
+#reach-list { margin: 4px 0 0; padding-inline-start: 18px; max-height: 96px; overflow: auto; }
 
 .chat { width: 340px; flex: none; border-inline-start: 1px solid var(--ln); display: flex; flex-direction: column; min-height: 0; }
 .chat.collapsed { width: 64px; align-items: center; padding-top: 12px; gap: 12px; }
