@@ -93,3 +93,19 @@ test("שרביט: הכרטיס מתעדכן ונסגר, גם אחרי שינוי
   await page.getByText("חדר ארונות", { exact: true }).click();  // a different structure drops it
   await expect(card).toHaveCount(0);
 });
+
+test("אחרי שליטה בידיים אפשר להיכנס לארון והתצוגה ממשיכה לחיות", async ({ page }) => {
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await open(page);
+  await page.goto("/designer.html?category=walkin");
+  await page.locator("#panel h1").waitFor();
+  await openTools(page);
+  await page.locator("#hands-btn").click();
+  await page.getByRole("button", { name: "הפעלת המצלמה" }).click();
+  await page.waitForTimeout(500);  // a few frames with a hand in them
+  await page.keyboard.press("Escape");
+  await page.locator("#walk-btn").click();
+  await page.waitForTimeout(1500);
+  expect(errors).toEqual([]);
+});

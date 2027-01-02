@@ -159,7 +159,7 @@ async function start() {
   if (partner) $("#chat").hidden = true;  // Noa costs money per message, so she stays with the owner
   if (!orderMode) {
     together = createTogether({ bar: $("#together-bar"), id: view.id, getWalls: () => S.view.data.walls.length,
-      onVersion: onRemote, onPeers: (next) => { peers = next; viewer.setPeers(next); } });
+      onVersion: onRemote, onPeers: (next) => { peers = next; viewer.setPeers(timeMachine.data() || pack?.state === "offer" ? [] : next); } });
     together.connect();
   }
   render();
@@ -569,7 +569,7 @@ function command(text) {
   if (found.id === "show") return startShow() ? found.reply : CALM_REPLY;
   else {
     show.stop();
-    if (found.id === "stop") viewer.halt();
+    if (found.id === "stop") { stopDay(); viewer.halt(); }
     else { runView(found.id); show.puff(); }
   }
   return found.reply;
@@ -881,15 +881,17 @@ $("#tour-btn").addEventListener("click", () => { viewer?.exitWalk(); startTour()
 setupToolsMenu();
 
 // Hand control (task 27): the same view changes as mouse and keys, never the design.
+// It stands still under a dialog, the guided tour or the surprise spin, which make the page behind them inert.
+const handsBlocked = () => !viewer || viewer.assembling || viewer.walking || $(".stage").closest("[inert]") || document.querySelector(".modal-back");
 setupHandPanel($("#hands-btn"), $("#hands-panel"), $(".stage"), {
   viewer: () => viewer,
   data: () => timeMachine.data() ?? S.view.data,
   fit: () => viewer?.fit(),
   // A hand does not interrupt "how it is built".
-  rotate: (yaw) => { if (viewer && !viewer.assembling && !viewer.walking) { show?.stop(); viewer.nudge({ yaw }); } },
-  zoom: (zoom) => { if (viewer && !viewer.assembling && !viewer.walking) { show?.stop(); viewer.nudge({ zoom }); } },
+  rotate: (yaw) => { if (!handsBlocked()) { show?.stop(); viewer.nudge({ yaw }); } },
+  zoom: (zoom) => { if (!handsBlocked()) { show?.stop(); viewer.nudge({ zoom }); } },
   doors: (open) => {
-    if (!viewer || !S.view || viewer.assembling || viewer.walking || $(".stage").inert || S.doorsOpen === open) return;
+    if (handsBlocked() || !S.view || S.doorsOpen === open) return;
     show?.stop();
     viewer.clearSpotlight();
     S = { ...S, doorsOpen: open };

@@ -16,6 +16,7 @@ import { anyDoor, doorKey, drawerKey, pullOut, setAll, sync, toggleDoor, toggleD
 import { buildWhisper, Sparks } from "./sparks.js";
 import { clearance, EYE, floorPlan, settle, walk } from "./walk.js";
 import { buildContents, Flight } from "./packed-clothes.js";
+import { isDrawerPart, partBox } from "./parts.js";
 import { Spotlight } from "./spotlight.js";
 
 const PART_KINDS = ["body", "dividers", "shelves", "drawers", "doors"];  // the order a wall is assembled in
@@ -719,7 +720,7 @@ export class Viewer {
       if (k === 1) w.fly = null;
       w.movedAt = now;
     }
-    if (this.handWand?.group.visible) {
+    if (this.wand?.group.visible) {  // the wand of the walk (task 19), not the hand's (task 27)
       this.wand.place(this.camera);
       if (!still) { this.wand.twinkle(now); this.hall.float(now); }
     }
@@ -864,7 +865,7 @@ export class Viewer {
     this.spot.clear();  // and no highlight, with every wall and door in place
     this.exitWalk();
     const r = this.renderer, prevHour = this.hour, prevSky = this.skyOn, prevSize = r.getSize(new THREE.Vector2()), prevRatio = r.getPixelRatio(), prevMode = this.mode;
-    const hidden = [...(this.reachView ? [this.reachView.group] : []), this.grid, this.selFill, this.selMat, this.badMat, this.badLine];
+    const hidden = [...(this.reachView ? [this.reachView.group] : []), this.grid, this.selFill, this.selMat, this.badMat, this.badLine, ...this._peerMarks];  // no partner's selection on the card
     const prevVisible = hidden.map((o) => o.visible), prevDim = this.dimMat.color.getHex();
 
     if (prevMode !== "wood") this.setMode("wood");
@@ -1492,5 +1493,120 @@ export class Viewer {
       requestAnimationFrame(tick);
     };
     requestAnimationFrame(tick);
+  }
+}
+
+/** Task 34: the wardrobe as its cut boards, with one of them flashing in its place. Boards already assembled are solid,
+ *  the rest are glass. A small scene of its own: none of the designer's tools belong on a workshop phone. */
+export class PartsViewer {
+  constructor(container, data, c, pieces, material) {
+    this.container = container;
+    this.data = data;
+    this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });  // throws where there is no WebGL
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    this.renderer.domElement.setAttribute("aria-hidden", "true");
+    container.append(this.renderer.domElement);
+    this.scene = new THREE.Scene();
+    this.camera = new THREE.PerspectiveCamera(35, 1, 0.05, 100);
+    this.controls = new OrbitControls(this.camera, this.renderer.domElement);
+    this.scene.add(new THREE.HemisphereLight(0xffffff, 0x8a7a66, 2.2));
+    const sun = new THREE.DirectionalLight(0xffffff, 1.4);
+    sun.position.set(1, 3, 5);
+    this.scene.add(sun);
+
+    const wood = new THREE.MeshStandardMaterial({ map: woodTexture(material.color, material.edge), roughness: 0.75 });
+    const glass = new THREE.MeshBasicMaterial({ color: css("--grt"), transparent: true, opacity: 0.05, depthWrite: false });
+    const edge = new THREE.LineBasicMaterial({ color: css("--grt"), transparent: true, opacity: 0.45 });
+    const doorEdge = new THREE.LineBasicMaterial({ color: css("--grt"), transparent: true, opacity: 0.15 });
+    // Drawn over the glass and over the other boards, so a thin or hidden board is still found at a glance.
+    this.glow = new THREE.MeshBasicMaterial({ color: 0xff7a00, transparent: true, depthTest: false, depthWrite: false });
+    const lit = new THREE.LineBasicMaterial({ color: 0x8a3500, transparent: true, depthTest: false });
+    this.looks = { wood, glass, edge, doorEdge, lit };
+
+    const walls = data.walls.map((wall, wi) => {  // the same placing as Viewer._wall
+      const g = new THREE.Group(), W = M(wall.width), D = M(data.depth);
+      if (wi === 1) { g.rotation.y = Math.PI / 2; g.position.set(0, 0, D + W); }
+      if (wi === 2) { g.rotation.y = -Math.PI / 2; g.position.set(M(data.walls[0].width), 0, D); }
+      this.scene.add(g);
+      return g;
+    });
+    this.meshes = new Map(pieces.map((p) => {
+      const { at, size } = partBox(data, c, p);
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(...size.map(M)), glass);
+      mesh.position.set(...at.map(M));
+      const lines = new THREE.LineSegments(new THREE.EdgesGeometry(mesh.geometry), p.kind === "door" ? doorEdge : edge);
+      mesh.add(lines);
+      walls[p.wall].add(mesh);
+      return [p.code, { mesh, lines, piece: p }];
+    }));
+    this.assembled = new Set();
+    this.still = REDUCED();
+    new ResizeObserver(() => this._resize()).observe(container);
+    this._resize();
+    const tick = (now) => {
+      if (!container.isConnected) return this.renderer.dispose();
+      this.still = REDUCED();  // "stop animations" can be switched on while the page is open
+      // About one slow pulse a second, well under the three flashes a second of WCAG 2.3.1.
+      this.glow.opacity = this.still ? 0.95 : 0.78 + 0.2 * Math.sin(now / 1000 * Math.PI * 2);
+      this.controls.update();
+      this.renderer.render(this.scene, this.camera);
+      this.onFrame?.();
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }
+
+  /** Light up one board. A drawer's boards slide out together so that the box can be seen. */
+  show(code, assembled = this.assembled) {
+    this.assembled = assembled;
+    const target = this.meshes.get(code).piece;
+    for (const [key, { mesh, lines, piece }] of this.meshes) {
+      const drawer = isDrawerPart(target) && isDrawerPart(piece) && piece.wall === target.wall && piece.cell === target.cell && piece.index === target.index;
+      mesh.position.z = mesh.userData.z ??= mesh.position.z;
+      if (drawer) mesh.position.z += M(this.data.depth) * 0.9;
+      const hiddenDoor = piece.kind === "door" && target.kind !== "door";  // an inside board: the doors are "open"
+      mesh.material = key === code ? this.glow : !hiddenDoor && (assembled.has(key) || drawer) ? this.looks.wood : this.looks.glass;
+      lines.visible = !hiddenDoor;
+      lines.material = key === code ? this.looks.lit : piece.kind === "door" ? this.looks.doorEdge : this.looks.edge;
+      mesh.renderOrder = lines.renderOrder = key === code ? 2 : 0;
+    }
+    this._frame(code);
+  }
+
+  /** Turn around the wardrobe, for those who do not drag. */
+  turn(angle) {
+    const offset = this.camera.position.clone().sub(this.controls.target).applyAxisAngle(new THREE.Vector3(0, 1, 0), angle);
+    this.camera.position.copy(this.controls.target).add(offset);
+    this.controls.update();
+  }
+
+  /** Where the lit board is on the screen, in pixels from the top left of the container. */
+  spot() {
+    const v = this.target.getWorldPosition(new THREE.Vector3()).project(this.camera);
+    return { x: ((v.x + 1) / 2) * this.container.clientWidth, y: ((1 - v.y) / 2) * this.container.clientHeight };
+  }
+
+  _frame(code) {
+    this.target = this.meshes.get(code).mesh;
+    this.scene.updateMatrixWorld(true);
+    const all = new THREE.Box3();
+    for (const { mesh } of this.meshes.values()) all.expandByObject(mesh);
+    const size = all.getSize(new THREE.Vector3()), centre = all.getCenter(new THREE.Vector3());
+    const aim = centre.clone().lerp(this.target.getWorldPosition(new THREE.Vector3()), 0.35);
+    const fov = THREE.MathUtils.degToRad(this.camera.fov) * Math.min(1, this.camera.aspect);
+    const dist = (Math.max(size.x, size.y, size.z) / 2 / Math.tan(fov / 2)) * 1.4;
+    const wall = this.meshes.get(code).piece.wall;
+    const dir = new THREE.Vector3(...[[0.35, 0.25, 1], [1, 0.25, 0.45], [-1, 0.25, 0.45]][wall]).normalize();
+    this.controls.target.copy(aim);
+    this.camera.position.copy(aim).addScaledVector(dir, dist);
+    this.controls.update();
+  }
+
+  _resize() {
+    const { clientWidth: w, clientHeight: h } = this.container;
+    if (!w || !h) return;
+    this.renderer.setSize(w, h);
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
   }
 }

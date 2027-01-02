@@ -56,6 +56,7 @@ export function createTogether({ bar, id, getWalls, onVersion, onPeers }) {
     if (stored(id)?.role === "partner") {
       ended = `${message}. אפשר לצפות, לא לשנות.`;
       document.querySelector(".panel").inert = true;
+      document.querySelector("#surprise-btn").style.display = "none";  // it edits too, and sits in the view
     }
     sessionStorage.removeItem(key(id));
     socket = null; role = null; peers = [];
