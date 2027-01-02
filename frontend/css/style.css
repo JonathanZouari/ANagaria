@@ -70,6 +70,13 @@ a { color: var(--grt); font-weight: 500; }
 .site-head nav { display: flex; gap: 22px; flex-wrap: wrap; flex: 1; }
 .site-head nav a { color: var(--ink); text-decoration: none; font-weight: 500; }
 .site-head nav a[aria-current="page"] { color: var(--grt); }
+/* On a phone the links get their own row, instead of a narrow column between the logo and the buttons. */
+@media (max-width: 640px) {
+  .site-head .wrap { gap: 8px 12px; padding-block: 8px; }
+  .site-head .logo { margin-inline-end: auto; }
+  .site-head nav { order: 1; flex-basis: 100%; gap: 0 16px; font-size: 15px; }
+  .site-head nav a { padding-block: 6px; }
+}
 .site-foot { border-top: 1px solid var(--ln); margin-top: 72px; padding: 28px 0; color: var(--mut); font-size: 14px; }
 
 /* Cards, tables, badges */
