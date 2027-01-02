@@ -12,6 +12,7 @@ import { maybeStartTour, startTour } from "./tour.js";
 import { cellParts, touchText } from "./openings.js";
 import { saveImage } from "./share-image.js";
 import { createSounds, soundsOf } from "./sounds.js";
+import { setupSurprise } from "./surprise-ui.js";
 import { Viewer } from "./viewer3d.js";
 import { MagicShow } from "./magic-show.js";
 import { parseCommand } from "./voice-commands.js";
@@ -51,6 +52,29 @@ function change(op, args) {
     }
   });
   return queue;
+}
+
+// Several operations as one step (task 28): the screen is redrawn once, after the last one.
+function changeMany(ops) {
+  const done = queue.then(async () => {
+    try {
+      for (const [op, args] of ops) {
+        const view = await api(`/configurations/${S.view.id}`, { method: "PATCH", configId: S.view.id,
+          body: { expected_version: S.view.version, op, args } });
+        S = { ...S, view };
+      }
+      return "saved";
+    } catch (err) {
+      toast(err.message);
+      if (err.status !== 409) return "failed";
+      await reload();
+      return "conflict";
+    } finally {
+      render();
+    }
+  });
+  queue = done;
+  return done;
 }
 
 async function reload() {
@@ -166,6 +190,8 @@ function render() {
   $("#sound-btn").setAttribute("aria-pressed", String(sounds.on));
   $("#spark-btn").setAttribute("aria-pressed", String(spark));
   $("#pack-banner").hidden = !offer;
+  $("#surprise-btn").hidden = view.locked || !!orderMode;
+  surprise.sync();
   describe(view);
   announcePrice(quote);
   chat.refresh();
@@ -455,6 +481,7 @@ function endShow(finished) {
 
 function startShow() {
   show.stop();
+  surprise.close();
   viewer.exitWalk();  // the show is a tour around the closet, from outside
   viewer.clearSpotlight();
   stopDay();
@@ -503,6 +530,7 @@ const BUILD_END = { done: "ההרכבה הסתיימה", skip: "ההרכבה ד�
 $("#build-btn").addEventListener("click", () => {
   if (!viewer) return;
   if (viewer.assembling) return viewer.skipAssembly();
+  surprise.close();  // the assembly shows the doors too
   const btn = $("#build-btn"), caption = $("#build-stage"), walls = S.view.data.walls.length;
   S = { ...S, doorsOpen: true };  // the assembly always ends with the doors open
   viewer.setDoors(true);
@@ -553,6 +581,7 @@ $("#magic-btn").addEventListener("click", () => {
 
 function enterWalk() {
   show?.stop();
+  surprise.close();  // its card may be hiding the doors
   if ($("#hands-btn").getAttribute("aria-expanded") === "true") $("#hands-btn").click();  // hands steer the view from outside: the camera goes off
   viewer.skipAssembly();  // it ends with the doors open, so it has to end before they close
   const { data } = S.view, btn = $("#walk-btn"), look = $("#walk-look");
@@ -633,6 +662,26 @@ $("#walk-pad").addEventListener("click", (e) => {  // assistive technology: a cl
   if (dir && e.detail === 0) viewer.walkPress(dir);
 });
 
+// "Surprise me" (task 28). The spinning pictures are display only; the result is saved through the server.
+const surprise = setupSurprise($("#surprise-btn"), $(".stage"), {
+  state: () => S,
+  hasDesign: () => S.view.version > 1 || params.has("model") || S.view.data.model_id != null,
+  settle: () => queue,
+  lock: (on) => document.querySelectorAll(".stage, #panel, #price, #stepper, #chat, #head-actions").forEach((el) => { el.inert = on; }),
+  peek: (on) => viewer.parts.filter((p) => p.kind === "doors").forEach((p) => p.objs.forEach((o) => { o.visible = !on; })),
+  prepare: () => {
+    if (viewer.assembling) viewer.skipAssembly();
+    viewer.exitWalk();  // the spin is watched from outside
+    viewer.clearSpotlight();
+    viewer.handWand?.clear();
+    dropOffer();
+    S = { ...S, doorsOpen: true, selected: null };  // the inside is what changes
+    viewer.setDoors(true);
+  },
+  preview: (data) => viewer.update(data, S.options.constraints, { mode: S.mode, doorsOpen: true, clothes: S.clothes,
+    hour: S.hour, sky: S.sky, magic: spark, seed: String(S.view.id), cat: S.view.id }),
+  apply: changeMany,
+});
 $("#clothes-btn").addEventListener("click", () => { S = { ...S, clothes: !S.clothes }; viewer.setClothes(S.clothes); render(); });
 
 // "A day in ten seconds": display only, nothing is saved. `sky` stays off until the first use, so the regular view does not change.
@@ -752,6 +801,7 @@ $("#photo-btn").addEventListener("click", async (e) => {
   dropOffer();  // the picture shows the real design, with its own price
   const btn = e.currentTarget;
   btn.disabled = true;
+  surprise.close();  // the picture shows the doors
   try {
     await queue;  // the image shows the latest saved state, with its price
     const result = await saveImage(viewer, S.view, S.materials);
@@ -770,7 +820,7 @@ setupHandPanel($("#hands-btn"), $("#hands-panel"), $(".stage"), {
   rotate: (yaw) => { if (viewer && !viewer.assembling && !viewer.walking) { show?.stop(); viewer.nudge({ yaw }); } },
   zoom: (zoom) => { if (viewer && !viewer.assembling && !viewer.walking) { show?.stop(); viewer.nudge({ zoom }); } },
   doors: (open) => {
-    if (!viewer || !S.view || viewer.assembling || viewer.walking || S.doorsOpen === open) return;
+    if (!viewer || !S.view || viewer.assembling || viewer.walking || $(".stage").inert || S.doorsOpen === open) return;
     show?.stop();
     viewer.clearSpotlight();
     S = { ...S, doorsOpen: open };
