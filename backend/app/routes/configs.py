@@ -1,5 +1,6 @@
 """Configuration drafts: create, read, version-checked change, save/claim, and order submission."""
 import time
+from datetime import timezone
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, Header, Request
@@ -8,7 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .. import packing, services, workflow
-from ..db import Configuration, User, get_db
+from ..db import Configuration, ConfigurationVersion, User, get_db
 from ..security import RateLimiter, client_ip, error, make_share_token, optional_user, read_share_token, require_user
 
 router = APIRouter()
@@ -96,6 +97,22 @@ def my_designs(user: User = Depends(require_user), db: Session = Depends(get_db)
 def read(config_id: str, user: User | None = Depends(optional_user), x_guest_token: str | None = Header(default=None),
          x_invite_token: str | None = Header(default=None), db: Session = Depends(get_db)):
     return services.view(db, services.load_config(db, config_id, user, x_guest_token, invite=x_invite_token))
+
+
+MAX_VERSIONS = 200
+
+
+@router.get("/configurations/{config_id}/versions")
+def versions(config_id: str, user: User | None = Depends(optional_user), x_guest_token: str | None = Header(default=None),
+             db: Session = Depends(get_db)):
+    """The design's history, oldest first, for the time machine (task 30). Read only, and no author ids."""
+    services.load_config(db, config_id, user, x_guest_token)
+    query = select(ConfigurationVersion).where(ConfigurationVersion.config_id == config_id)
+    rows = list(db.scalars(query.order_by(ConfigurationVersion.version.desc()).limit(MAX_VERSIONS)))[::-1]
+    if rows and rows[0].version > 1:  # a long history keeps the first drawing and the latest changes
+        rows[0] = db.scalars(query.where(ConfigurationVersion.version == 1)).one()
+    return [{"version": r.version, "data": r.data, "source": r.source,
+             "created_at": r.created_at.replace(tzinfo=r.created_at.tzinfo or timezone.utc).isoformat()} for r in rows]
 
 
 @router.patch("/configurations/{config_id}")

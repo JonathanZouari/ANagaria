@@ -11,7 +11,8 @@ const loadVoice = () => { try { return { auto: false, rate: "1", ...JSON.parse(l
 /**
  * hooks: getConfig() → current view, beforeSend() → Promise (flush pending manual edits),
  * command(text) → run a view command and return its reply, or null when the text is for Noa,
- * onConfig(view) → apply agent result, onFocus(cell | null) → light the cell Noa talks about, reload() → refetch after a failure, suggestions() → [text]
+ * onConfig(view) → apply agent result, onFocus(cell | null) → light the cell Noa talks about,
+ * blocked() → true while an older version is on screen, reload() → refetch after a failure, suggestions() → [text]
  */
 export function createChat(root, hooks) {
   let collapsed = false, conversationId = null, busy = false, listening = false, recog = null, spokenTurn = false, voice = loadVoice();
@@ -80,8 +81,14 @@ export function createChat(root, hooks) {
     return true;
   }
 
-  async function send(text, viaVoice = false) {
-    if (runCommand(text) || busy) return;
+  let pending = Promise.resolve();
+  const blocked = () => hooks.blocked?.() && (toast("נועה לא משנה את העיצוב בזמן צפייה בעבר"), true);
+  function send(text, viaVoice = false) {
+    if (runCommand(text) || busy || blocked()) return;
+    pending = deliver(text, viaVoice);
+  }
+
+  async function deliver(text, viaVoice) {
     spokenTurn = viaVoice;
     history.push({ who: "me", text });
     busy = true;
@@ -121,7 +128,7 @@ export function createChat(root, hooks) {
 
   function startVoice() {
     if (!Recognition) { toast("הדפדפן לא תומך בזיהוי דיבור. אפשר להקליד לנועה."); return; }
-    if (busy) return;
+    if (busy || blocked()) return;
     speechSynthesis?.cancel();
     recog = new Recognition();
     recog.lang = "he-IL";
@@ -145,5 +152,7 @@ export function createChat(root, hooks) {
   function stopVoice() { if (recog && listening) recog.stop(); }
 
   render();
-  return { refresh: renderSuggest };
+  // The time machine drops a recording in progress and waits for an answer that is already on its way.
+  return { refresh: renderSuggest, stop: () => { if (recog && listening) { recog.onresult = null; recog.abort(); } },
+           idle: () => pending };
 }

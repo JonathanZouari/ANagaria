@@ -14,6 +14,7 @@ import { saveImage } from "./share-image.js";
 import { createSounds, soundsOf } from "./sounds.js";
 import { setupSurprise } from "./surprise-ui.js";
 import { createTogether, takeInvite } from "./together.js";
+import { createTimeMachine } from "./timemachine.js";
 import { Viewer } from "./viewer3d.js";
 import { MagicShow } from "./magic-show.js";
 import { parseCommand } from "./voice-commands.js";
@@ -34,13 +35,14 @@ try { spark = localStorage.getItem("magic") !== "off"; } catch { /* private mode
 // Task 24: { plan, version, state: "offer" | "applied", undo }. It belongs to one version, so any other edit ends it.
 // packBusy: a suggestion is being computed or applied, so its buttons rest.
 let pack = null, packBusy = false, packItems = {};
-let viewer, chat, show, queue = Promise.resolve();
+let viewer, chat, show, timeMachine, queue = Promise.resolve();
 // Designing together: `remoteRev` counts changes that arrived from someone else, `partner` is an invited visitor.
 let together, peers = [], partner = false, remoteRev = 0, refreshing = false;
 
 // ---------- server state ----------
 
 function change(op, args) {
+  if (timeMachine?.busy()) return queue;  // an older version is on screen
   show?.stop();
   // Serialize edits so each one is applied on top of the version the previous one produced.
   const seen = remoteRev;
@@ -59,6 +61,19 @@ function change(op, args) {
     }
   });
   return queue;
+}
+
+// Before the time machine shows the past: nothing else stays open on top of it (task 30).
+function leaveForPast() {
+  show?.stop();
+  viewer.exitWalk();
+  viewer.clearSpotlight();
+  viewer.handWand?.clear();
+  surprise.close();
+  dropOffer();
+  $("#reach").hidden = true;
+  $("#reach-btn").setAttribute("aria-expanded", "false");
+  showReach();
 }
 
 // Several operations as one step (task 28): the screen is redrawn once, after the last one.
@@ -122,14 +137,18 @@ async function start() {
     history.replaceState(null, "", `?${next}`);
   }
   const visited = new Set(view.version > 1 || params.get("step") ? [1, 2, 3, 4] : [1]);
-  viewer = new Viewer($(".stage"), { onCellClick: (cell) => set({ selected: cell, step: 2, visited: new Set([...S.visited, 2]) }), onTouch, onCat,
+  viewer = new Viewer($(".stage"), { onCellClick: (cell) => {
+    if (!timeMachine.data()) set({ selected: cell, step: 2, visited: new Set([...S.visited, 2]) });  // the past is not editable
+  }, onTouch, onCat,
     onMove: (move) => soundsOf(move).forEach((name) => sounds.play(name, move.size)) });
+  timeMachine = createTimeMachine({ viewer, render, load: () => api(`/configurations/${S.view.id}/versions`, { configId: S.view.id }),
+    before: async () => { chat.stop(); await chat.idle(); await queue; leaveForPast(); } });
   viewer.setMaterials(options.materials);
   show = new MagicShow(viewer, { run: runView, caption: showCaption, end: endShow });
   S = { ...S, options, view, visited, materials: Object.fromEntries(options.materials.map((m) => [m.code, m.name])) };
   chat = createChat($("#chat"), {
     getConfig: () => S.view, beforeSend: () => queue, onConfig: (view) => set({ view }), reload,
-    selected: () => S.selected, suggestions, command,
+    selected: () => S.selected, suggestions, command, blocked: () => timeMachine.busy(),
     onFocus: (cell) => {
       if (!cell) return viewer.clearSpotlight();
       viewer.spotlight(cell);
@@ -183,7 +202,8 @@ function render() {
   const focus = focusKey(document.activeElement);
   const { view, step } = S;
   if (pack && pack.version !== view.version) pack = null;
-  const offer = pack?.state === "offer" ? pack.plan : null;
+  const past = timeMachine.data();  // an older version on screen: display only, the design stays as it is
+  const offer = !past && pack?.state === "offer" ? pack.plan : null;
   const locked = view.locked && !orderMode;
   $("#logo").innerHTML = LOGO;
   $("#stepper").innerHTML = STEPS.map((name, i) => {
@@ -200,14 +220,15 @@ function render() {
 
   const quote = view.quote;
   // The picture first: the panel's buttons say what is open in it.
-  viewer.update(offer ? offer.data : view.data, S.options.constraints, { contents: pack?.plan ?? null, selected: S.selected, mode: S.mode, doorsOpen: S.doorsOpen, clothes: S.clothes, hour: S.hour, sky: S.sky,
-    magic: spark, seed: String(view.id), cat: view.id, peers, badCells: offer ? [] : view.issues.filter((i) => i.cell != null).map((i) => [i.wall, i.cell]) });
+  viewer.update(past || (offer ? offer.data : view.data), S.options.constraints, { contents: past ? null : pack?.plan ?? null, selected: past ? null : S.selected, mode: S.mode, doorsOpen: S.doorsOpen, clothes: S.clothes, hour: S.hour, sky: S.sky,
+    magic: spark, seed: String(view.id), cat: view.id, peers: past ? [] : peers, badCells: offer || past ? [] : view.issues.filter((i) => i.cell != null).map((i) => [i.wall, i.cell]) });
   S.doorsOpen = viewer.doorsOpen ?? S.doorsOpen;
   const home = viewer.catCell, cat = !!home && home.wall === S.selected?.wall && home.cell === S.selected?.cell;
   $("#panel").innerHTML = offer ? offerHTML(offer, quote, packBusy) : renderStep(step, { packed: pack ? appliedHTML(pack.plan, locked, packBusy) : "", packing: packBusy, data: view.data, c: S.options.constraints, options: S.options, selected: S.selected,
     issues: view.issues, quote, materials: S.materials, locked, cat,
     peek: cellOf() ? cellParts(viewer.open, view.data, S.options.constraints, S.selected.wall, S.selected.cell) : null, admin: auth.user?.role === "admin", orderMode, order: S.order });
   if (partner) $("#panel").querySelectorAll('[data-act="submit"], [data-act="catalog-save"], [data-act="pack-open"]').forEach((el) => el.remove());  // packing is the owner's
+  if (partner) $("#time-btn").hidden = true;  // and so is the history
   $("#price").innerHTML = renderPrice(quote, step);
   $("#issues").innerHTML = view.issues.map((iss, i) => `<div class="issue-card"><p><strong>לא ניתן לייצר כך:</strong> ${esc(iss.message)}</p>
       ${iss.fix && !locked ? `<button class="btn primary sm" data-fix="${i}">${esc(iss.fix.label)}</button>` : ""}</div>`).join("");
@@ -227,7 +248,7 @@ function render() {
   $("#pack-banner").hidden = !offer;
   $("#surprise-btn").hidden = view.locked || !!orderMode;
   surprise.sync();
-  describe(view);
+  describe(past ? { ...view, data: past } : view);
   announcePrice(quote);
   chat.refresh();
   together?.select(S.selected);
@@ -848,14 +869,14 @@ $("#photo-btn").addEventListener("click", async (e) => {
     const result = await saveImage(viewer, S.view, S.materials);
     if (result === "downloaded") toast("התמונה נשמרה");
   } catch (err) { toast(err.message || "לא הצלחנו לשמור את התמונה"); }
-  finally { btn.disabled = false; }
+  finally { btn.disabled = timeMachine.busy(); }
 });
 $("#tour-btn").addEventListener("click", () => { viewer?.exitWalk(); startTour(); });  // the tour points at the regular view
 
 // Hand control (task 27): the same view changes as mouse and keys, never the design.
 setupHandPanel($("#hands-btn"), $("#hands-panel"), $(".stage"), {
   viewer: () => viewer,
-  data: () => S.view.data,
+  data: () => timeMachine.data() ?? S.view.data,
   fit: () => viewer?.fit(),
   // A hand does not interrupt "how it is built".
   rotate: (yaw) => { if (viewer && !viewer.assembling && !viewer.walking) { show?.stop(); viewer.nudge({ yaw }); } },
