@@ -37,24 +37,42 @@
           <button type="button" data-mode="wood" aria-pressed="true">עץ</button>
           <button type="button" data-mode="lines" aria-pressed="false">קווים ומידות</button>
         </div>
+        <button class="btn sm" type="button" id="more-btn" aria-expanded="false" aria-controls="more-panel">עוד כלים</button>
         <button class="btn sm primary" type="button" id="walk-btn" hidden>כניסה פנימה</button>
         <button class="btn sm" type="button" id="magic-btn" aria-pressed="true" hidden>רקע קסום</button>
-        <button class="btn sm" type="button" id="surprise-btn" style="background:var(--bg)">🎲 הפתיעו אותי</button>
-        <button class="btn sm" type="button" id="build-btn" style="background:var(--bg)">איך זה נבנה</button>
-        <button class="btn sm" type="button" id="doors-btn" style="background:var(--bg)">סגירת דלתות</button>
-        <button class="btn sm" type="button" id="clothes-btn" style="background:var(--bg)">הסתרת בגדים</button>
+        <button class="btn sm" type="button" id="doors-btn">סגירת דלתות</button>
         <button class="btn sm" type="button" id="light-btn" aria-pressed="false">תאורה</button>
-        <button class="btn sm" type="button" id="reach-btn" aria-expanded="false" aria-controls="reach">לאן אני מגיע/ה?</button>
-        <button class="btn sm" type="button" id="sound-btn" aria-pressed="false">צלילי עץ</button>
-        <button class="btn sm" type="button" id="spark-btn" aria-pressed="true">קסם</button>
-        <button class="btn sm" type="button" id="fit-btn" style="background:var(--bg)">מרכוז</button>
-        <button class="btn sm" type="button" id="time-btn" aria-expanded="false" aria-controls="time-bar" style="background:var(--bg)">מכונת הזמן</button>
-        <button class="btn sm" type="button" id="photo-btn" style="background:var(--bg)">שמירת תמונה</button>
-        <button class="btn sm" type="button" data-view="rotate" style="background:var(--bg)">סיבוב</button>
-        <button class="btn sm" type="button" data-view="zoomIn" style="background:var(--bg)">התקרבות</button>
-        <button class="btn sm" type="button" data-view="zoomOut" style="background:var(--bg)">התרחקות</button>
+        <button class="btn sm" type="button" id="build-btn">איך זה נבנה</button>
         <button class="btn sm show-btn" type="button" id="show-btn">✨ מופע קסם</button>
-        <button class="btn sm" type="button" id="hands-btn" aria-expanded="false" aria-controls="hands-panel" style="background:var(--bg)">🖐 שליטה בידיים</button>
+        <button class="btn sm" type="button" id="surprise-btn">🎲 הפתיעו אותי</button>
+      </div>
+      <div class="more-panel" id="more-panel" role="group" aria-label="עוד כלים" hidden>
+        <div class="more-group" data-group="view" role="group" aria-labelledby="more-view">
+          <p id="more-view">תצוגה</p>
+          <div class="tools">
+            <button class="btn sm" type="button" id="fit-btn">מרכוז</button>
+            <button class="btn sm" type="button" id="clothes-btn">הסתרת בגדים</button>
+            <button class="btn sm" type="button" data-view="rotate">סיבוב</button>
+            <button class="btn sm" type="button" data-view="zoomIn">התקרבות</button>
+            <button class="btn sm" type="button" data-view="zoomOut">התרחקות</button>
+            <button class="btn sm" type="button" id="photo-btn">שמירת תמונה</button>
+          </div>
+        </div>
+        <div class="more-group" data-group="magic" role="group" aria-labelledby="more-magic">
+          <p id="more-magic">קסם וזמן</p>
+          <div class="tools">
+            <button class="btn sm" type="button" id="sound-btn" aria-pressed="false">צלילי עץ</button>
+            <button class="btn sm" type="button" id="spark-btn" aria-pressed="true">קסם</button>
+            <button class="btn sm" type="button" id="time-btn" aria-expanded="false" aria-controls="time-bar">מכונת הזמן</button>
+          </div>
+        </div>
+        <div class="more-group" data-group="tools" role="group" aria-labelledby="more-tools">
+          <p id="more-tools">כלים</p>
+          <div class="tools">
+            <button class="btn sm" type="button" id="reach-btn" aria-expanded="false" aria-controls="reach">לאן אני מגיע/ה?</button>
+            <button class="btn sm" type="button" id="hands-btn" aria-expanded="false" aria-controls="hands-panel">🖐 שליטה בידיים</button>
+          </div>
+        </div>
       </div>
       <div class="together" id="together-bar" role="group" aria-label="מעצבים ביחד" hidden>
         <span data-status></span>

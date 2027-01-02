@@ -275,3 +275,17 @@ html.a11y-calm .day-spark { display: none; }
 @keyframes time-dust { from { opacity: .8; background-position: 0 0, 40px 20px; } to { opacity: 0; background-position: 0 40px, 40px 55px; } }
 .describe[hidden] { display: none; }
 .stage.past .cell-badge span { display: none; }  /* reactions belong to the present (task 30) */
+
+/* "More tools": the rest of the toolbar, grouped. It flows under the toolbar, so a scrolling row cannot clip it. */
+.stage .more-panel { display: grid; gap: 10px; width: min(520px, 100%); max-height: min(360px, 40vh); overflow: auto; padding: 10px 12px;
+  background: var(--bg); color: var(--ink); border: 1px solid var(--ln); border-radius: 12px; box-shadow: 0 6px 20px rgba(0,0,0,.18); }
+.stage .more-panel[hidden] { display: none; }
+.more-group p { margin: 0 0 6px; font-size: 13px; font-weight: 700; color: var(--mut); }
+.stage .more-panel .tools { flex-wrap: wrap; overflow: visible; gap: 8px; padding: 0; }
+.stage-top:has(> .more-panel:not([hidden])) { z-index: 6; }  /* the open menu is above the cards at the bottom */
+.stage.walking .more-group[data-group="tools"] { display: none; }  /* both are for the view from outside */
+/* The height check needs room above the day bar, so the wardrobe stays visible. */
+.stage:has(> .stage-foot > .reach:not([hidden])) #day-moments { display: none; }
+@media (max-width: 820px) { .stage:has(> .stage-foot > :is(.reach, .time-bar):not([hidden])):not(.walking) { height: max(660px, 85svh); } }
+.stage:has(> .stage-foot > .time-bar:not([hidden])) .day-bar { display: none; }  /* one timeline at a time */
+@media (max-width: 820px) { .stage.walking { height: auto; min-height: 0; } }  /* walking takes the whole phone screen */

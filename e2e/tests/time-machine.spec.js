@@ -1,5 +1,5 @@
 // The time machine (task 30): the history on a timeline, playback and a video. Display only.
-const { test, expect, axeViolations } = require("./fixtures");
+const { test, expect, axeViolations, openTools } = require("./fixtures");
 
 async function designWithHistory(page) {
   await page.goto("/designer.html?category=wardrobe&step=2");
@@ -17,6 +17,7 @@ test("ציר זמן: מקלדת, ניגון, נעילת עריכה וחזרה ל
   const writes = [];
   page.on("request", (r) => { if (r.method() !== "GET" && r.method() !== "OPTIONS") writes.push(r.url()); });
 
+  await openTools(page);
   await page.getByRole("button", { name: "מכונת הזמן" }).click();
   const range = page.getByLabel("ציר הזמן");
   await expect(range).toBeFocused();
@@ -39,6 +40,7 @@ test("ציר זמן: מקלדת, ניגון, נעילת עריכה וחזרה ל
 
 test("הורדת סרטון: נוצר קובץ וידאו שנפתח", async ({ page }) => {
   await designWithHistory(page);
+  await openTools(page);
   await page.getByRole("button", { name: "מכונת הזמן" }).click();
   const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "הורדת סרטון" }).click()]);
   expect(download.suggestedFilename()).toMatch(/^wardrobe-history\.(mp4|webm)$/);
@@ -59,6 +61,7 @@ test.describe("בהפחתת תנועה", () => {
   test("אין כפתור ניגון, והציר עובד ידנית", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await designWithHistory(page);
+    await openTools(page);
     await page.getByRole("button", { name: "מכונת הזמן" }).click();
     await expect(page.getByRole("button", { name: "נגן" })).toBeHidden();
     await expect(page.locator("#time-label")).toContainText("גרסה 3");
@@ -75,6 +78,7 @@ test("אין שינוי בזמן טעינת ההיסטוריה או צפייה �
   const held = new Promise((r) => { release = r; });
   await page.route("**/versions", async (route) => { await held; await route.fallback(); });
 
+  await openTools(page);
   await page.getByRole("button", { name: "מכונת הזמן" }).click();
   await expect(page.locator(".panel")).toHaveAttribute("inert", "");
   await expect(page.locator("#issues")).toHaveAttribute("inert", "");
@@ -88,6 +92,7 @@ test("אין שינוי בזמן טעינת ההיסטוריה או צפייה �
   await page.getByRole("button", { name: "הורדת סרטון" }).click();
   await expect(page.getByRole("button", { name: "חזרה להווה" })).toBeFocused();
   await page.getByRole("button", { name: "חזרה להווה" }).click();
+  await openTools(page);
   await page.getByRole("button", { name: "מכונת הזמן" }).click();
   await expect(page.getByLabel("ציר הזמן")).toBeEnabled();
   expect(writes).toEqual([]);

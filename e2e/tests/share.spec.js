@@ -1,5 +1,5 @@
 // Sharing a design: the read-only link (task 10) and the saved image (task 5).
-const { test, expect, axeViolations } = require("./fixtures");
+const { test, expect, axeViolations, openTools } = require("./fixtures");
 
 test("קישור שיתוף: נפתח לצפייה בלבד, נגיש, ובלי הטוקן של האורח", async ({ page }) => {
   await page.goto("/designer.html?category=wardrobe");
@@ -28,6 +28,7 @@ test("שמירת תמונה: PNG יורד, בהיר גם במצב לילה, וה
   await page.goto("/designer.html?category=wardrobe");
   await page.locator("#panel h1").waitFor();
   await page.getByRole("button", { name: "תאורה" }).click();
+  await openTools(page);
   const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "שמירת תמונה" }).click()]);
   const bytes = require("fs").readFileSync(await download.path()).toString("base64");
   const corner = await page.evaluate(async (data) => {

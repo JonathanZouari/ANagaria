@@ -1,5 +1,5 @@
 // Task 24: the customer lists what they own, the server suggests an interior, and nothing changes until they accept.
-const { test, expect, axeViolations } = require("./fixtures");
+const { test, expect, axeViolations, openTools } = require("./fixtures");
 
 const shot = async (page, name) => { if (process.env.SHOT) { await page.waitForTimeout(250); await page.screenshot({ path: `${process.env.SHOT}/${name}.png` }); } };
 const act = (page, name) => page.locator(`[data-act="${name}"]`);
@@ -73,6 +73,7 @@ test("לא תודה, מעבר שלב ושמירת תמונה מחזירים את
   await act(page, "prev").click();
   await ask(page, FAMILY);
   const file = page.waitForEvent("download");
+  await openTools(page);
   await page.locator("#photo-btn").click();
   await file;
   expect(await design(page)).toBe(before);
@@ -260,11 +261,13 @@ test("הבגדים עפים מהמזוודה ונוחתים, ובלי קסם א�
   expect(await places()).toBe(home);
   await act(page, "pack-undo").click();
   await expect(act(page, "pack-undo")).toHaveCount(0);
+  await openTools(page);
   await page.locator("#spark-btn").click();
   await ask(page, FAMILY);
   await act(page, "pack-apply").click();
   await expect(page.locator("#pack-title")).toHaveText("הארון סודר");
   expect(await page.evaluate(() => !!window.__v.flight)).toBe(false);
+  await openTools(page);
   await page.locator("#spark-btn").click();
   await page.emulateMedia({ reducedMotion: "reduce" });
   await act(page, "pack-undo").click();

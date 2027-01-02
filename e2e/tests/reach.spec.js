@@ -1,5 +1,5 @@
 // Task 21: what can I reach?
-const { test, expect, axeViolations } = require("./fixtures");
+const { test, expect, axeViolations, openTools } = require("./fixtures");
 
 const button = (page) => page.getByRole("button", { name: "לאן אני מגיע/ה?" });
 const field = (page) => page.getByLabel("הגובה שלי בס״מ");
@@ -17,6 +17,7 @@ async function open(page, category = "wardrobe") {
 test("מזינים גובה: מדפים גבוהים מדי מסומנים בטקסט ולא רק בצבע, וכתוב שזו הערכה", async ({ page }) => {
   await open(page);
   await expect(field(page)).toBeHidden();
+  await openTools(page);
   await button(page).click();
   await expect(field(page)).toBeFocused();
   await expect(page.locator("#reach-note")).toContainText("הערכה בלבד");
@@ -35,6 +36,7 @@ test("מזינים גובה: מדפים גבוהים מדי מסומנים בט�
 
 test("רק מהמקלדת: פתיחה, הקלדה, שרפרף וסגירה", async ({ page }) => {
   await open(page);
+  await openTools(page);
   await button(page).focus();
   await page.keyboard.press("Enter");
   await page.keyboard.type("160");
@@ -44,6 +46,7 @@ test("רק מהמקלדת: פתיחה, הקלדה, שרפרף וסגירה", asy
   await expect(stool(page)).toHaveAttribute("aria-pressed", "true");
   await expect(text(page)).toHaveText("מגיעים בערך עד 222 ס״מ. 2 מוטות תלייה גבוהים מדי. השרפרף הוסיף פריט אחד להישג היד.");
   await shot(page, "reach-stool");
+  await openTools(page);
   await button(page).focus();
   await page.keyboard.press("Enter");
   await expect(field(page)).toBeHidden();
@@ -53,6 +56,7 @@ test("רק מהמקלדת: פתיחה, הקלדה, שרפרף וסגירה", asy
 test("ערך ריק או לא הגיוני: הסבר, בלי דמות ובלי סימון", async ({ page }) => {
   await open(page);
   const before = await page.locator(".stage canvas").screenshot();
+  await openTools(page);
   await button(page).click();
   for (const bad of ["", "16", "500", "-5"]) {
     await field(page).fill(bad);
@@ -62,12 +66,14 @@ test("ערך ריק או לא הגיוני: הסבר, בלי דמות ובלי �
   }
   await field(page).blur();
   await expect(field(page)).toHaveAttribute("aria-invalid", "true");
+  await openTools(page);
   await button(page).click();
   await expect.poll(async () => Buffer.compare(await page.locator(".stage canvas").screenshot(), before)).toBe(0);
 });
 
 test("הסימון מתעדכן עם העיצוב", async ({ page }) => {
   await open(page);
+  await openTools(page);
   await button(page).click();
   await field(page).fill("160");
   await expect(tags(page)).toHaveCount(3);
@@ -81,6 +87,7 @@ test("הגובה לא נשלח לשרת, לא נשמר בדפדפן ולא מו�
   const sent = [];
   await open(page);
   page.on("request", (r) => { if (r.resourceType() !== "font") sent.push(`${r.url()} ${r.postData() || ""}`); });
+  await openTools(page);
   await button(page).click();
   await field(page).fill("173");
   await expect(text(page)).toContainText("208");
@@ -94,6 +101,7 @@ test("הגובה לא נשלח לשרת, לא נשמר בדפדפן ולא מו�
   expect(stored).not.toContain("173");
   await page.reload();
   await page.locator("#panel h1").waitFor();
+  await openTools(page);
   await button(page).click();
   await expect(field(page)).toHaveValue("");
 });
@@ -127,6 +135,7 @@ test("הדמות והסימון לא מופיעים בתמונת השיתוף, �
 
 test("איך זה נבנה: הסימון נעלם בזמן ההרכבה וחוזר בסופה", async ({ page }) => {
   await open(page);
+  await openTools(page);
   await button(page).click();
   await field(page).fill("160");
   await page.locator("#build-btn").click();
@@ -137,6 +146,7 @@ test("איך זה נבנה: הסימון נעלם בזמן ההרכבה וחוז
 
 test("חדר ארונות: הקיר מוזכר ברשימה", async ({ page }) => {
   await open(page, "walkin");
+  await openTools(page);
   await button(page).click();
   await field(page).fill("150");
   await page.getByText("מה גבוה מדי?").click();
@@ -151,6 +161,7 @@ test("תיקון הגובה לא מזיז את המצלמה, ודלתות סגו
   });
   await open(page);
   await page.locator("#doors-btn").click();
+  await openTools(page);
   await button(page).click();
   await expect(page.locator("#doors-btn")).toHaveText("סגירת דלתות");
   await field(page).fill("170");
@@ -173,6 +184,7 @@ for (const width of [1280, 1024]) {
   test(`כרטיס שגיאה וכפתור התיקון לא מוסתרים (${width})`, async ({ page }) => {
     await page.setViewportSize({ width, height: 800 });
     await open(page);
+    await openTools(page);
     await button(page).click();
     await field(page).fill("150");
     await page.getByText("מה גבוה מדי?").click();
@@ -193,6 +205,7 @@ for (const colorScheme of ["light", "dark"]) {
   test(`axe: הישג יד, גם בלילה (${colorScheme})`, async ({ page }) => {
     await open(page);
     await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+    await openTools(page);
     await button(page).click();
     await field(page).fill("150");
     await page.getByText("מה גבוה מדי?").click();

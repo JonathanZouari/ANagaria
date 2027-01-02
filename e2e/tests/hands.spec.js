@@ -1,5 +1,5 @@
 // Hand control (task 27). The library and the camera are stand-ins: a real hand cannot be tested here.
-const { test, expect, axeViolations } = require("./fixtures");
+const { test, expect, axeViolations, openTools } = require("./fixtures");
 
 const STUB = `
   const hand = Array.from({ length: 21 }, () => ({ x: 0.5, y: 0.5 }));
@@ -32,6 +32,7 @@ async function open(page, stub = STUB) {
 
 test("המצלמה והספרייה מופעלות רק אחרי אישור, ונסגרות בכיבוי", async ({ page }) => {
   const loaded = await open(page);
+  await openTools(page);
   await page.locator("#hands-btn").click();
   expect(loaded).toEqual([]);
   expect(await page.evaluate(() => window.asked)).toBe(0);
@@ -48,6 +49,7 @@ test("המצלמה והספרייה מופעלות רק אחרי אישור, ו�
 test("סירוב למצלמה מציג הודעה ברורה", async ({ page }) => {
   await open(page);
   await page.evaluate(() => { navigator.mediaDevices.getUserMedia = async () => { throw new DOMException("no", "NotAllowedError"); }; });
+  await openTools(page);
   await page.locator("#hands-btn").click();
   await page.getByRole("button", { name: "הפעלת המצלמה" }).click();
   await expect(page.locator("#hands-panel [data-status]")).toContainText("אין הרשאה למצלמה");
@@ -55,6 +57,7 @@ test("סירוב למצלמה מציג הודעה ברורה", async ({ page }) 
 
 test("axe: חלון השליטה בידיים", async ({ page }) => {
   await open(page);
+  await openTools(page);
   await page.locator("#hands-btn").click();
   expect(await axeViolations(page)).toEqual([]);
 });
@@ -65,6 +68,7 @@ test("שרביט: אצבע על תא פותחת כרטיס עם התוכן של�
   const changes = [];
   page.on("request", (r) => { if (r.method() === "PATCH") changes.push(r.url()); });
   await open(page, pointing);
+  await openTools(page);
   await page.locator("#hands-btn").click();
   await page.getByRole("button", { name: "הפעלת המצלמה" }).click();
   await expect(page.locator(".wand-card")).toContainText("תא 2");
@@ -78,10 +82,12 @@ test("שרביט: הכרטיס מתעדכן ונסגר, גם אחרי שינוי
   const pointing = STUB.replace("export const FilesetResolver",
     "hand[6] = { x: 0.5, y: 0.53 }; hand[8] = { x: 0.5, y: 0.5 }; hand[5] = { x: 0.5, y: 0.56 }; hand[4] = { x: 0.3, y: 0.6 };\n  export const FilesetResolver");
   await open(page, pointing);
+  await openTools(page);
   await page.locator("#hands-btn").click();
   await page.getByRole("button", { name: "הפעלת המצלמה" }).click();
   const card = page.locator(".wand-card");
   await expect(card).toContainText("תא 2");
+  await openTools(page);
   await page.locator("#clothes-btn").click();  // a redraw keeps the card
   await expect(card).toContainText("תא 2");
   await page.getByText("חדר ארונות", { exact: true }).click();  // a different structure drops it

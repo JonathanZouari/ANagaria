@@ -1,6 +1,7 @@
 // The hand-control panel (task 27): consent, mirrored preview, what was recognised and a golden wand trail.
 import { createHandControl } from "./gestures.js";
 import { announce } from "./ui.js";
+import { focusTool } from "./tools-menu.js";
 import { createWand } from "./wand.js";
 
 const NAMES = { open: "כף פתוחה", fist: "אגרוף", pinch: "צביטה", point: "שרביט", other: "יד" };
@@ -90,12 +91,12 @@ export function setupHandPanel(button, panel, stage, hooks) {
     $("[data-stop]").textContent = "כיבוי המצלמה";
     control.start();
   });
-  panel.querySelectorAll("[data-close], [data-stop]").forEach((b) => b.addEventListener("click", () => { close(); button.focus(); }));
+  panel.querySelectorAll("[data-close], [data-stop]").forEach((b) => b.addEventListener("click", () => { close(); focusTool(button); }));
   // Escape belongs to whatever has the focus: a dialog, the tour or a field keeps it.
   document.addEventListener("keydown", (e) => {
     if (e.key !== "Escape" || panel.hidden || !(e.target === document.body || e.target === stage || e.target === button || panel.contains(e.target))) return;
     close();
-    button.focus();
+    focusTool(button);
   });
   // The camera never stays on in a tab nobody is looking at.
   document.addEventListener("visibilitychange", () => { if (document.hidden && control.active) close(); });

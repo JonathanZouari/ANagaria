@@ -1,5 +1,6 @@
 // Time machine (task 30): every saved version on a timeline. It only changes what is drawn, never the design.
 import { announce, toast } from "./ui.js";
+import { focusTool } from "./tools-menu.js";
 
 const STEP_MS = 700;
 const SOURCES = { create: "השרטוט הראשון", agent: "שינוי של נועה", admin: "שינוי של הנגר", partner: "שינוי של שותף לעיצוב" };
@@ -78,7 +79,7 @@ export function createTimeMachine({ viewer, load, before, render }) {
     button.setAttribute("aria-expanded", "false");
     lock(false);
     render();
-    button.focus();
+    focusTool(button);
   }
 
   function playFromStart() {

@@ -14,6 +14,7 @@ import { saveImage } from "./share-image.js";
 import { createSounds, soundsOf } from "./sounds.js";
 import { setupSurprise } from "./surprise-ui.js";
 import { createTogether, takeInvite } from "./together.js";
+import { setupToolsMenu } from "./tools-menu.js";
 import { createTimeMachine } from "./timemachine.js";
 import { watchReactions } from "./reactions.js";
 import { Viewer } from "./viewer3d.js";
@@ -877,6 +878,7 @@ $("#photo-btn").addEventListener("click", async (e) => {
   finally { btn.disabled = timeMachine.busy(); }
 });
 $("#tour-btn").addEventListener("click", () => { viewer?.exitWalk(); startTour(); });  // the tour points at the regular view
+setupToolsMenu();
 
 // Hand control (task 27): the same view changes as mouse and keys, never the design.
 setupHandPanel($("#hands-btn"), $("#hands-panel"), $(".stage"), {

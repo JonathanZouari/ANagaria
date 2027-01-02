@@ -1,5 +1,5 @@
 // Task 23: a cat sleeps on one of the shelves. Display only.
-const { test, expect, axeViolations } = require("./fixtures");
+const { test, expect, axeViolations, openTools } = require("./fixtures");
 
 const cellBtn = (page, at) => page.locator(`[data-act="cell"][data-wall="${at.wall}"][data-cell="${at.cell}"]`);
 const pet = (page) => page.getByRole("button", { name: "ליטוף החתול" });
@@ -74,9 +74,11 @@ test("החתול נעלם עם הבגדים ובמצב קווים, ולא נמצ
   const home = await open(page);
   await cellBtn(page, home).click();
   const visible = () => page.evaluate(() => !!window.__v.catCell && window.__v.cat.group.parent !== null);
+  await openTools(page);
   await page.locator("#clothes-btn").click();
   expect(await visible()).toBe(false);
   await expect(pet(page)).toHaveCount(0);
+  await openTools(page);
   await page.locator("#clothes-btn").click();
   expect(await visible()).toBe(true);
   await page.locator('[data-mode="lines"]').click();
@@ -291,6 +293,7 @@ test("עם תנועה: עין אחת, מבט, התמתחות ושינה; בלי 
 
 test("גם בלי קסם יש חתול, אבל בלי ניצוצות; ההעדפה נשמרת", async ({ page }) => {
   await open(page, { motion: "no-preference" });
+  await openTools(page);
   await page.locator("#spark-btn").click();
   await page.reload();
   await expect(page.locator("#spark-btn")).toHaveAttribute("aria-pressed", "false");

@@ -1,5 +1,5 @@
 // Task 22: one door or drawer at a time, wood sounds made in code, and a little magic.
-const { test, expect, axeViolations } = require("./fixtures");
+const { test, expect, axeViolations, openTools } = require("./fixtures");
 
 const live = (page) => page.locator("#sr-live");
 const peek = (page, name) => page.locator(".peek").getByRole("button", { name });
@@ -106,6 +106,7 @@ test("הצליל כבוי עד שמדליקים, גם אחרי טעינה מחד
   await cell(page, 2).click();
   await peek(page, /^פתיחת מגירה 1/).click();
   expect(await heard()).toBe(0);
+  await openTools(page);
   await sound.focus();
   await page.keyboard.press("Enter");
   await expect(sound).toHaveAttribute("aria-pressed", "true");
@@ -113,10 +114,12 @@ test("הצליל כבוי עד שמדליקים, גם אחרי טעינה מחד
   expect(on).toBeGreaterThan(0);
   await peek(page, /^סגירת מגירה 1/).click();
   expect(await heard()).toBeGreaterThan(on);
+  await openTools(page);
   await sound.click();
   const off = await heard();
   await peek(page, /^פתיחת מגירה 1/).click();
   expect(await heard()).toBe(off);
+  await openTools(page);
   await sound.click();
   await page.reload();
   await expect(sound).toHaveAttribute("aria-pressed", "false");
@@ -161,6 +164,7 @@ test("המגירה הלוחשת: אחת לכל עיצוב, ונעלמת כשמכ
   await page.evaluate((p) => window.__v.touch(p), { kind: "drawer", wall, cell: c, index });
   await expect(page.locator(".toast")).toContainText("מצאתם את המגירה הלוחשת!");
   await shot(page, "touch-whisper");
+  await openTools(page);
   await page.locator("#spark-btn").click();
   await expect(page.locator("#spark-btn")).toHaveAttribute("aria-pressed", "false");
   expect(await page.evaluate(() => window.__v.whisperKey)).toBeNull();
@@ -210,6 +214,7 @@ test("לחיצה על דלת בוחרת את התא שלה; גרירה ולחצ�
   await page.mouse.move(door.x + 40, door.y, { steps: 5 });
   await page.mouse.up();
   expect(await state(page)).toEqual(before);
+  await openTools(page);
   await page.locator("#fit-btn").click();
   const again = await spot(page, "door:0:2");
   await page.mouse.click(again.x, again.y);
@@ -299,7 +304,7 @@ test("במצב קווים אין מגירה לוחשת, ובמסך צר הכלי
   });
   expect(await page.evaluate(() => [window.__result.opened, window.__result.whisper])).toEqual([true, false]);
   await page.setViewportSize({ width: 375, height: 812 });
-  const tools = await page.locator(".stage .tools").boundingBox(), stage = await page.locator(".stage").boundingBox();
+  const tools = await page.locator(".stage-top > .tools").boundingBox(), stage = await page.locator(".stage").boundingBox();
   expect(tools.height).toBeLessThan(80);
   expect(tools.width).toBeLessThanOrEqual(stage.width);
 });
@@ -311,6 +316,7 @@ for (const colorScheme of ["light", "dark"]) {
     await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
     await cell(page, 2).click();
     await peek(page, /^פתיחת מגירה 2/).click();
+    await openTools(page);
     await page.locator("#sound-btn").click();
     await shot(page, `touch-axe-${colorScheme}`);
     expect(await axeViolations(page)).toEqual([]);
