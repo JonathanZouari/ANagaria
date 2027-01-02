@@ -3,6 +3,8 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { CSS2DObject, CSS2DRenderer } from "three/addons/renderers/CSS2DRenderer.js";
+import { CAT, chooseShelf } from "./cat.js";
+import { Cat } from "./cat-model.js";
 import { buildReach } from "./apprentice.js";
 import { shirtLength, shirtXs, TOWEL_H, TOWEL_W, towelStacks } from "./clothes.js";
 import { buildHall, buildWand } from "./enchanted.js";
@@ -148,12 +150,16 @@ class Quads {
 }
 
 export class Viewer {
+  /** onCat("awake") is called when somebody finds the cat, and onCat("asleep") when it sleeps again (task 23). */
   /** With onTouch, a click on one door or drawer moves only it (task 22). onMove says when a part starts to move or shuts. */
-  constructor(container, { onCellClick, onTouch = null, onMove = () => {} }) {
+  constructor(container, { onCellClick, onTouch = null, onMove = () => {}, onCat = () => {} }) {
     this.container = container;
     this.onCellClick = onCellClick;
     this.onTouch = onTouch;
     this.onMove = onMove;
+    this.onCat = onCat;
+    this.cat = null;      // made when it is first needed, and kept through rebuilds so that an edit does not wake it
+    this.catSpot = null;
     this.materials = {};
     this.mode = "wood";
     this.open = null;         // which doors and drawers are open (openings.js)
@@ -248,7 +254,7 @@ export class Viewer {
   }
 
   update(data, c, { selected = null, badCells = [], mode = this.mode, doorsOpen = true, clothes = this.clothesOn, hour = NOON, sky = false,
-                    magic = this.magic, seed = "" } = {}) {
+                    magic = this.magic, seed = "", cat = null } = {}) {
     this._endAssembly("update");  // an edit always wins over a running assembly
     this.data = data;
     this.c = c;
@@ -264,10 +270,14 @@ export class Viewer {
     this.movers = [];  // doors and drawers: { key, wall, kind, size, obj, apply }
     this.hits = [];
     this.parts = [];  // { kind, wall, objs } in build order, for the assembly animation
+    this.shelves = [];  // where the cat may lie
+    this.towels = [];
+    this.magic = magic;
     this.marks = [];  // selection and problem highlights, hidden while assembling
     const mat = this.materials[data.material] || Object.values(this.materials)[0];
     this.frames = data.walls.map((wall, wi) => this._wall(data, wall, wi, c, mat, selected, badCells));
     this.root.add(...this.frames);
+    this._placeCat(cat);
     this._dims(data);
     this.root.traverse((o) => { if (o.isMesh && (o.userData.solid || o.parent.userData.clothes)) o.castShadow = o.receiveShadow = true; });
     const width = M(data.walls[0].width);
@@ -375,6 +385,71 @@ export class Viewer {
   /** Something that casts a shadow has moved. */
   _moved() { this.renderer.shadowMap.needsUpdate = true; }
 
+  // ---------- the cat: display only, hidden together with the sample clothes ----------
+
+  /** Put the cat on its shelf. `seed` is the design's number, or null for no cat (the shared page). */
+  _placeCat(seed) {
+    const spot = seed === null ? null : chooseShelf(this.shelves, seed), key = (s) => s && `${s.wall}:${s.cell}:${s.shelf}:${s.x}`;
+    const moved = key(spot) !== key(this.catSpot);
+    this.catSpot = spot;
+    if (!spot) return;
+    this.cat ??= new Cat();
+    if (moved) this.cat.sleep();
+    this.cat.group.position.set(spot.x, spot.y, spot.z);
+    spot.g.add(this.cat.group);
+    // The towels it lies on. They come back in the still image, which has no cat.
+    this.catTowels = this.towels.filter((t) => t.g === spot.g && t.y === spot.y && Math.abs(t.x - spot.x) < (TOWEL_W + CAT.w) / 2).map((t) => t.mesh);
+    this.catTowels.forEach((m) => { m.visible = false; });
+  }
+
+  /** The cell of the cat, or null while there is none to see. */
+  get catCell() { return this.catSpot && this.cat.group.visible ? { wall: this.catSpot.wall, cell: this.catSpot.cell } : null; }
+
+  /** `show`: whoever used the button did not point at the cat, so make sure that it can be seen. */
+  petCat({ show = false } = {}) {
+    if (!this.catCell) return;
+    this.cat.touch({ sparks: this.magic, delay: [...this.motion.values()].every((s) => s.k === 1) ? 0 : 0.8 });
+    this.catShow = show;
+    this.onCat("awake");
+  }
+
+  _stepCat(dt) {
+    if (this.cat.step(dt, { still: REDUCED(), peek: this.magic && lightAt(this.hour).night > 0.5 })) this.onCat("asleep");
+    if (!this.catShow || this.cat.wake < 0) return;
+    this.catShow = false;
+    const at = this.cat.group.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, 0.1, 0));
+    const ray = new THREE.Raycaster(this.camera.position, at.clone().sub(this.camera.position).normalize());
+    if (this.walk || this._catAt(ray)) return;  // a walking visitor is not moved
+    // Something is in the way: stand in front of its shelf.
+    this.controls.target.copy(at);
+    this.camera.position.copy(at).add(new THREE.Vector3(0.1, 0.2, 1.3).applyQuaternion(this.catSpot.g.quaternion));
+  }
+
+  /** Do something as if there were no cat: it must not change what is measured or saved. */
+  _withoutCat(fn) {
+    const home = this.cat?.group.parent;
+    if (!home) return fn();
+    this.cat.group.removeFromParent();
+    this.catTowels.forEach((m) => { m.visible = true; });
+    try { return fn(); } finally {
+      home.add(this.cat.group);
+      this.catTowels.forEach((m) => { m.visible = false; });
+      this._applyClothes();
+    }
+  }
+
+  /** Did a click meet the cat, with no door or shelf in front of it? */
+  _catAt(ray) {
+    if (!this.catCell) return false;
+    const cat = ray.intersectObject(this.cat.rig, true).find((h) => h.object.isMesh);
+    if (!cat) return false;
+    const solids = [];
+    this.root.traverse((o) => { if (o.isMesh && o.userData.solid) solids.push(o); });
+    const first = ray.intersectObjects(solids, false)[0];
+    return !first || first.distance > cat.distance;
+  }
+
+
   /** Keyboard alternative to dragging: rotate by angles (radians) around the target, and zoom by a factor. */
   nudge({ yaw = 0, pitch = 0, zoom = 1 } = {}) {
     this._releaseCamera();
@@ -433,7 +508,7 @@ export class Viewer {
   }
 
   _fitPose() {
-    const box = new THREE.Box3().setFromObject(this.root);
+    const box = this._withoutCat(() => new THREE.Box3().setFromObject(this.root));
     if (this.reachView) box.union(new THREE.Box3().setFromObject(this.reachView.body));
     const size = box.getSize(new THREE.Vector3()), center = box.getCenter(new THREE.Vector3());
     const r = Math.max(size.x, size.y, size.z);
@@ -698,7 +773,9 @@ export class Viewer {
 
   // Still image for sharing (TASKS #5): wood view from the user's current angle, re-framed to fit, on a clean
   // fixed light background whatever the device theme. Returns a 2D canvas with the 3D render and the dimension labels.
-  snapshot(width, height, { background = "#faf8f5", ink = "#2f5d50" } = {}) {
+  snapshot(width, height, options) { return this._withoutCat(() => this._snapshot(width, height, options)); }
+
+  _snapshot(width, height, { background = "#faf8f5", ink = "#2f5d50" } = {}) {
     this._endAssembly("skip");  // a still shows the finished wardrobe
     this.exitWalk();
     const r = this.renderer, prevHour = this.hour, prevSky = this.skyOn, prevSize = r.getSize(new THREE.Vector2()), prevRatio = r.getPixelRatio(), prevMode = this.mode;
@@ -840,6 +917,14 @@ export class Viewer {
         floor = sy + p / 2;
       }
       this._light(lit, x0, x1, floor, top, D, floor > y || !cell.drawers);
+      // Nobody would ever see the cat behind the corner of a walk-in closet, or behind a sliding door that stays where it is.
+      const panels = data.doors === "sliding" ? doorCount(wall, data.doors, c) : 0, strip = W / panels;
+      const clears = panels ? Array.from({ length: panels >> 1 }, (_, i) => [(2 * i + 1) * strip + 0.015, (2 * i + 2) * strip - 0.015])
+        : [wi ? [0, W] : [data.walls.length > 1 ? D : 0, data.walls.length > 2 ? W - D : W]];
+      floors.forEach((fy, k) => {
+        const above = k + 1 < floors.length ? floors[k + 1] - p : hasRail(cell) ? shelfTop : top;
+        clears.forEach((clear) => this.shelves.push({ wall: wi, cell: ci, shelf: k, x0, x1, gap: above - fy, depth: D - 0.026, clear, g, y: fy, z: D / 2 - 0.007 }));
+      });
       this._clothes(g, cell, iw, cx, D, floors, hasRail(cell) ? shelfTop : top, M(at.rail ?? at.top), cell.shelves ? shelfTop + p / 2 : y);
       if (hasRail(cell)) {
         const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, iw, 16), this.metal);
@@ -873,7 +958,7 @@ export class Viewer {
   _clothes(g, cell, iw, cx, D, floors, ceiling, railY, hangBottom) {
     const grp = new THREE.Group();
     grp.userData.clothes = true;
-    const add = (geo, m, x, y, z) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); grp.add(o); };
+    const add = (geo, m, x, y, z) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); grp.add(o); return o; };
     const len = hasRail(cell) ? shirtLength(railY - hangBottom) : 0;
     if (len) {
       const w = Math.min(0.42, D - 0.08);
@@ -892,7 +977,8 @@ export class Viewer {
       const d = Math.min(0.25, D - 0.08);
       xs.forEach((x, j) => {
         for (let l = 0; l < layers; l++) {
-          add(new THREE.BoxGeometry(TOWEL_W, TOWEL_H, d), this.cloth[(j + l + k) % this.cloth.length], cx + x, fy + TOWEL_H * (l + 0.5) + 0.002 * l, D / 2);
+          const mesh = add(new THREE.BoxGeometry(TOWEL_W, TOWEL_H, d), this.cloth[(j + l + k) % this.cloth.length], cx + x, fy + TOWEL_H * (l + 0.5) + 0.002 * l, D / 2);
+          this.towels.push({ mesh, g, y: fy, x: cx + x });
         }
       });
     });
@@ -1100,6 +1186,7 @@ export class Viewer {
 
   _dispose() {
     this.movers.forEach((m) => m.whisper?.dispose());
+    this.cat?.group.removeFromParent();
     this.root.traverse((o) => {
       o.geometry?.dispose();
       if (o.isCSS2DObject) o.element.remove();
@@ -1147,6 +1234,10 @@ export class Viewer {
       down = null;
       if (!from || e.button !== 0 || Math.hypot(e.clientX - from[0], e.clientY - from[1]) > 5) return;
       aim(e);
+      if (this._catAt(ray)) {
+        this.petCat();
+        return this.onCellClick({ wall: this.catSpot.wall, cell: this.catSpot.cell });
+      }
       // Inside the closet a click walks or picks a cell; doors and drawers stay as they are (see _partAt).
       const hit = ray.intersectObjects([...(this.hits || []), ...(this.walk ? [this.floor] : [])], false)[0], met = this._partAt(ray);
       if (hit?.object === this.floor) { this.walk.goal = { x: hit.point.x, z: hit.point.z }; return; }
@@ -1213,6 +1304,7 @@ export class Viewer {
         this.lift = this.liftTarget > this.lift ? Math.min(this.liftTarget, this.lift + step) : Math.max(this.liftTarget, this.lift - step);
         if (this.reachView) this.reachView.body.position.y = this.lift;
       }
+      if (this.catCell) this._stepCat(Math.min(dt, 0.1));
       if (this.sky.group.visible && !REDUCED()) this.sky.float(now);
       if (this.walk) this._walkFrame(now, Math.min(dt, 0.1)); else this.controls.update();
       this.renderer.render(this.scene, this.camera);

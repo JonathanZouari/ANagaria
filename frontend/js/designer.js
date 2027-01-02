@@ -21,6 +21,7 @@ let S = { view: null, options: null, step: Number(params.get("step")) || 1, visi
 const set = (patch) => { S = { ...S, ...patch }; render(); };
 
 const sounds = createSounds();  // off on every visit, until the user turns it on
+let catFound = false;
 let spark = true;  // sparks and the whispering drawer (task 22); the hall around a walking visitor is `magic`
 try { spark = localStorage.getItem("magic") !== "off"; } catch { /* private mode: the default */ }
 let viewer, chat, queue = Promise.resolve();
@@ -62,7 +63,7 @@ async function start() {
     history.replaceState(null, "", `?${next}`);
   }
   const visited = new Set(view.version > 1 || params.get("step") ? [1, 2, 3, 4] : [1]);
-  viewer = new Viewer($(".stage"), { onCellClick: (cell) => set({ selected: cell, step: 2, visited: new Set([...S.visited, 2]) }), onTouch,
+  viewer = new Viewer($(".stage"), { onCellClick: (cell) => set({ selected: cell, step: 2, visited: new Set([...S.visited, 2]) }), onTouch, onCat,
     onMove: (move) => soundsOf(move).forEach((name) => sounds.play(name, move.size)) });
   viewer.setMaterials(options.materials);
   S = { ...S, options, view, visited, materials: Object.fromEntries(options.materials.map((m) => [m.code, m.name])) };
@@ -126,10 +127,11 @@ function render() {
   const quote = view.quote;
   // The picture first: the panel's buttons say what is open in it.
   viewer.update(view.data, S.options.constraints, { selected: S.selected, mode: S.mode, doorsOpen: S.doorsOpen, clothes: S.clothes, hour: S.hour, sky: S.sky,
-    magic: spark, seed: String(view.id), badCells: view.issues.filter((i) => i.cell != null).map((i) => [i.wall, i.cell]) });
+    magic: spark, seed: String(view.id), cat: view.id, badCells: view.issues.filter((i) => i.cell != null).map((i) => [i.wall, i.cell]) });
   S.doorsOpen = viewer.doorsOpen ?? S.doorsOpen;
+  const home = viewer.catCell, cat = !!home && home.wall === S.selected?.wall && home.cell === S.selected?.cell;
   $("#panel").innerHTML = renderStep(step, { data: view.data, c: S.options.constraints, options: S.options, selected: S.selected,
-    issues: view.issues, quote, materials: S.materials, locked,
+    issues: view.issues, quote, materials: S.materials, locked, cat,
     peek: cellOf() ? cellParts(viewer.open, view.data, S.options.constraints, S.selected.wall, S.selected.cell) : null, admin: auth.user?.role === "admin", orderMode, order: S.order });
   $("#price").innerHTML = renderPrice(quote, step);
   $("#issues").innerHTML = view.issues.map((iss, i) => `<div class="issue-card"><p><strong>לא ניתן לייצר כך:</strong> ${esc(iss.message)}</p>
@@ -165,6 +167,15 @@ function onTouch(result) {
   else announce(text);
   render();
 }
+
+/** Somebody found the cat. Only this visit remembers it. */
+function onCat(what) {
+  if (what === "asleep") return announce("החתול חזר לישון");
+  if (catFound) return announce("החתול פקח עין");
+  catFound = true;
+  toast("מצאתם את החתול! הוא פקח עין", 4000);  // read aloud too
+}
+
 const goStep = (n) => { set({ step: n, visited: new Set([...S.visited, n]) }); announce(`שלב ${n} מתוך 4: ${STEPS[n - 1]}`); };
 
 async function ensureUser(reason) {
@@ -272,6 +283,11 @@ document.addEventListener("click", (e) => {
       const [kind, index] = v.split(":");
       return viewer.touch({ kind, wall: S.selected.wall, cell: S.selected.cell, index: Number(index) });
     }
+    case "pet-cat":
+      if (viewer.assembling) viewer.skipAssembly();
+      // Open everything, also a door that was closed by itself, so that there is something to see. Not around a walking visitor.
+      if (!viewer.walking) { S = { ...S, doorsOpen: true }; viewer.setDoors(true); render(); }
+      return viewer.petCat({ show: true });
     case "material": return change("set_appearance", { material: v });
     case "doors": return change("set_appearance", { doors: v });
     case "handle": return change("set_appearance", { handle: v });

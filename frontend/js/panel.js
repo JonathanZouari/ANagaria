@@ -48,7 +48,7 @@ function peekButtons(peek) {
     <div class="chips">${peek.door ? button(`door:${peek.door.index}`, peek.door.open, "הדלת") : ""}${drawers}</div></div>`;
 }
 
-function stepInterior({ data, c, selected, issues, locked, peek }) {
+function stepInterior({ data, c, selected, issues, locked, peek, cat }) {
   const bad = new Set(issues.filter((i) => i.cell != null).map((i) => `${i.wall}:${i.cell}`));
   const sample = (cells) => ({ category: "wardrobe", height: 2400, depth: 600, walls: [{ width: 1800, cells }] });
   let editor = `<p class="small">לחצו על תא בארון (או ברשימה) כדי לשנות אותו.</p>`;
@@ -61,7 +61,8 @@ function stepInterior({ data, c, selected, issues, locked, peek }) {
         <button type="button" data-act="count" data-field="${field}" data-delta="1" aria-label="עוד ${label}" ${cell[field] >= c.max_count || locked ? "disabled" : ""}>+</button></div></div>`;
     editor = `<div class="editor" aria-label="עריכת ${where}"><strong>${where}</strong>
       <div class="chips">${Object.entries(LABELS.kind).map(([k, l]) => chip("kind", k, l, cell.kind === k)).join("")}</div>
-      ${counter("shelves", "מדפים")}${counter("drawers", "מגירות")}${peekButtons(peek)}</div>`;
+      ${counter("shelves", "מדפים")}${counter("drawers", "מגירות")}${peekButtons(peek)}
+      ${cat ? `<div class="chips"><button type="button" class="chip" data-act="pet-cat">ליטוף החתול</button></div>` : ""}</div>`;
   }
   return `<h1>פנים</h1>
     <div class="section"><h2>תבנית חלוקה</h2><div class="tiles">
