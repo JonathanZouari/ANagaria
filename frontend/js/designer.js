@@ -123,6 +123,7 @@ function render() {
       ${iss.fix && !locked ? `<button class="btn primary sm" data-fix="${i}">${esc(iss.fix.label)}</button>` : ""}</div>`).join("");
   document.querySelectorAll("[data-mode]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.mode === S.mode)));
   $("#doors-btn").textContent = S.doorsOpen ? "סגירת דלתות" : "פתיחת דלתות";
+  $("#walk-btn").hidden = view.data.category !== "walkin";
   $("#clothes-btn").textContent = S.clothes ? "הסתרת בגדים" : "הצגת בגדים";
   const lines = S.mode === "lines";  // the line drawing has no lighting, so the switch rests there
   $("#light-btn").setAttribute("aria-pressed", String(S.night));
@@ -130,6 +131,7 @@ function render() {
   $(".stage").classList.toggle("night", S.night && !lines);
   viewer.update(view.data, S.options.constraints, { selected: S.selected, mode: S.mode, doorsOpen: S.doorsOpen, clothes: S.clothes, night: S.night,
     badCells: view.issues.filter((i) => i.cell != null).map((i) => [i.wall, i.cell]) });
+  if (viewer.walking) showMagic();
   describe(view);
   announcePrice(quote);
   chat.refresh();
@@ -284,6 +286,103 @@ $("#build-btn").addEventListener("click", () => {
   });
   announce(`ההרכבה התחילה: ${kinds.map((k) => STAGES[k]).join(", ")}`);
 });
+
+// "Walk inside" a walk-in closet: display only, the design itself does not change.
+const HINT = $("#stage-hint").textContent;
+const WALK_HINT = "גררו כדי להסתכל · לחצו על הרצפה, גללו או השתמשו בחצים כדי ללכת · Escape ליציאה";
+const WALK_KEYS = { ArrowUp: "forward", ArrowDown: "back", ArrowLeft: "left", ArrowRight: "right", PageUp: "up", PageDown: "down" };
+
+// The enchanted hall around the visitor. Scenery only; the choice is remembered on this browser.
+let magic = true;
+try { magic = localStorage.getItem("enchanted") !== "off"; } catch { /* private mode: the default */ }
+function showMagic() {
+  viewer.setEnchanted(magic);
+  $("#magic-btn").setAttribute("aria-pressed", String(magic));
+  $("#magic-btn").disabled = S.mode === "lines";  // the line drawing has no scenery
+  $(".stage").classList.toggle("enchanted", magic && viewer.walking && S.mode !== "lines");
+}
+$("#magic-btn").addEventListener("click", () => {
+  magic = !magic;
+  try { localStorage.setItem("enchanted", magic ? "on" : "off"); } catch { /* private mode: until the page closes */ }
+  showMagic();
+});
+
+function enterWalk() {
+  viewer.skipAssembly();  // it ends with the doors open, so it has to end before they close
+  const { data } = S.view, btn = $("#walk-btn"), look = $("#walk-look");
+  if (!viewer.canWalk()) return toast("המעבר בין הקירות צר מדי לכניסה. הרחבת הקיר הראשי תפנה מקום.", 5000);
+  const reopen = data.doors === "hinged" && S.doorsOpen;  // open leaves would fill the aisle
+  const doors = (open) => {
+    S = { ...S, doorsOpen: open };
+    viewer.setDoors(open);
+    $("#doors-btn").textContent = open ? "סגירת דלתות" : "פתיחת דלתות";
+  };
+  if (reopen) doors(false);
+  const ui = (inside) => {
+    $(".stage").classList.toggle("walking", inside);
+    $("#walk-pad").hidden = $("#magic-btn").hidden = !inside;
+    showMagic();
+    btn.textContent = inside ? "יציאה מהחדר" : "כניסה פנימה";
+    $("#stage-hint").textContent = inside ? WALK_HINT : HINT;
+    look.hidden = true;
+  };
+  let first = true;
+  viewer.enterWalk({
+    onLook: (cell) => {
+      const text = cell ? `מול ${S.view.data.walls.length > 1 ? `קיר ${cell.wall + 1}, ` : ""}תא ${cell.cell + 1}` : "";
+      look.textContent = text;
+      look.hidden = !text;
+      if (text && !first) announce(text);  // the first one would cut the entry message short
+      first = false;
+    },
+    onExit: (reason) => {
+      const inside = $("#walk-pad").contains(document.activeElement) || [$(".stage"), $("#magic-btn")].includes(document.activeElement);  // what is about to be hidden
+      ui(false);
+      if (reopen) doors(true);
+      if (inside) btn.focus();
+      if (reason === "update") toast("יצאתם מהחדר, כי אין בעיצוב החדש מקום לעמוד בו");
+      else announce("יצאתם מחדר הארונות");
+    },
+  });
+  ui(true);
+  $(".stage").focus();
+  announce(`נכנסתם לחדר הארונות. ${reopen ? "הדלתות נסגרו כדי לפנות מעבר. " : ""}חצים להליכה ולפנייה, Escape ליציאה.`);
+}
+$("#walk-btn").addEventListener("click", () => { if (viewer?.walking) viewer.exitWalk(); else if (S.view) enterWalk(); });
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && viewer?.walking && !e.target.closest(".modal-back, .tour-back")
+    && !document.querySelector(".modal-back, .tour-back")) viewer.exitWalk();
+});
+document.addEventListener("keyup", (e) => {
+  if (WALK_KEYS[e.key]) viewer?.walkRelease(WALK_KEYS[e.key]);
+  if (e.key === "Meta") viewer?.walkRelease();  // macOS sends no keyup for a key released while Command is down
+});
+window.addEventListener("blur", () => viewer?.walkRelease());
+$(".stage").addEventListener("focusout", (e) => { if (!e.currentTarget.contains(e.relatedTarget)) viewer?.walkRelease(); });
+const pressed = new Map();  // pointer id → direction, so lifting one finger does not stop the other
+$("#walk-pad").addEventListener("pointerdown", (e) => {
+  const dir = e.target.closest("[data-walk]")?.dataset.walk;
+  if (!dir || e.button !== 0) return;
+  pressed.set(e.pointerId, dir);
+  viewer.walkPress(dir, true);
+});
+["pointerup", "pointercancel", "pointerleave"].forEach((type) => $("#walk-pad").addEventListener(type, (e) => {
+  if (pressed.has(e.pointerId)) viewer?.walkRelease(pressed.get(e.pointerId));
+  pressed.delete(e.pointerId);
+}));
+// Enter and Space on a button work like holding it with the mouse. Without this, key repeat would queue a click per repeat.
+["keydown", "keyup"].forEach((type) => $("#walk-pad").addEventListener(type, (e) => {
+  const dir = e.target.closest("[data-walk]")?.dataset.walk;
+  if (!dir || (e.key !== "Enter" && e.key !== " ")) return;
+  e.preventDefault();
+  if (type === "keyup") viewer.walkRelease(dir); else if (!e.repeat) viewer.walkPress(dir, true);
+}));
+$("#walk-pad").addEventListener("contextmenu", (e) => e.preventDefault());  // a long press walks, it does not open a menu
+$("#walk-pad").addEventListener("click", (e) => {  // assistive technology: a click without a pointer
+  const dir = e.target.closest("[data-walk]")?.dataset.walk;
+  if (dir && e.detail === 0) viewer.walkPress(dir);
+});
+
 $("#clothes-btn").addEventListener("click", () => { S = { ...S, clothes: !S.clothes }; viewer.setClothes(S.clothes); render(); });
 $("#light-btn").addEventListener("click", () => { if (S.view) set({ night: !S.night }); });
 $("#fit-btn").addEventListener("click", () => viewer.fit());
@@ -298,15 +397,21 @@ $("#photo-btn").addEventListener("click", async (e) => {
   } catch (err) { toast(err.message || "לא הצלחנו לשמור את התמונה"); }
   finally { btn.disabled = false; }
 });
-$("#tour-btn").addEventListener("click", startTour);
+$("#tour-btn").addEventListener("click", () => { viewer?.exitWalk(); startTour(); });  // the tour points at the regular view
 
 // Keyboard alternative to dragging the 3D view (WCAG 2.5.7). Only when the stage itself has focus.
 const KEYS = { ArrowLeft: { yaw: -0.15 }, ArrowRight: { yaw: 0.15 }, ArrowUp: { pitch: -0.1 }, ArrowDown: { pitch: 0.1 },
                "+": { zoom: 0.85 }, "=": { zoom: 0.85 }, "-": { zoom: 1.18 }, _: { zoom: 1.18 } };
 $(".stage").addEventListener("keydown", (e) => {
-  if (e.target !== e.currentTarget || !viewer) return;
+  if (!viewer) return;
+  if (viewer.walking && WALK_KEYS[e.key] && !e.metaKey && !e.ctrlKey && !e.altKey && (e.target === e.currentTarget || e.target.closest("#walk-pad"))) {
+    e.preventDefault();
+    if (!e.repeat) viewer.walkPress(WALK_KEYS[e.key], true);
+    return;
+  }
+  if (e.target !== e.currentTarget) return;
   if (e.key === "0") { e.preventDefault(); return viewer.fit(); }
-  if (KEYS[e.key]) { e.preventDefault(); viewer.nudge(KEYS[e.key]); }
+  if (KEYS[e.key] && !viewer.walking) { e.preventDefault(); viewer.nudge(KEYS[e.key]); }
 });
 mountA11y();
 
