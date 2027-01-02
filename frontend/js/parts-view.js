@@ -163,7 +163,7 @@ export async function partView(view, params) {
   const show = () => {
     const b = piece.board, assembled = done.has(piece.code), all = done.size === pieces.length;
     stage.dataset.code = piece.code;
-    $("#part-name").textContent = `${b.label} · ${piece.code}`;
+    $("#part-name").innerHTML = `${esc(b.label)} · <bdi dir="ltr" class="num">${piece.code}</bdi>`;  // the code never breaks in two
     $("#part-size").textContent = `${b.length} × ${b.width} × ${b.thickness} מ״מ · ${b.material_label || names[b.material] || b.material}`;
     $("#part-where").textContent = describe(data, piece);
     $("#mark").textContent = assembled ? "הורכב ✓ (ביטול)" : "סימון כהורכב";

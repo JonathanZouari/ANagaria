@@ -26,6 +26,8 @@
 body.part-page main > h1, body.part-page #tabs { display: none; }
 .part-stage { position: relative; height: min(58vh, 560px); background: var(--stage); border-radius: 16px; overflow: hidden; touch-action: none; }
 .part-stage canvas { display: block; }
+#part-name bdi { white-space: nowrap; }
+@media (max-width: 640px) { .part-stage { height: min(44vh, 420px); } }  /* the whole wardrobe above the buttons */
 .part-stage .flat { width: 100%; height: 100%; }
 .flat rect { fill: none; stroke: var(--grt); stroke-width: 6; }
 .flat rect.lit { fill: #ff8a00; stroke: var(--ink); }
