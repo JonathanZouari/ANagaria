@@ -16,6 +16,7 @@ import { anyDoor, doorKey, drawerKey, pullOut, setAll, sync, toggleDoor, toggleD
 import { buildWhisper, Sparks } from "./sparks.js";
 import { clearance, EYE, floorPlan, settle, walk } from "./walk.js";
 import { buildContents, Flight } from "./packed-clothes.js";
+import { Spotlight } from "./spotlight.js";
 
 const PART_KINDS = ["body", "dividers", "shelves", "drawers", "doors"];  // the order a wall is assembled in
 const M = (mm) => mm / 1000;
@@ -217,6 +218,7 @@ export class Viewer {
     this.scene.add(this.root);
     this.sparks = new Sparks();
     this.scene.add(this.sparks.group);
+    this.spot = new Spotlight(this.scene, this.camera, this.controls);
 
     this.lineMat = new THREE.LineBasicMaterial({ color: css("--ink") });
     this.dashMat = new THREE.LineDashedMaterial({ color: css("--ink"), dashSize: 0.03, gapSize: 0.02 });
@@ -298,6 +300,7 @@ export class Viewer {
     this.root.traverse((o) => { if (o.isMesh && o.userData.solid) this.solids.push(o); });
     this._retarget();
     this._animateDoors(false);  // place rebuilt doors at the current animation point
+    this.spot.place(this);
   }
 
   /** Is any door open? null when the design has no doors. */
@@ -450,9 +453,21 @@ export class Viewer {
     if (!cat) return false;
     const solids = [];
     this.root.traverse((o) => { if (o.isMesh && o.userData.solid) solids.push(o); });
-    const first = ray.intersectObjects(solids, false)[0];
+    const first = ray.intersectObjects(solids.filter((o) => o.visible && o.parent.visible), false)[0];
     return !first || first.distance > cat.distance;
   }
+
+
+  /** Light one cell ({ wall, cell }, zero-based) and glide the camera to it. Display only. Noa points from outside the closet. */
+  spotlight(target) {
+    this._endAssembly("skip");
+    this.exitWalk();
+    const shown = this.spot.show(target, this);
+    this._moved();  // doors and walls stepped aside
+    return shown;
+  }
+
+  clearSpotlight() { this.spot.clear(); this._moved(); }
 
 
   /** Keyboard alternative to dragging: rotate by angles (radians) around the target, and zoom by a factor. */
@@ -506,6 +521,7 @@ export class Viewer {
   /** The customer's clothes fly in from a suitcase in front of the wardrobe. They are already in place when motion is off. */
   packIn() {
     this._endFlight();
+    this.clearSpotlight();
     if (this.walk || REDUCED() || !this.clothesOn || this.mode === "lines" || !this.packed.length) return;
     const { walls, depth } = this.data;
     this.flight = new Flight(this.root, this.packed, new THREE.Vector3(M(walls[0].width) / 2, 0.15, M(depth) + 0.75));
@@ -516,6 +532,7 @@ export class Viewer {
   fit() {
     if (this.walk) return this._walkToStart();
     this._releaseCamera();
+    this.spot.clear();
     const pose = this._fitPose();
     this.controls.target.copy(pose.target);
     this.camera.position.copy(pose.position);
@@ -552,6 +569,7 @@ export class Viewer {
   enterWalk({ onLook = () => {}, onExit = () => {} } = {}) {
     if (this.walk || !this.canWalk()) return false;
     this._endAssembly("skip");
+    this.spot.clear();
     const { position, quaternion, fov } = this.camera;
     this.walk = { onLook, onExit, held: new Map(), owed: {}, goal: null, look: undefined, movedAt: performance.now(),
                   saved: { position: position.clone(), target: this.controls.target.clone(), fov } };
@@ -703,6 +721,7 @@ export class Viewer {
    */
   assemble({ onStage, onEnd }) {
     this._endAssembly("skip");
+    this.spot.clear();
     this._endFlight();
     this.exitWalk();
     this.open = setAll(this.data, this.c, false);
@@ -742,7 +761,7 @@ export class Viewer {
   skipAssembly() { this._endAssembly("skip"); }
 
   /** The customer moved the camera: stop steering it, keep assembling. */
-  _releaseCamera() { if (this.run) this.run.camera = null; }
+  _releaseCamera() { if (this.run) this.run.camera = null; this.spot.release(); }
 
   _assemblyFrame(now) {
     const run = this.run, t = Math.max(0, now - run.start);
@@ -794,6 +813,7 @@ export class Viewer {
     this._endAssembly("skip");
     this._endFlight();
     this.exitWalk();
+    this.spot.clear();
     const still = () => this._withoutCat(() => this._snapshot(width, height, options));
     if (!this.contents) return still();
     // What the customer owns is private: the picture shows the usual sample clothes.
@@ -805,6 +825,7 @@ export class Viewer {
 
   _snapshot(width, height, { background = "#faf8f5", ink = "#2f5d50" } = {}) {
     this._endAssembly("skip");  // a still shows the finished wardrobe
+    this.spot.clear();  // and no highlight, with every wall and door in place
     this.exitWalk();
     const r = this.renderer, prevHour = this.hour, prevSky = this.skyOn, prevSize = r.getSize(new THREE.Vector2()), prevRatio = r.getPixelRatio(), prevMode = this.mode;
     const hidden = [...(this.reachView ? [this.reachView.group] : []), this.grid, this.selFill, this.selMat, this.badMat, this.badLine];
@@ -1274,7 +1295,8 @@ export class Viewer {
         return this.onCellClick({ wall: this.catSpot.wall, cell: this.catSpot.cell });
       }
       // Inside the closet a click walks or picks a cell; doors and drawers stay as they are (see _partAt).
-      const hit = ray.intersectObjects([...(this.hits || []), ...(this.walk ? [this.floor] : [])], false)[0], met = this._partAt(ray);
+      const hit = ray.intersectObjects([...(this.hits || []).filter((h) => h.parent.visible),  // not a wall hidden while Noa points
+        ...(this.walk ? [this.floor] : [])], false)[0], met = this._partAt(ray);
       if (hit?.object === this.floor) { this.walk.goal = { x: hit.point.x, z: hit.point.z }; return; }
       if (met) this.touch(met.part, met.point);
       // A drawer or a hinged door belongs to its own cell; everything else selects the cell under the pointer, as before.
@@ -1341,6 +1363,7 @@ export class Viewer {
         if (this.reachView) this.reachView.body.position.y = this.lift;
       }
       if (this.catCell) this._stepCat(Math.min(dt, 0.1));
+      this.spot.tick(now);
       if (this.sky.group.visible && !REDUCED()) this.sky.float(now);
       if (this.walk) this._walkFrame(now, Math.min(dt, 0.1)); else this.controls.update();
       this.renderer.render(this.scene, this.camera);
