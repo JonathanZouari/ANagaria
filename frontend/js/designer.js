@@ -7,7 +7,9 @@ import { MAX_CM, MIN_CM, parseHeight, reachList, reachOf, reachText, tooHigh } f
 import { suggestionsFor } from "./suggestions.js";
 import { announce, authModal, esc, LOGO, modal, money, mountA11y, specRows, specTable, toast } from "./ui.js";
 import { maybeStartTour, startTour } from "./tour.js";
+import { cellParts, touchText } from "./openings.js";
 import { saveImage } from "./share-image.js";
+import { createSounds, soundsOf } from "./sounds.js";
 import { Viewer } from "./viewer3d.js";
 
 const params = new URLSearchParams(location.search);
@@ -18,6 +20,9 @@ let S = { view: null, options: null, step: Number(params.get("step")) || 1, visi
           mode: "wood", doorsOpen: true, clothes: true, hour: NOON, dayHour: NOON, sky: false, order: null, materials: {} };
 const set = (patch) => { S = { ...S, ...patch }; render(); };
 
+const sounds = createSounds();  // off on every visit, until the user turns it on
+let spark = true;  // sparks and the whispering drawer (task 22); the hall around a walking visitor is `magic`
+try { spark = localStorage.getItem("magic") !== "off"; } catch { /* private mode: the default */ }
 let viewer, chat, queue = Promise.resolve();
 
 // ---------- server state ----------
@@ -57,7 +62,8 @@ async function start() {
     history.replaceState(null, "", `?${next}`);
   }
   const visited = new Set(view.version > 1 || params.get("step") ? [1, 2, 3, 4] : [1]);
-  viewer = new Viewer($(".stage"), { onCellClick: (cell) => set({ selected: cell, step: 2, visited: new Set([...S.visited, 2]) }) });
+  viewer = new Viewer($(".stage"), { onCellClick: (cell) => set({ selected: cell, step: 2, visited: new Set([...S.visited, 2]) }), onTouch,
+    onMove: (move) => soundsOf(move).forEach((name) => sounds.play(name, move.size)) });
   viewer.setMaterials(options.materials);
   S = { ...S, options, view, visited, materials: Object.fromEntries(options.materials.map((m) => [m.code, m.name])) };
   chat = createChat($("#chat"), {
@@ -118,8 +124,13 @@ function render() {
   if (!orderMode) $("#head-actions").insertAdjacentHTML("beforeend", ` <button class="btn sm" data-act="share">שיתוף</button>`);
 
   const quote = view.quote;
+  // The picture first: the panel's buttons say what is open in it.
+  viewer.update(view.data, S.options.constraints, { selected: S.selected, mode: S.mode, doorsOpen: S.doorsOpen, clothes: S.clothes, hour: S.hour, sky: S.sky,
+    magic: spark, seed: String(view.id), badCells: view.issues.filter((i) => i.cell != null).map((i) => [i.wall, i.cell]) });
+  S.doorsOpen = viewer.doorsOpen ?? S.doorsOpen;
   $("#panel").innerHTML = renderStep(step, { data: view.data, c: S.options.constraints, options: S.options, selected: S.selected,
-    issues: view.issues, quote, materials: S.materials, locked, admin: auth.user?.role === "admin", orderMode, order: S.order });
+    issues: view.issues, quote, materials: S.materials, locked,
+    peek: cellOf() ? cellParts(viewer.open, view.data, S.options.constraints, S.selected.wall, S.selected.cell) : null, admin: auth.user?.role === "admin", orderMode, order: S.order });
   $("#price").innerHTML = renderPrice(quote, step);
   $("#issues").innerHTML = view.issues.map((iss, i) => `<div class="issue-card"><p><strong>לא ניתן לייצר כך:</strong> ${esc(iss.message)}</p>
       ${iss.fix && !locked ? `<button class="btn primary sm" data-fix="${i}">${esc(iss.fix.label)}</button>` : ""}</div>`).join("");
@@ -132,10 +143,10 @@ function render() {
   $("#day-bar").hidden = lines;
   if (lines) stopDay();
   showHour();
-  viewer.update(view.data, S.options.constraints, { selected: S.selected, mode: S.mode, doorsOpen: S.doorsOpen, clothes: S.clothes, hour: S.hour, sky: S.sky,
-    badCells: view.issues.filter((i) => i.cell != null).map((i) => [i.wall, i.cell]) });
   showReach();
   if (viewer.walking) showMagic();
+  $("#sound-btn").setAttribute("aria-pressed", String(sounds.on));
+  $("#spark-btn").setAttribute("aria-pressed", String(spark));
   describe(view);
   announcePrice(quote);
   chat.refresh();
@@ -145,6 +156,15 @@ function render() {
 // ---------- actions ----------
 
 const cellOf = () => S.selected && S.view.data.walls[S.selected.wall]?.cells[S.selected.cell];
+
+/** One door or drawer was opened or closed, by a click in the picture or by a button in the panel. */
+function onTouch(result) {
+  const text = touchText(S.view.data, result);
+  if (result.block) sounds.play("blocked");
+  if (result.block || result.whisper) toast(text, 5000);  // read aloud too
+  else announce(text);
+  render();
+}
 const goStep = (n) => { set({ step: n, visited: new Set([...S.visited, n]) }); announce(`שלב ${n} מתוך 4: ${STEPS[n - 1]}`); };
 
 async function ensureUser(reason) {
@@ -247,6 +267,11 @@ document.addEventListener("click", (e) => {
     case "cell": return set({ selected: { wall: Number(t.dataset.wall), cell: Number(t.dataset.cell) } });
     case "kind": return cell && change("update_cell", { ...S.selected, kind: v });
     case "count": return cell && change("update_cell", { ...S.selected, [t.dataset.field]: cell[t.dataset.field] + Number(t.dataset.delta) });
+    case "peek": {
+      if (!cell) return;
+      const [kind, index] = v.split(":");
+      return viewer.touch({ kind, wall: S.selected.wall, cell: S.selected.cell, index: Number(index) });
+    }
     case "material": return change("set_appearance", { material: v });
     case "doors": return change("set_appearance", { doors: v });
     case "handle": return change("set_appearance", { handle: v });
@@ -276,7 +301,8 @@ $("#build-btn").addEventListener("click", () => {
   if (viewer.assembling) return viewer.skipAssembly();
   const btn = $("#build-btn"), caption = $("#build-stage"), walls = S.view.data.walls.length;
   S = { ...S, doorsOpen: true };  // the assembly always ends with the doors open
-  $("#doors-btn").textContent = "סגירת דלתות";
+  viewer.setDoors(true);
+  render();                       // so the panel's buttons already say what they will do then
   btn.textContent = "דילוג";
   caption.hidden = false;
   const kinds = viewer.assemble({
@@ -289,6 +315,16 @@ $("#build-btn").addEventListener("click", () => {
     },
   });
   announce(`ההרכבה התחילה: ${kinds.map((k) => STAGES[k]).join(", ")}`);
+});
+$("#sound-btn").addEventListener("click", () => {
+  const on = sounds.toggle();
+  $("#sound-btn").setAttribute("aria-pressed", String(on));
+  if (on) sounds.play("drawer-close");  // so the user hears what was turned on
+});
+$("#spark-btn").addEventListener("click", () => {
+  spark = !spark;
+  try { localStorage.setItem("magic", spark ? "on" : "off"); } catch { /* private mode: until the page closes */ }
+  render();
 });
 
 // "Walk inside" a walk-in closet: display only, the design itself does not change.
@@ -321,6 +357,7 @@ function enterWalk() {
     viewer.setDoors(open);
     $("#doors-btn").textContent = open ? "סגירת דלתות" : "פתיחת דלתות";
   };
+  const was = { open: viewer.open, version: S.view.version };
   if (reopen) doors(false);
   const ui = (inside) => {
     $(".stage").classList.toggle("walking", inside);
@@ -342,7 +379,10 @@ function enterWalk() {
     onExit: (reason) => {
       const inside = $("#walk-pad").contains(document.activeElement) || [$(".stage"), $("#magic-btn")].includes(document.activeElement);  // what is about to be hidden
       ui(false);
-      if (reopen) doors(true);
+      if (reopen) {
+        doors(true);
+        if (S.view.version === was.version) { viewer.restore(was.open); render(); }  // also the doors that were closed one by one
+      }
       if (inside) btn.focus();
       if (reason === "update") toast("יצאתם מהחדר, כי אין בעיצוב החדש מקום לעמוד בו");
       else announce("יצאתם מחדר הארונות");
@@ -489,7 +529,7 @@ $("#reach-btn").addEventListener("click", () => {
   $("#reach").hidden = !open;
   $("#reach-btn").setAttribute("aria-expanded", String(open));
   reachFramed = false;
-  if (open && !S.doorsOpen) { S = { ...S, doorsOpen: true }; viewer.setDoors(true); render(); }  // closed doors would hide the marks
+  if (open) { S = { ...S, doorsOpen: true }; viewer.setDoors(true); render(); }  // closed doors would hide the marks
   showReach();
   if (open) reachCm.focus();
 });

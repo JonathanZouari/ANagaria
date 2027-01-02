@@ -39,6 +39,9 @@ body.designer { height: 100vh; overflow: hidden; display: grid; grid-template-ro
 .editor { border: 1px solid var(--ln); border-radius: var(--r-tile); padding: 14px; margin-top: 14px; display: grid; gap: 12px; }
 .editor .row { display: flex; justify-content: space-between; align-items: center; }
 
+.peek { display: grid; gap: 8px; border-top: 1px solid var(--ln); padding-top: 10px; }
+.peek p { margin: 0; }
+
 .stage { flex: 1; position: relative; background: var(--stage); min-width: 0; container-type: inline-size; }
 .stage canvas { display: block; }
 /* Tools, then the text description below them however many rows the tools take. Gaps let drags reach the 3D view. */
@@ -53,6 +56,12 @@ body.designer { height: 100vh; overflow: hidden; display: grid; grid-template-ro
 /* The night background is dark in both themes, so what sits on it needs light colours (WCAG 1.4.3, 1.4.11). */
 .stage.night .hint { color: #d8cfc2; }
 :is(.stage.night, .stage.enchanted) .tools .btn:is([aria-pressed="true"], [aria-expanded="true"]), .stage.night .tools .btn:not(.primary) { border-color: #d8cfc2; }
+@media (max-width: 600px) {  /* one row that scrolls sideways, so the tools do not cover the picture */
+  .stage-top { justify-items: stretch; }
+  .stage-top > :not(.tools) { justify-self: start; }
+  .stage .tools { flex-wrap: nowrap; overflow-x: auto; padding: 4px; }
+  .stage .tools > * { flex: none; }
+}
 .stage.night:focus-visible, .stage.night :focus-visible { outline-color: #d6a56c; }
 /* The hall mixes dark stone, light wood and white buttons, so the focus ring is dark next to the button and light around it. */
 .stage.enchanted:focus-visible, .stage.enchanted :focus-visible { outline-color: #1f1d1a; }
@@ -69,7 +78,7 @@ body.designer { height: 100vh; overflow: hidden; display: grid; grid-template-ro
 .build-stage[hidden] { display: none; }
 /* Walking inside: only the tools that make sense there, and buttons for those who do not drag. */
 #walk-btn[hidden], #magic-btn[hidden], .walk-pad[hidden] { display: none; }
-.stage.walking :is(#build-btn, #fit-btn, #photo-btn, #reach-btn, .reach) { display: none; }
+.stage.walking :is(#build-btn, #fit-btn, #photo-btn, #reach-btn, #spark-btn, .reach) { display: none; }
 .walk-pad { pointer-events: auto; justify-self: end; display: grid; grid-template-columns: repeat(3, 48px); gap: 6px; }
 .walk-pad button { width: 48px; height: 48px; border: 1px solid var(--ctl); border-radius: var(--r-tile); background: var(--bg); color: var(--ink);
                    font-size: 18px; line-height: 1; cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none; }

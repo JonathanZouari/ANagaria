@@ -10,6 +10,8 @@ import { lightAt, NOON } from "./daylight.js";
 import { cellHeights, cellWidth, doorCount, hasRail } from "./geometry.js";
 import { reachOf, STOOL_CM, tooHigh } from "./reach.js";
 import { buildSky } from "./sky.js";
+import { anyDoor, doorKey, drawerKey, pullOut, setAll, sync, toggleDoor, toggleDrawer, whisperingDrawer } from "./openings.js";
+import { buildWhisper, Sparks } from "./sparks.js";
 import { clearance, EYE, floorPlan, settle, walk } from "./walk.js";
 
 const PART_KINDS = ["body", "dividers", "shelves", "drawers", "doors"];  // the order a wall is assembled in
@@ -26,6 +28,7 @@ const WALK = {
   up: { pitch: 1, step: 0.2, speed: 0.9 }, down: { pitch: -1, step: 0.2, speed: 0.9 },
 };
 const WALK_IN_MS = 900, LOOK_MS = 350, REPEAT_MS = 350, MAX_PITCH = 1.2;
+const SWING = { door: 0.7, drawer: 0.5, wave: 0.13 };  // seconds: a door, a drawer, and the delay between doors that open one after another
 const clamp01 = (t) => Math.max(0, Math.min(1, t));
 const ease = (t) => 1 - Math.pow(1 - t, 3); // close to cubic-bezier(.2,.7,.2,1)
 
@@ -145,13 +148,18 @@ class Quads {
 }
 
 export class Viewer {
-  constructor(container, { onCellClick }) {
+  /** With onTouch, a click on one door or drawer moves only it (task 22). onMove says when a part starts to move or shuts. */
+  constructor(container, { onCellClick, onTouch = null, onMove = () => {} }) {
     this.container = container;
     this.onCellClick = onCellClick;
+    this.onTouch = onTouch;
+    this.onMove = onMove;
     this.materials = {};
     this.mode = "wood";
-    this.doorT = 1;
-    this.doorTarget = 1;
+    this.open = null;         // which doors and drawers are open (openings.js)
+    this.motion = new Map();  // where each of them is now, by key; survives a rebuild
+    this.movers = [];
+    this.magic = true;
     this.clothesOn = true;
     this.hour = this.hourTarget = NOON;  // see daylight.js; noon is the regular lighting
     this.hourSpeed = 0;
@@ -200,6 +208,8 @@ export class Viewer {
     this.scene.add(this.floor);
     this.root = new THREE.Group();
     this.scene.add(this.root);
+    this.sparks = new Sparks();
+    this.scene.add(this.sparks.group);
 
     this.lineMat = new THREE.LineBasicMaterial({ color: css("--ink") });
     this.dashMat = new THREE.LineDashedMaterial({ color: css("--ink"), dashSize: 0.03, gapSize: 0.02 });
@@ -237,17 +247,21 @@ export class Viewer {
     }));
   }
 
-  update(data, c, { selected = null, badCells = [], mode = this.mode, doorsOpen = true, clothes = this.clothesOn, hour = NOON, sky = false } = {}) {
+  update(data, c, { selected = null, badCells = [], mode = this.mode, doorsOpen = true, clothes = this.clothesOn, hour = NOON, sky = false,
+                    magic = this.magic, seed = "" } = {}) {
     this._endAssembly("update");  // an edit always wins over a running assembly
     this.data = data;
     this.c = c;
     this.mode = mode;
     this.clothesOn = clothes;
-    this.doorTarget = doorsOpen ? 1 : 0;
+    this.magic = magic;
+    if (this.open && this.open.kind !== data.doors) this.motion.clear();  // other doors: nothing to continue from
+    this.open = sync(this.open, data, c, doorsOpen);  // doorsOpen is only for doors that are new here; setDoors moves the others
+    this.whisperKey = magic && this.onTouch ? whisperingDrawer(data, c, seed) : null;
     this.skyOn = sky;
     this.setHour(hour);
     this._dispose();
-    this.doors = [];
+    this.movers = [];  // doors and drawers: { key, wall, kind, size, obj, apply }
     this.hits = [];
     this.parts = [];  // { kind, wall, objs } in build order, for the assembly animation
     this.marks = [];  // selection and problem highlights, hidden while assembling
@@ -265,15 +279,86 @@ export class Viewer {
     const key = `${data.category}:${data.walls.length}`;
     if (this.walk) this._replanWalk(key !== this.structureKey);
     if (key !== this.structureKey) { this.structureKey = key; this.fit(); }
+    this.solids = [];  // what a click can meet
+    this.root.traverse((o) => { if (o.isMesh && o.userData.solid) this.solids.push(o); });
+    this._retarget();
     this._animateDoors(false);  // place rebuilt doors at the current animation point
   }
 
+  /** Is any door open? null when the design has no doors. */
+  get doorsOpen() { return this.open?.doors.some((w) => w.length) ? anyDoor(this.open) : null; }
+
+  /** Open or close all the doors. Where single doors can be touched they open one after another, like a wave. */
   setDoors(open) {
-    this.doorTarget = open ? 1 : 0;
-    if (REDUCED()) this.doorT = this.doorTarget;
+    this._endAssembly("skip");
+    this.open = setAll(this.data, this.c, open);
+    this._retarget(this.onTouch && this.magic ? SWING.wave : 0);
     if (this.walk) this._settleWalk();
   }
 
+  /** Put the doors and drawers back the way an earlier `this.open` had them. */
+  restore(state) {
+    this.open = state;
+    this._retarget();
+  }
+
+  /** Open or close one part: { kind: "door", wall, index } or { kind: "drawer", wall, cell, index }. `point` is where it was touched. */
+  touch(part, point = null) {
+    this._endAssembly("skip");
+    const { kind, wall, cell, index } = part, before = this.open;
+    const { state, opened, block = null } = kind === "door" ? toggleDoor(before, this.data, this.c, wall, index)
+      : toggleDrawer(before, this.data, this.c, wall, cell, index);
+    this.open = state;
+    const key = kind === "door" ? doorKey(wall, index) : drawerKey(wall, cell, index), mover = this.movers.find((m) => m.key === key);
+    if (this.magic && !block && mover && !REDUCED() && this.mode !== "lines") {
+      this.sparks.burst(point || new THREE.Box3().setFromObject(mover.obj).getCenter(new THREE.Vector3()));
+    }
+    this._retarget();
+    if (this.walk) this._settleWalk();
+    this.onTouch?.({ ...part, opened, block, whisper: opened && this._whispers(key),
+                     shut: [...before.drawers].filter((k) => k !== key && !state.drawers.has(k)).length });
+  }
+
+  /** Send every door and drawer towards its place in this.open; `wave` delays each door a little more than the one before it. */
+  _retarget(wave = 0) {
+    const still = REDUCED(), keys = new Set(this.movers.map((m) => m.key));
+    [...this.motion.keys()].forEach((k) => { if (!keys.has(k)) this.motion.delete(k); });
+    let turn = 0;
+    this.movers.forEach((m) => {
+      const to = m.kind === "drawer" ? Number(this.open.drawers.has(m.key)) : this.open.doors[m.wall][m.index];
+      const now = this.motion.get(m.key);
+      if (!now) return this.motion.set(m.key, { value: to, from: to, to, k: 1, wait: 0 });
+      if (now.to === to) return;
+      Object.assign(now, { from: now.value, to, k: 0, wait: wave * turn++ });
+      if (still) this._emit(m, now, to === 0);
+    });
+    if (still) this._animateDoors(true);
+  }
+
+  _emit(m, { to }, shut = false) {
+    this.onMove({ kind: m.kind, sliding: this.data.doors === "sliding", opening: to !== 0, shut, size: m.size, whisper: to !== 0 && this._whispers(m.key) });
+  }
+
+  /** Is this the enchanted drawer, in a view that shows its light? */
+  _whispers(key) { return key === this.whisperKey && this.mode !== "lines"; }
+
+  /** Move what is on its way. A drawer waits for the doors of its wall and for a drawer that
+   *  goes in on another wall (they may share a corner), and a door waits for a drawer that is going in. */
+  _stepMotion(dt) {
+    const at = (m) => this.motion.get(m.key), moving = this.movers.filter((m) => at(m).k < 1);
+    if (!moving.length) return;
+    moving.forEach((m) => {
+      const s = at(m), other = moving.filter((o) => o.wall === m.wall && o.kind !== m.kind);
+      const goingIn = (o) => o.kind === "drawer" && at(o).to === 0;
+      if (s.k === 0 && (m.kind === "drawer" ? s.to === 1 && (other.length || moving.some((o) => o.wall !== m.wall && goingIn(o))) : other.some(goingIn))) return;
+      if ((s.wait -= dt) > 0) return;
+      if (s.k === 0) this._emit(m, s);
+      s.k = Math.min(1, s.k + dt / SWING[m.kind]);
+      s.value = s.k === 1 ? s.to : s.from + (s.to - s.from) * ease(s.k);
+      if (s.k === 1 && s.to === 0) this._emit(m, s, true);
+    });
+    this._animateDoors(false);
+  }
   /** Move the light to an hour (daylight.js). `instant` for the automatic day, which already moves in small steps. */
   setHour(hour, { instant = false } = {}) {
     if (hour === this.hourTarget && !instant) return;
@@ -364,7 +449,7 @@ export class Viewer {
 
   get walking() { return !!this.walk; }
 
-  _floorPlan() { return floorPlan(this.data, this.c, this.doorTarget === 1); }
+  _floorPlan() { return floorPlan(this.data, this.c, this.doorsOpen === true); }
 
   /** False when two facing walls leave no room to stand between them. */
   canWalk() { return this.data?.category === "walkin" && floorPlan(this.data, this.c).fits; }
@@ -528,7 +613,8 @@ export class Viewer {
   assemble({ onStage, onEnd }) {
     this._endAssembly("skip");
     this.exitWalk();
-    this.doorT = this.doorTarget = 0;
+    this.open = setAll(this.data, this.c, false);
+    this._retarget();
     this._animateDoors(true);
     const order = ({ kind, wall }) => wall * PART_KINDS.length + PART_KINDS.indexOf(kind);
     const stages = [];
@@ -537,7 +623,7 @@ export class Viewer {
       if (last && last.kind === part.kind && last.wall === part.wall) last.parts.push(part);
       else stages.push({ kind: part.kind, wall: part.wall, parts: [part] });
     });
-    const buildMs = ASSEMBLY.ms - (this.doors.length ? ASSEMBLY.doorsMs : 0), slot = buildMs / stages.length;
+    const buildMs = ASSEMBLY.ms - (this.movers.some((m) => m.kind === "door") ? ASSEMBLY.doorsMs : 0), slot = buildMs / stages.length;
     const pieces = stages.flatMap((stage, si) => stage.parts.map(({ objs }, i) => {
       stage.at = si * slot;
       const skins = [];  // materials are shared between pieces, so each piece fades with its own copies
@@ -583,7 +669,7 @@ export class Viewer {
       this.controls.target.lerpVectors(from.target, to.target, k);
     }
     this._moved();
-    if (t >= run.buildMs) this.doorTarget = 1;
+    if (t >= run.buildMs && !run.opened) { run.opened = true; this.open = setAll(this.data, this.c, true); this._retarget(); }
     const stage = run.stages.findLast((s) => t >= s.at);
     if (stage !== run.stage) { run.stage = stage; run.onStage({ kind: stage.kind, wall: stage.wall }); }
   }
@@ -604,7 +690,8 @@ export class Viewer {
     this.marks.forEach((m) => { m.visible = true; });
     if (this.reachView) this.reachView.marks.visible = true;
     this._applyClothes();
-    this.doorT = this.doorTarget = 1;
+    this.open = setAll(this.data, this.c, true);
+    this._retarget();
     this._animateDoors(true);
     run.onEnd(reason);
   }
@@ -623,6 +710,7 @@ export class Viewer {
     this.hour = NOON;          // the card is always light
     this.skyOn = false;
     this._animateDoors(true);  // a still never catches doors mid-swing; also resets the lights, so set the colours after it
+    this._drawersIn(true);     // the card shows the wardrobe itself: drawers in, no sparks
     this.scene.background = new THREE.Color(background);
     this.dimMat.color.set(ink);
 
@@ -673,6 +761,7 @@ export class Viewer {
       r.setSize(prevSize.x, prevSize.y, false);
       hidden.forEach((o, i) => { o.visible = prevVisible[i]; });
       this.dimMat.color.setHex(prevDim);
+      this._drawersIn(false);
       this.hour = prevHour;
       this.skyOn = prevSky;
       this.mode = prevMode;
@@ -737,8 +826,7 @@ export class Viewer {
       let y = p;
       for (let d = 0; d < cell.drawers; d++) {
         const dh = M(c.drawer_height);
-        part("drawers", this._box(iw - 0.004, dh - 0.006, p, mat.body, cx, y + dh / 2, D - p / 2 - 0.02, g),
-          this._box(iw * 0.3, 0.012, 0.012, this.black, cx, y + dh * 0.75, D - 0.02 + 0.004, g));
+        part("drawers", this._drawer({ wall: wi, cell: ci, index: d }, { iw, dh, D, p, cx, y, mat, pull: M(pullOut(data.depth)) }, g));
         y += dh;
       }
       let floor = y;
@@ -833,6 +921,41 @@ export class Viewer {
     }
   }
 
+  /** One drawer: its front and handle, and the box behind them, which is only there while the drawer is out. */
+  _drawer(at, { iw, dh, D, p, cx, y, mat, pull }, g) {
+    const drawer = new THREE.Group(), box = new THREE.Group(), key = drawerKey(at.wall, at.cell, at.index);
+    drawer.userData.touch = { kind: "drawer", ...at };
+    drawer.position.x = cx;
+    this._box(iw - 0.004, dh - 0.006, p, mat.body, 0, y + dh / 2, D - p / 2 - 0.02, drawer);
+    this._box(iw * 0.3, 0.012, 0.012, this.black, 0, y + dh * 0.75, D - 0.02 + 0.004, drawer);
+    const w = iw - 0.03, t = 0.012, back = 0.04, len = D - 0.02 - p - back, mid = back + len / 2, h = dh * 0.68, low = y + 0.012;
+    this._box(w, t, len, mat.dark, 0, low + t / 2, mid, box);
+    [-1, 1].forEach((side) => this._box(t, h, len, mat.body, (side * (w - t)) / 2, low + h / 2, mid, box));
+    this._box(w - 2 * t, h, t, mat.body, 0, low + h / 2, back + t / 2, box);
+    let whisper = null;
+    if (key === this.whisperKey) {
+      whisper = buildWhisper(w - 2 * t, len - t);
+      whisper.group.position.set(0, low + t, mid);
+      whisper.group.userData.magic = true;
+      box.add(whisper.group);
+    } else {  // folded things, hidden together with the other clothes
+      const pile = new THREE.Group(), n = Math.max(1, Math.floor(w / 0.28)), step = (w - 2 * t) / n;
+      pile.userData.clothes = true;
+      for (let i = 0; i < n * 2; i++) {
+        const high = Math.min(h * 0.75, 0.05 + ((at.index + i) % 3) * 0.025);
+        const cloth = new THREE.Mesh(new THREE.BoxGeometry(step - 0.03, high, len / 2 - 0.05), this.cloth[(at.index + at.cell + i) % this.cloth.length]);
+        cloth.position.set(-w / 2 + t + step * ((i % n) + 0.5), low + t + high / 2, mid + (i < n ? -1 : 1) * (len / 4));
+        pile.add(cloth);
+      }
+      box.add(pile);
+    }
+    drawer.add(box);
+    g.add(drawer);
+    const apply = (v) => { drawer.position.z = pull * v; box.visible = v > 0.001; whisper?.pose(v, 0); };
+    this.movers.push({ key, wall: at.wall, kind: "drawer", size: iw * dh, obj: drawer.children[0], apply, whisper });
+    return drawer;
+  }
+
   _doors(data, wall, wi, c, mat, g, W, H, D, p) {
     const count = doorCount(wall, data.doors, c);
     if (!count) return;
@@ -850,14 +973,18 @@ export class Viewer {
       const cw = W / count;
       for (let i = 0; i < count; i++) {
         const leftHinge = i % 2 === 0;
+        // A door hinged between two cells stops at a right angle: further on it would stand in the way of its neighbour's drawers.
+        const swing = THREE.MathUtils.degToRad(i === 0 || (i === count - 1 && !leftHinge) ? 100 : 90);
         const pivot = new THREE.Group();
         pivot.position.set(leftHinge ? i * cw : (i + 1) * cw, H / 2, D + p / 2);
         const door = this._box(cw - 0.003, H - 0.004, p, i === mirrorAt ? this.mirror : mat.body, (leftHinge ? 1 : -1) * cw / 2, 0, 0, pivot);
         door.userData.door = true;
         addHandle(door, (leftHinge ? 1 : -1) * (cw / 2 - 0.05));
+        pivot.userData.touch = { kind: "door", wall: wi, index: i };
         g.add(pivot);
         this.parts.push({ kind: "doors", wall: wi, objs: [pivot] });
-        this.doors.push((t) => { pivot.rotation.y = (leftHinge ? -1 : 1) * t * THREE.MathUtils.degToRad(100); });
+        this.movers.push({ key: doorKey(wi, i), wall: wi, index: i, kind: "door", size: cw * H, obj: door,
+                           apply: (t) => { pivot.rotation.y = (leftHinge ? -1 : 1) * t * swing; } });
       }
     } else {
       const pw = W / count + 0.02;
@@ -867,8 +994,9 @@ export class Viewer {
         door.userData.door = true;
         this.parts.push({ kind: "doors", wall: wi, objs: [door] });
         addHandle(door, (i % 2 ? -1 : 1) * (pw / 2 - 0.04));
-        const shift = front ? -(W / count) : 0;
-        this.doors.push((t) => { door.position.x = baseX + shift * t; });
+        door.userData.touch = { kind: "door", wall: wi, index: i };
+        this.movers.push({ key: doorKey(wi, i), wall: wi, index: i, kind: "door", size: pw * H, obj: door,
+                           apply: (slots) => { door.position.x = baseX + slots * (W / count); } });
       }
     }
   }
@@ -923,6 +1051,7 @@ export class Viewer {
     // Shared materials: restore visibility for the wood view.
     if (!lines) Object.values(this.materials).forEach((m) => { m.body.visible = m.dark.visible = true; });
     [this.metal, this.black, this.brass, this.mirror].forEach((m) => { m.visible = !lines; });
+    this.root.traverse((o) => { if (o.userData.magic) o.visible = !lines; });
     this._applyClothes();
     this._applyLight();
     this._applyWalk();
@@ -932,7 +1061,8 @@ export class Viewer {
   _applyLight() {
     const lines = this.mode === "lines", hour = lines ? NOON : this.hour;  // the line drawing has no lighting
     const light = lightAt(hour), night = light.night;
-    const open = this.doors?.length ? THREE.MathUtils.smoothstep(this.doorT, 0.1, 1) : 1;
+    const doors = this.movers.filter((m) => m.kind === "door").map((m) => Math.abs(this.motion.get(m.key)?.value ?? 0));
+    const open = doors.length ? THREE.MathUtils.smoothstep(Math.min(1, Math.max(...doors)), 0.1, 1) : 1;  // closed doors hide what is behind them
     const tint = rgb(light.tintColor).multiplyScalar(this.dayStage.getHSL({}).l < 0.3 ? 0.16 : 1);  // the dark theme keeps a dark stage
     this.scene.background = this.dayStage.clone().lerp(tint, light.tint).lerp(new THREE.Color(NIGHT.stage), night);
     const magic = !!this.walk && this.enchanted && !lines;  // inside the enchanted hall
@@ -969,6 +1099,7 @@ export class Viewer {
   }
 
   _dispose() {
+    this.movers.forEach((m) => m.whisper?.dispose());
     this.root.traverse((o) => {
       o.geometry?.dispose();
       if (o.isCSS2DObject) o.element.remove();
@@ -980,7 +1111,12 @@ export class Viewer {
 
   _bindPointer() {
     const el = this.renderer.domElement, ray = new THREE.Raycaster(), v = new THREE.Vector2();
-    let down = null, drag = null;  // drag: the pointer that turns the head while walking inside
+    let down = null, hover = 0, drag = null;  // drag: the pointer that turns the head while walking inside
+    const aim = (e) => {
+      const r = el.getBoundingClientRect();
+      v.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+      ray.setFromCamera(v, this.camera);
+    };
     el.addEventListener("pointerdown", (e) => {
       down = [e.clientX, e.clientY];
       if (!this.walk || drag || e.button !== 0) return;
@@ -1007,20 +1143,45 @@ export class Viewer {
       w.owed[dir] = Math.min(1, (w.owed[dir] || 0) + Math.min(0.3, Math.abs(e.deltaY) / 300));
     }, { passive: false });
     el.addEventListener("pointerup", (e) => {
-      if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 5) return;
-      const r = el.getBoundingClientRect();
-      v.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
-      ray.setFromCamera(v, this.camera);
-      const hit = ray.intersectObjects([...(this.hits || []), ...(this.walk ? [this.floor] : [])], false)[0];
-      if (hit?.object === this.floor) this.walk.goal = { x: hit.point.x, z: hit.point.z };
-      else if (hit) this.onCellClick(hit.object.userData.cell);
+      const from = down;
+      down = null;
+      if (!from || e.button !== 0 || Math.hypot(e.clientX - from[0], e.clientY - from[1]) > 5) return;
+      aim(e);
+      // Inside the closet a click walks or picks a cell; doors and drawers stay as they are (see _partAt).
+      const hit = ray.intersectObjects([...(this.hits || []), ...(this.walk ? [this.floor] : [])], false)[0], met = this._partAt(ray);
+      if (hit?.object === this.floor) { this.walk.goal = { x: hit.point.x, z: hit.point.z }; return; }
+      if (met) this.touch(met.part, met.point);
+      // A drawer or a hinged door belongs to its own cell; everything else selects the cell under the pointer, as before.
+      const own = met && (met.part.kind === "drawer" ? met.part.cell : this.data.doors === "hinged" ? met.part.index : null);
+      const cell = own != null ? { wall: met.part.wall, cell: own } : hit?.object.userData.cell;
+      if (cell) this.onCellClick(cell);
+    });
+    el.addEventListener("pointermove", (e) => {
+      if (!this.onTouch || e.pointerType !== "mouse" || e.buttons || hover) return;
+      hover = requestAnimationFrame(() => { hover = 0; aim(e); el.style.cursor = this._partAt(ray) ? "pointer" : ""; });
     });
   }
 
+  /** The door or drawer that a ray meets first, if nothing solid is in front of it. */
+  _partAt(ray) {
+    if (!this.onTouch || this.run || this.walk) return null;
+    const shown = (o) => { for (let k = o; k; k = k.parent) if (!k.visible) return false; return true; };
+    const met = ray.intersectObjects(this.solids || [], false).find((h) => shown(h.object));
+    for (let o = met?.object; o; o = o.parent) if (o.userData.touch) return { part: o.userData.touch, point: met.point };
+    return null;
+  }
+
+  /** Put every door and drawer where its animation is now; `instant` finishes the animations first. */
   _animateDoors(instant) {
-    if (instant || REDUCED()) this.doorT = this.doorTarget;
-    (this.doors || []).forEach((f) => f(ease(this.doorT)));
+    if (instant || REDUCED()) this.motion.forEach((s) => { s.value = s.to; s.k = 1; });
+    this.movers.forEach((m) => m.apply(this.motion.get(m.key).value));
     this._applyLight();
+  }
+
+  /** For the still image only: every drawer in and no sparks, without forgetting which ones are open. */
+  _drawersIn(on) {
+    this.sparks.group.visible = !on;
+    this.movers.forEach((m) => { if (m.kind === "drawer") m.apply(on ? 0 : this.motion.get(m.key).value); });
   }
 
   _resize() {
@@ -1039,11 +1200,9 @@ export class Viewer {
       const dt = (now - last) / 1000;
       last = now;
       if (this.run) this._assemblyFrame(now);
-      if (this.doorT !== this.doorTarget) {
-        const step = dt / 0.7;
-        this.doorT = this.doorTarget > this.doorT ? Math.min(1, this.doorT + step) : Math.max(0, this.doorT - step);
-        this._animateDoors(false);
-      }
+      this._stepMotion(dt);
+      this.sparks.step(dt);
+      if (!REDUCED()) this.movers.forEach((m) => m.whisper?.pose(this.motion.get(m.key).value, now / 1000));
       if (this.hour !== this.hourTarget) {
         const step = REDUCED() ? 24 : dt * this.hourSpeed;
         this.hour = this.hourTarget > this.hour ? Math.min(this.hourTarget, this.hour + step) : Math.max(this.hourTarget, this.hour - step);
