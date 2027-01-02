@@ -198,6 +198,20 @@ class AccessibilityRequest(Base):
     due_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
+class Reaction(Base):
+    """A friend's emoji on one cell of a shared design (task 31). `voter` is a hash of a random browser id."""
+    __tablename__ = "reactions"
+    __table_args__ = (UniqueConstraint("config_id", "voter", "wall", "cell"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    config_id: Mapped[str] = mapped_column(ForeignKey("configurations.id"), index=True)
+    version: Mapped[int] = mapped_column(Integer)
+    wall: Mapped[int] = mapped_column(Integer)
+    cell: Mapped[int] = mapped_column(Integer)
+    emoji: Mapped[str] = mapped_column(String(8))
+    voter: Mapped[str] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
 def audit(db, actor_id: int | None, action: str, resource: str, **meta) -> None:
     db.add(AuditEvent(actor_id=actor_id, action=action, resource=resource, meta=meta))
 

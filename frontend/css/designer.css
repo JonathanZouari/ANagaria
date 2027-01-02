@@ -273,3 +273,5 @@ html.a11y-calm .day-spark { display: none; }
   background-size: 90px 110px, 130px 70px; }
 .time-dust.on { animation: time-dust .6s ease-out; }
 @keyframes time-dust { from { opacity: .8; background-position: 0 0, 40px 20px; } to { opacity: 0; background-position: 0 40px, 40px 55px; } }
+.describe[hidden] { display: none; }
+.stage.past .cell-badge span { display: none; }  /* reactions belong to the present (task 30) */

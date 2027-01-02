@@ -15,6 +15,7 @@ import { createSounds, soundsOf } from "./sounds.js";
 import { setupSurprise } from "./surprise-ui.js";
 import { createTogether, takeInvite } from "./together.js";
 import { createTimeMachine } from "./timemachine.js";
+import { watchReactions } from "./reactions.js";
 import { Viewer } from "./viewer3d.js";
 import { MagicShow } from "./magic-show.js";
 import { parseCommand } from "./voice-commands.js";
@@ -161,6 +162,9 @@ async function start() {
     together.connect();
   }
   render();
+  if (!orderMode && !partner) watchReactions({ viewer, walls: () => S.view.data.walls.length,
+    load: () => api(`/configurations/${S.view.id}/reactions`, { configId: S.view.id }),
+    clear: () => api(`/configurations/${S.view.id}/reactions`, { method: "DELETE", configId: S.view.id }) });
   if (!orderMode && !view.locked && !partner) maybeStartTour();  // the tour introduces things a partner does not have
 }
 
@@ -203,6 +207,7 @@ function render() {
   const { view, step } = S;
   if (pack && pack.version !== view.version) pack = null;
   const past = timeMachine.data();  // an older version on screen: display only, the design stays as it is
+  $(".stage").classList.toggle("past", Boolean(past));
   const offer = !past && pack?.state === "offer" ? pack.plan : null;
   const locked = view.locked && !orderMode;
   $("#logo").innerHTML = LOGO;
