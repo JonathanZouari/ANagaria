@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>טטריס של נגרים · הנגריה</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;700&display=swap">
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/game.css">
+  <script src="js/prefs.js"></script>
+  <script src="js/env.js"></script>
+  <script type="module" src="js/game.js"></script>
+</head>
+<body>
+  <main class="wrap game">
+    <h1>טטריס של נגרים</h1>
+    <p>מניחים את כל חלקי הארון על לוחות עץ של <bdi>244×122</bdi> ס״מ, ומנסים לבזבז כמה שפחות. הנתונים לדוגמה.</p>
+    <details><summary>איך משחקים</summary>
+      <p>גוררים חלק אל לוח, או נוגעים בחלק ואז בלוח. במקלדת: בוחרים חלק ב־Enter, מזיזים בחצים (עם Shift בצעדים גדולים),
+        <kbd>R</kbd> מסובב, <kbd>Page Up</kbd> ו־<kbd>Page Down</kbd> עוברים לוח, Enter מניח, Escape מבטל ו־Delete מחזיר לרשימה.</p></details>
+    <div id="levels" class="row" role="group" aria-label="רמה"></div>
+    <p id="progress"></p>
+    <p id="best" class="muted"></p>
+    <h2 class="sr-only">החלקים</h2>
+    <div id="tray" class="row" role="group" aria-label="חלקים שמחכים"></div>
+    <div id="held-actions" class="row" role="group" aria-label="החלק שביד" hidden>
+      <button class="btn sm" type="button" data-act="rotate">סיבוב</button>
+      <button class="btn sm primary" type="button" data-act="place">הנחה</button>
+      <button class="btn sm" type="button" data-act="back">חזרה לרשימה</button>
+      <button class="btn sm" type="button" data-act="move" data-key="ArrowRight" aria-label="הזזה ימינה 5 ס״מ">→</button>
+      <button class="btn sm" type="button" data-act="move" data-key="ArrowLeft" aria-label="הזזה שמאלה 5 ס״מ">←</button>
+      <button class="btn sm" type="button" data-act="move" data-key="ArrowUp" aria-label="הזזה למעלה 5 ס״מ">↑</button>
+      <button class="btn sm" type="button" data-act="move" data-key="ArrowDown" aria-label="הזזה למטה 5 ס״מ">↓</button>
+      <button class="btn sm" type="button" data-act="board">לוח הבא</button>
+    </div>
+    <section id="result" aria-label="תוצאה" hidden></section>
+    <div id="boards" role="application" aria-label="לוחות העץ. בוחרים חלק ומזיזים אותו בחצים"></div>
+    <div class="row">
+      <button class="btn sm" type="button" id="restart">להתחיל את הרמה מחדש</button>
+      <label class="switch"><input type="checkbox" id="magic"> נסורת קסומה</label>
+    </div>
+  </main>
+</body>
+</html>

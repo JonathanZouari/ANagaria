@@ -1,6 +1,7 @@
 // Carpenter / admin: order inbox and professional review, customers, catalog, materials, price list, dimension limits.
 import { api, auth } from "./api.js";
 import { inRange, orderDate } from "./order-dates.js";
+import { codeForm, partView, stickersView } from "./parts-view.js";
 import { authModal, elevationSVG, esc, footer, header, LABELS, materialNames, money, priceLines, specRows, specTable, toast } from "./ui.js";
 
 header("admin");
@@ -91,7 +92,8 @@ async function cutlistView(id) {
   const mm = (v) => `<span class="num">${v ?? "—"}</span>`;
   view.innerHTML = `${back}${title}
     <p class="small">כללי מידות: גרסה ${r.constraints_version} · ${r.board_count} לוחות · שטח הגב ${(r.back_area_mm2 / 1e6).toFixed(2)} מ״ר (השטח שעליו חושב מחיר הגוף)</p>
-    <p class="no-print"><button class="btn primary" data-print>הדפסה / שמירה כ-PDF</button></p>
+    <p class="no-print"><button class="btn primary" data-print>הדפסה / שמירה כ-PDF</button>
+      <a class="btn" href="admin.html?order=${encodeURIComponent(id)}&cutlist=1&stickers=1">מדבקות QR</a></p>
     <table class="spec cut"><caption class="sr-only">לוחות</caption>
       <tr><th>חלק</th><th>חומר</th><th>עובי</th><th>אורך</th><th>רוחב</th><th>כמות</th></tr>
       ${r.boards.map((b) => `<tr><td>${esc(b.label)}</td><td>${mat(b)}</td><td>${mm(b.thickness)}</td><td>${mm(b.length)}</td>
@@ -102,8 +104,10 @@ async function cutlistView(id) {
       <tr><th>פריט</th><th>אורך</th><th>כמות</th></tr>
       ${r.hardware.map((h) => `<tr><td>${esc(h.label)}</td><td>${mm(h.length)}</td><td><strong>${h.qty}</strong></td></tr>`).join("")}
     </table>
-    <ul class="small" style="margin-top:16px">${r.notes.map((n) => `<li>${esc(n)}</li>`).join("")}</ul>`;
+    <ul class="small" style="margin-top:16px">${r.notes.map((n) => `<li>${esc(n)}</li>`).join("")}</ul>
+    <div id="by-code" class="no-print"></div>`;
   view.querySelector("[data-print]").addEventListener("click", () => print());
+  codeForm(view.querySelector("#by-code"), r);
 }
 
 // ---------- customers / catalog / materials ----------
@@ -239,6 +243,8 @@ async function boot() {
   tabs();
   names = await materialNames();
   try {
+    if (params.get("order") && params.get("part")) return await partView(view, params);
+    if (params.get("order") && params.get("stickers")) return await stickersView(view, params.get("order"));
     if (params.get("order") && params.get("cutlist")) return await cutlistView(params.get("order"));
     if (params.get("order")) return await orderDetail(params.get("order"));
     await { orders, customers, catalog, materials, pricing: () => rules("pricing"), constraints: () => rules("constraints"), accessibility }[tab]?.();

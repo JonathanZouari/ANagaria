@@ -27,6 +27,12 @@ async function axeViolations(page, { exclude = [] } = {}) {
   return violations.map((v) => `${v.impact} ${v.id}: ${v.help} → ${v.nodes.slice(0, 3).map((n) => n.target.join(" ")).join(" | ")}`);
 }
 
+/** Opens the designer's "more tools" menu, where the less frequent buttons live. */
+async function openTools(page) {
+  const more = page.locator("#more-btn");
+  if ((await more.getAttribute("aria-expanded")) !== "true") await more.click();
+}
+
 async function loginAsAdmin(page) {
   const res = await page.request.post(`${API}/api/v1/auth/login`, {
     data: { email: process.env.E2E_ADMIN_EMAIL, password: process.env.E2E_ADMIN_PASSWORD } });
@@ -35,4 +41,4 @@ async function loginAsAdmin(page) {
   await page.addInitScript(([t, u]) => { localStorage.setItem("token", t); localStorage.setItem("user", u); }, [token, JSON.stringify(user)]);
 }
 
-module.exports = { test, expect: base.expect, axeViolations, loginAsAdmin, API };
+module.exports = { test, expect: base.expect, axeViolations, loginAsAdmin, openTools, API };

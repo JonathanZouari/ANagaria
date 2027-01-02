@@ -1,0 +1,47 @@
+/* Task 34: stickers (A4, 3 × 8 labels) and the page a scanned sticker opens. */
+.view-title { font-size: 28px; margin-top: 8px; }
+.code-form, .stickers-bar { display: flex; gap: 12px; align-items: end; flex-wrap: wrap; margin-top: 16px; }
+.code-form .err { flex-basis: 100%; margin: 0; }
+
+.sheets { overflow-x: auto; }
+.sheet { width: 210mm; height: 296mm; display: grid; grid-template-columns: repeat(3, 70mm); grid-template-rows: repeat(8, 37mm);
+         direction: rtl; background: #fff; color: #000; margin: 16px 0; box-shadow: 0 0 0 1px var(--ln); }
+.sticker { box-sizing: border-box; padding: 2.5mm; display: flex; gap: 2mm; align-items: center; overflow: hidden;
+           outline: 1px dashed #bbb; outline-offset: -1px; font-size: 7.5pt; line-height: 1.25; break-inside: avoid; }
+.sticker svg { flex: none; width: 31mm; height: 31mm; }
+.sticker strong { font-size: 9pt; }
+.sticker .size { font-size: 11pt; font-weight: 700; text-align: right; }
+.sticker .code { font-family: ui-monospace, monospace; font-weight: 700; text-align: right; }
+@media print {
+  body.stickers { margin: 0; background: #fff; }
+  html[data-size] body.stickers:not(.designer) { zoom: 1; }  /* labels are 70 × 37 mm whatever the text size */
+  body.stickers > :not(main), body.stickers main > :not(#view), body.stickers #view > :not(.sheets) { display: none !important; }
+  body.stickers main { max-width: none; margin: 0; padding: 0 !important; }
+  .sheets { overflow: visible; }
+  .sheet { margin: 0; box-shadow: none; break-after: page; }
+  .sheet:last-child { break-after: auto; }
+  .sticker { outline: none; }
+}
+
+body.part-page main > h1, body.part-page #tabs { display: none; }
+.part-stage { position: relative; height: min(58vh, 560px); background: var(--stage); border-radius: 16px; overflow: hidden; touch-action: none; }
+.part-stage canvas { display: block; }
+#part-name bdi { white-space: nowrap; }
+@media (max-width: 640px) { .part-stage { height: min(44vh, 420px); } }  /* the whole wardrobe above the buttons */
+.part-stage .flat { width: 100%; height: 100%; }
+.flat rect { fill: none; stroke: var(--grt); stroke-width: 6; }
+.flat rect.lit { fill: #ff8a00; stroke: var(--ink); }
+.part-nav { display: flex; gap: 10px; justify-content: center; margin: 12px 0; flex-wrap: wrap; }
+.assembly { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.assembly progress { width: min(320px, 100%); height: 14px; accent-color: #b8860b; }
+.assembly p { margin: 0; font-weight: 700; }
+.part-stage.alive { box-shadow: 0 0 0 3px #d79a1e, 0 0 28px #f2c04e; }
+.sparkle { position: absolute; top: -32px; left: -32px; width: 64px; height: 64px; pointer-events: none; z-index: 1; }
+.sparkle::before { content: ""; position: absolute; inset: 0; animation: sparkle 4s linear infinite;
+  background: radial-gradient(circle at 50% 4%, #d79a1e 2.5px, transparent 3.5px), radial-gradient(circle at 92% 34%, #d79a1e 1.5px, transparent 2.5px),
+    radial-gradient(circle at 80% 86%, #d79a1e 2.5px, transparent 3.5px), radial-gradient(circle at 18% 88%, #d79a1e 1.5px, transparent 2.5px),
+    radial-gradient(circle at 6% 36%, #d79a1e 2.5px, transparent 3.5px); }
+.sparkle[hidden] { display: none; }
+@keyframes sparkle { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .sparkle { display: none; } }
+html.a11y-calm .sparkle { display: none; }

@@ -37,3 +37,4 @@ html:not(.live) .scroll-hint { display: none; }
 .live #canvas { display: block; position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity .35s; }
 .live [data-state="live"] #canvas { opacity: 1; }
 .live [data-state="live"] #poster { opacity: 0; transition: opacity .01s .35s; }
+.quiz-link { display: inline-block; margin-inline-start: 14px; padding: 10px 0; color: var(--grt); font-weight: 700; }

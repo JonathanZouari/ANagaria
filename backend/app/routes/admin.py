@@ -62,7 +62,9 @@ def order_cutlist(order_id: int, admin: User = Depends(require_admin), db: Sessi
     rule = active_rules(db, "constraints")
     cfg = domain.parse(version_data(db, order.config_id, order.current_version))
     return {"order_id": order.id, "version": order.current_version, "constraints_version": rule.version,
-            "material": cfg.material, **cutlist.build(cfg, rule.data)}
+            "material": cfg.material, **cutlist.build(cfg, rule.data),
+            # For the 3D view of one scanned board (task 34). The design and the rules only: no customer details.
+            "design": cfg.model_dump(), "constraints": rule.data}
 
 
 @router.get("/customers")

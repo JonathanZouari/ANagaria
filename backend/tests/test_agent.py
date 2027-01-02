@@ -1,6 +1,8 @@
 """Agent gateway tests with a scripted fake Claude client (no network)."""
 from types import SimpleNamespace as NS
 
+import pytest
+
 from app import agent
 
 API = "/api/v1"
@@ -78,3 +80,53 @@ def test_refusal_is_not_stored(client, monkeypatch):
     conf = new_conf(client)
     r, _ = run(client, monkeypatch, [("refusal", [])], conf)
     assert r.status_code == 200 and r.json()["changed"] is False
+
+
+def point_at(client, monkeypatch, conf, args):
+    return run(client, monkeypatch, [
+        ("tool_use", [tool_use("focus_cell", args)]),
+        ("end_turn", [text("הנה התא.")]),
+    ], conf)
+
+
+def test_focus_cell_changes_only_the_view(client, monkeypatch):
+    conf = new_conf(client)
+    r, fake = point_at(client, monkeypatch, conf, {"cell": 2})
+    body = r.json()
+    assert body["focus"] == {"wall": 0, "cell": 1}
+    assert body["changed"] is False and body["config"]["version"] == 1
+    assert body["config"]["data"] == conf["data"]
+    assert not fake.calls[1]["messages"][-1]["content"][0]["is_error"]
+
+
+@pytest.mark.parametrize("args, message", [
+    ({"cell": 99}, "אין תא 99 בקיר 1"),
+    ({"cell": 0}, "אין תא 0 בקיר 1"),
+    ({"cell": 1, "wall": 2}, "אין קיר 2"),
+    ({"cell": 1.5}, "מספרים שלמים"),
+    ({}, "מספרים שלמים"),
+])
+def test_focus_cell_unknown_cell_is_a_clear_error(client, monkeypatch, args, message):
+    r, fake = point_at(client, monkeypatch, new_conf(client), args)
+    result = fake.calls[1]["messages"][-1]["content"][0]
+    assert result["is_error"] is True and message in result["content"]
+    assert r.json()["focus"] is None
+
+
+def test_focus_cell_works_on_a_locked_design(client, monkeypatch, customer):
+    conf = client.post(f"{API}/configurations", json={"category": "wardrobe"}, headers=customer).json()
+    client.post(f"{API}/configurations/{conf['id']}/submit", headers=customer)
+    monkeypatch.setattr(agent, "_client", FakeClient([
+        ("tool_use", [tool_use("focus_cell", {"cell": 1})]), ("end_turn", [text("זה התא.")])]))
+    r = client.post(f"{API}/agent/chat", json={"config_id": conf["id"], "message": "איפה תא 1?"}, headers=customer)
+    assert r.json()["focus"] == {"wall": 0, "cell": 0}
+
+
+def test_a_later_change_in_the_same_turn_drops_the_focus(client, monkeypatch):
+    conf = new_conf(client)
+    r, _ = run(client, monkeypatch, [
+        ("tool_use", [tool_use("focus_cell", {"cell": 2})]),
+        ("tool_use", [tool_use("apply_template", {"name": "shelves"}, "t2")]),
+        ("end_turn", [text("שיניתי.")]),
+    ], conf)
+    assert r.json()["changed"] is True and r.json()["focus"] is None

@@ -11,7 +11,7 @@ import hmac
 import json
 import secrets
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -24,15 +24,22 @@ from .services import quote_view, store_quote, version_data
 SUBMITTED, REVISION, PAYMENT_PENDING, PAID = "SUBMITTED", "REVISION_PENDING_CUSTOMER", "PAYMENT_PENDING", "PAID"
 
 
-def submit(db: Session, user: User, conf: Configuration) -> Order:
+def submit(db: Session, user: User, conf: Configuration, expected_version: int | None = None) -> Order:
     if conf.owner_id != user.id:
         raise error(403, "forbidden", "אפשר לשלוח רק עיצוב ששמור אצלכם")
     if conf.locked:
         raise error(409, "already_submitted", "העיצוב כבר נשלח לבדיקה")
-    quote = store_quote(db, conf.id, conf.version)
+    # Lock only the version the customer saw: a partner may be editing at this very moment (task 29).
+    version = conf.version
+    locked = expected_version in (None, version) and db.execute(update(Configuration)
+        .where(Configuration.id == conf.id, Configuration.version == version, Configuration.locked.is_(False))
+        .values(locked=True, saved=True)).rowcount == 1
+    if not locked:
+        db.rollback()
+        raise error(409, "stale_version", "העיצוב השתנה בינתיים. בדקו את הגרסה העדכנית ושלחו שוב.")
+    quote = store_quote(db, conf.id, version)
     order = Order(customer_id=user.id, config_id=conf.id, submitted_version=conf.version,
                   current_version=conf.version, current_quote_id=quote.id, status=SUBMITTED)
-    conf.locked = conf.saved = True
     db.add(order)
     db.flush()
     # Submitting is the customer's acceptance of exactly this version and quote.

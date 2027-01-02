@@ -5,7 +5,7 @@ import secrets
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
-from . import domain, pricing
+from . import domain, packing, pricing, together
 from .db import CatalogModel, Configuration, ConfigurationVersion, Material, Quote, User, now
 from .rules import active_rules
 from .security import error
@@ -22,9 +22,10 @@ def can_read(conf: Configuration, user: User | None, guest_token: str | None) ->
         hmac.compare_digest(conf.guest_token, guest_token or "")
 
 
-def load_config(db: Session, config_id: str, user: User | None, guest_token: str | None, write: bool = False) -> Configuration:
+def load_config(db: Session, config_id: str, user: User | None, guest_token: str | None, write: bool = False,
+                invite: str | None = None) -> Configuration:
     conf = db.get(Configuration, config_id)
-    if conf is None or not can_read(conf, user, guest_token):
+    if conf is None or not (together.invited(config_id, invite) or can_read(conf, user, guest_token)):
         raise error(404, "not_found", "העיצוב לא נמצא")
     if write and conf.locked and not (user and user.role == "admin"):
         raise error(409, "locked", "העיצוב נשלח לבדיקת הנגר ולא ניתן לשנות אותו")
@@ -82,16 +83,25 @@ def view(db: Session, conf: Configuration, guest_token: bool = False) -> dict:
 
 def mutate(db: Session, conf: Configuration, expected_version: int, op: str, args: dict,
            actor: User | None, source: str) -> Configuration:
+    return mutate_all(db, conf, expected_version, [(op, args)], actor, source)
+
+
+def mutate_all(db: Session, conf: Configuration, expected_version: int, ops: list[tuple[str, dict]],
+               actor: User | None, source: str) -> Configuration:
+    """Changes that belong together: all of them in one new version, or none."""
     if expected_version != conf.version:
         raise error(409, "stale_version", "העיצוב השתנה בינתיים. מרעננים לגרסה העדכנית.", version=conf.version)
     c = active_rules(db, "constraints").data
     try:
-        new = domain.apply_op(domain.parse(conf.data), op, args, c, material_codes(db))
+        new, codes = domain.parse(conf.data), material_codes(db)
+        for op, args in ops:
+            new = domain.apply_op(new, op, args, c, codes)
     except domain.OpError as exc:
         raise error(422, "invalid_change", str(exc)) from exc
     data = domain.dump(new)
+    unlocked = [] if actor and actor.role == "admin" else [Configuration.locked.is_(False)]
     result = db.execute(update(Configuration)
-                        .where(Configuration.id == conf.id, Configuration.version == expected_version)
+                        .where(Configuration.id == conf.id, Configuration.version == expected_version, *unlocked)
                         .values(version=expected_version + 1, data=data, updated_at=now()))
     if result.rowcount != 1:  # type: ignore[attr-defined]
         db.rollback()
@@ -101,6 +111,28 @@ def mutate(db: Session, conf: Configuration, expected_version: int, op: str, arg
     db.commit()
     db.refresh(conf)
     return conf
+
+
+def suggest_packing(db: Session, conf: Configuration, expected_version: int, items: dict[str, int]) -> dict:
+    """Task 24: what the design would look like, and cost, if the customer accepts the suggestion. Writes nothing."""
+    if expected_version != conf.version:
+        raise error(409, "stale_version", "העיצוב השתנה בינתיים. מרעננים לגרסה העדכנית.", version=conf.version)
+    if not any(items.values()):
+        raise error(422, "empty_list", "ספרו לנו על פריט אחד לפחות")
+    c = active_rules(db, "constraints").data
+    cfg = domain.parse(conf.data)
+    blocking = packing.blocking_issue(cfg, c)
+    if blocking:
+        raise error(422, "fix_first", f"קודם צריך לתקן את המידות: {blocking}")
+    plan = packing.suggest(cfg, items, c)
+    codes = material_codes(db)
+    for step in plan["ops"]:
+        cfg = domain.apply_op(cfg, step["op"], step["args"], c, codes)
+    data = domain.dump(cfg)
+    result = evaluate(db, data)
+    if result["issues"]:  # never offer something that cannot be built
+        raise error(422, "no_arrangement", "לא מצאנו חלוקה שאפשר לייצר במידות האלה")
+    return {**plan, "version": conf.version, "data": data, "quote": result["quote"], "sizes": packing.SIZES}
 
 
 def version_data(db: Session, config_id: str, version: int) -> dict:

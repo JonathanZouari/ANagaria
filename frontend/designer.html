@@ -37,22 +37,133 @@
           <button type="button" data-mode="wood" aria-pressed="true">עץ</button>
           <button type="button" data-mode="lines" aria-pressed="false">קווים ומידות</button>
         </div>
-        <button class="btn sm" type="button" id="build-btn" style="background:var(--bg)">איך זה נבנה</button>
-        <button class="btn sm" type="button" id="doors-btn" style="background:var(--bg)">סגירת דלתות</button>
-        <button class="btn sm" type="button" id="clothes-btn" style="background:var(--bg)">הסתרת בגדים</button>
+        <button class="btn sm" type="button" id="more-btn" aria-expanded="false" aria-controls="more-panel">עוד כלים</button>
+        <button class="btn sm primary" type="button" id="walk-btn" hidden>כניסה פנימה</button>
+        <button class="btn sm" type="button" id="magic-btn" aria-pressed="true" hidden>רקע קסום</button>
+        <button class="btn sm" type="button" id="doors-btn">סגירת דלתות</button>
         <button class="btn sm" type="button" id="light-btn" aria-pressed="false">תאורה</button>
-        <button class="btn sm" type="button" id="fit-btn" style="background:var(--bg)">מרכוז</button>
-        <button class="btn sm" type="button" id="photo-btn" style="background:var(--bg)">שמירת תמונה</button>
+        <button class="btn sm" type="button" id="build-btn">איך זה נבנה</button>
+        <button class="btn sm show-btn" type="button" id="show-btn">✨ מופע קסם</button>
+        <button class="btn sm" type="button" id="surprise-btn">🎲 הפתיעו אותי</button>
       </div>
+      <div class="more-panel" id="more-panel" role="group" aria-label="עוד כלים" hidden>
+        <div class="more-group" data-group="view" role="group" aria-labelledby="more-view">
+          <p id="more-view">תצוגה</p>
+          <div class="tools">
+            <button class="btn sm" type="button" id="fit-btn">מרכוז</button>
+            <button class="btn sm" type="button" id="clothes-btn">הסתרת בגדים</button>
+            <button class="btn sm" type="button" data-view="rotate">סיבוב</button>
+            <button class="btn sm" type="button" data-view="zoomIn">התקרבות</button>
+            <button class="btn sm" type="button" data-view="zoomOut">התרחקות</button>
+            <button class="btn sm" type="button" id="photo-btn">שמירת תמונה</button>
+          </div>
+        </div>
+        <div class="more-group" data-group="magic" role="group" aria-labelledby="more-magic">
+          <p id="more-magic">קסם וזמן</p>
+          <div class="tools">
+            <button class="btn sm" type="button" id="sound-btn" aria-pressed="false">צלילי עץ</button>
+            <button class="btn sm" type="button" id="spark-btn" aria-pressed="true">קסם</button>
+            <button class="btn sm" type="button" id="time-btn" aria-expanded="false" aria-controls="time-bar">מכונת הזמן</button>
+          </div>
+        </div>
+        <div class="more-group" data-group="tools" role="group" aria-labelledby="more-tools">
+          <p id="more-tools">כלים</p>
+          <div class="tools">
+            <button class="btn sm" type="button" id="reach-btn" aria-expanded="false" aria-controls="reach">לאן אני מגיע/ה?</button>
+            <button class="btn sm" type="button" id="hands-btn" aria-expanded="false" aria-controls="hands-panel">🖐 שליטה בידיים</button>
+          </div>
+        </div>
+      </div>
+      <div class="together" id="together-bar" role="group" aria-label="מעצבים ביחד" hidden>
+        <span data-status></span>
+        <button class="btn sm" type="button" data-sparkles aria-pressed="true">ניצוצות</button>
+        <button class="btn sm" type="button" data-end>סגירת ההזמנה</button>
+      </div>
+      <details class="describe" id="friends" hidden>
+        <summary id="friends-title">תגובות מחברים</summary>
+        <div class="body"><ul id="friends-list"></ul><button class="btn sm" type="button" id="friends-clear">מחיקת כל התגובות</button></div>
+      </details>
       <details class="describe" id="describe">
         <summary>תיאור הארון בטקסט</summary>
         <div class="body"><div id="describe-body"></div>
-          <p class="keys" id="stage-keys">שליטה במקלדת כשהתצוגה בפוקוס: חצים לסיבוב, + ו-− לזום, 0 למרכוז.</p></div>
+          <p class="keys" id="stage-keys">שליטה במקלדת כשהתצוגה בפוקוס: חצים לסיבוב, + ו-− לזום, 0 למרכוז. בתוך חדר ארונות: חצים להליכה ולפנייה, Page Up ו-Page Down למבט למעלה ולמטה, 0 לחזרה לכניסה, Escape ליציאה. במחוון השעות: חצים לרבע שעה, Page Up ו-Page Down לשעה, Home ו-End לתחילת היום ולסופו.</p></div>
       </details>
       </div>
+      <!-- Everything along the bottom of the stage stacks here, so nothing covers anything else. -->
+      <div class="stage-foot">
+      <p class="build-stage" id="pack-banner" hidden>הצעה, עוד לא הוחלה</p>
       <p class="build-stage" id="build-stage" aria-hidden="true" hidden></p>
+      <p class="magic-caption" id="magic-caption" aria-hidden="true" hidden></p>
+      <p class="build-stage" id="walk-look" aria-hidden="true" hidden></p>
+      <div class="hands-panel" id="hands-panel" role="group" aria-label="שליטה בתנועות ידיים" hidden>
+        <div data-ask>
+          <p><strong>שליטה בתנועות ידיים</strong></p>
+          <p>המצלמה תופעל, והתמונה תעובד בדפדפן בלבד: היא לא נשלחת ולא נשמרת. כדי לזהות יד נוריד עכשיו ספרייה של Google.</p>
+          <ul>
+            <li>מזיזים יד לצדדים: הארון מסתובב</li>
+            <li>צובטים ומרימים או מורידים: מתקרבים או מתרחקים</li>
+            <li>כף פתוחה בלי תזוזה: פתיחת דלתות</li>
+            <li>אגרוף בלי תזוזה: סגירת דלתות</li>
+            <li><strong>שרביט:</strong> מצביעים באצבע אחת ומחזיקים על תא, כדי להתקרב ולראות מה יש בו</li>
+          </ul>
+          <button class="btn sm primary" type="button" data-start>הפעלת המצלמה</button>
+          <button class="btn sm" type="button" data-close>ביטול</button>
+        </div>
+        <div data-live hidden>
+          <div class="hands-view"><video playsinline muted aria-label="תצוגת המצלמה"></video></div>
+          <p data-status></p>
+          <progress max="1" value="0" aria-label="זמן החזקת התנועה"></progress>
+          <button class="btn sm" type="button" data-stop>כיבוי המצלמה</button>
+        </div>
+      </div>
       <div class="issues" id="issues" role="alert"></div>
-      <p class="hint">גררו או השתמשו בחצים לסיבוב · גלגלת או +/− לזום · לחצו על תא לעריכה · התצוגה להמחשה בלבד, לא שרטוט ייצור</p>
+      <div class="walk-pad" id="walk-pad" role="group" aria-label="תנועה בתוך החדר" dir="ltr" hidden>
+        <button type="button" data-walk="up" aria-label="מבט למעלה">⤒</button>
+        <button type="button" data-walk="forward" aria-label="קדימה">▲</button>
+        <button type="button" data-walk="down" aria-label="מבט למטה">⤓</button>
+        <button type="button" data-walk="left" aria-label="פנייה שמאלה">◀</button>
+        <button type="button" data-walk="back" aria-label="אחורה">▼</button>
+        <button type="button" data-walk="right" aria-label="פנייה ימינה">▶</button>
+      </div>
+      <div class="reach" id="reach" role="group" aria-label="לאן אני מגיע/ה?" hidden>
+        <div class="reach-row">
+          <label for="reach-cm">הגובה שלי בס״מ</label>
+          <input id="reach-cm" type="number" inputmode="numeric" min="100" max="210" step="1" autocomplete="off" dir="ltr" aria-describedby="reach-text reach-note">
+          <button class="btn sm" type="button" id="reach-stool" aria-pressed="false">לחש השרפרף (+30 ס״מ)</button>
+        </div>
+        <p id="reach-text" role="status"></p>
+        <details id="reach-more" hidden><summary>מה גבוה מדי?</summary><ul id="reach-list" tabindex="0" aria-label="מה גבוה מדי"></ul></details>
+        <p class="reach-note" id="reach-note">הערכה בלבד, לפי יחס ממוצע בין גובה הגוף להישג היד. הגובה לא נשמר ולא נשלח.</p>
+      </div>
+      <div class="day-bar" id="day-bar" role="group" aria-label="שעות היממה">
+        <div class="day-row">
+          <button class="btn sm" type="button" id="day-play">הפעלת יממה</button>
+          <div class="day-range">
+            <input type="range" id="day-hour" aria-label="שעה ביממה" min="6" max="22" step="0.25" value="12">
+            <span class="day-spark" aria-hidden="true"></span>
+          </div>
+          <output id="day-label" for="day-hour" aria-live="off"></output>
+        </div>
+        <div class="day-row" id="day-moments"></div>
+      </div>
+      <div class="time-bar" id="time-bar" role="group" aria-label="מכונת הזמן" hidden>
+        <div class="row">
+          <svg class="glass" width="18" height="22" viewBox="0 0 18 22" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M2 2h14M2 20h14M4 2c0 5 3 6 5 9-2 3-5 4-5 9M14 2c0 5-3 6-5 9 2 3 5 4 5 9"/></svg>
+          <label for="time-range">ציר הזמן</label>
+          <input id="time-range" type="range" min="0" step="1">
+          <output id="time-label" for="time-range" aria-live="off"></output>
+        </div>
+        <div class="row">
+          <button class="btn sm primary" type="button" data-play>נגן</button>
+          <button class="btn sm" type="button" data-video>הורדת סרטון</button>
+          <button class="btn sm" type="button" data-dust aria-pressed="true">ניצוצות</button>
+          <button class="btn sm" type="button" data-exit>חזרה להווה</button>
+          <span class="note">צפייה בלבד. המחיר בצד הוא של העיצוב הנוכחי</span>
+        </div>
+      </div>
+      <p class="hint" id="stage-hint">גררו או השתמשו בחצים לסיבוב · גלגלת או +/− לזום · לחצו על דלת או מגירה לפתיחה, ועל תא לעריכה · התצוגה להמחשה בלבד, לא שרטוט ייצור</p>
+      </div>
+      <div class="time-dust" id="time-dust" aria-hidden="true" hidden></div>
     </section>
     <aside class="chat" id="chat" aria-label="נועה, העוזרת הדיגיטלית"></aside>
   </main>

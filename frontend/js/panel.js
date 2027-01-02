@@ -1,5 +1,7 @@
 // Designer control panel: one HTML renderer per step. Events are delegated in designer.js via data-act.
 import { cellWidth } from "./geometry.js";
+import { BLOCKED, drawerName } from "./openings.js";
+import { packButton } from "./packing.js";
 import { cm, elevationSVG, esc, LABELS, money, specRows, specTable } from "./ui.js";
 
 export const STEPS = ["מידות", "פנים", "חוץ", "סיכום"];
@@ -37,7 +39,17 @@ const SAMPLE = {
   drawers: [{ kind: "drawers", shelves: 3, drawers: 4 }, { kind: "drawers", shelves: 3, drawers: 4 }, { kind: "drawers", shelves: 3, drawers: 4 }],
 };
 
-function stepInterior({ data, c, selected, issues, locked }) {
+/** Looking inside: opens parts of the picture only, the design does not change. */
+function peekButtons(peek) {
+  if (!peek || !(peek.door || peek.drawers.length)) return "";
+  const button = (v, open, label) => `<button type="button" class="chip" data-act="peek" data-v="${v}">${open ? "סגירת" : "פתיחת"} ${label}</button>`;
+  const drawers = peek.block ? `<p class="small">${BLOCKED[peek.block]}</p>`
+    : peek.drawers.map((open, i) => button(`drawer:${i}`, open, drawerName(peek.drawers.length, i))).reverse().join("");
+  return `<div class="peek" role="group" aria-labelledby="peek-title"><strong id="peek-title">הצצה פנימה</strong>
+    <div class="chips">${peek.door ? button(`door:${peek.door.index}`, peek.door.open, "הדלת") : ""}${drawers}</div></div>`;
+}
+
+function stepInterior({ data, c, selected, issues, locked, peek, cat, packed = "", packing = false }) {
   const bad = new Set(issues.filter((i) => i.cell != null).map((i) => `${i.wall}:${i.cell}`));
   const sample = (cells) => ({ category: "wardrobe", height: 2400, depth: 600, walls: [{ width: 1800, cells }] });
   let editor = `<p class="small">לחצו על תא בארון (או ברשימה) כדי לשנות אותו.</p>`;
@@ -50,9 +62,10 @@ function stepInterior({ data, c, selected, issues, locked }) {
         <button type="button" data-act="count" data-field="${field}" data-delta="1" aria-label="עוד ${label}" ${cell[field] >= c.max_count || locked ? "disabled" : ""}>+</button></div></div>`;
     editor = `<div class="editor" aria-label="עריכת ${where}"><strong>${where}</strong>
       <div class="chips">${Object.entries(LABELS.kind).map(([k, l]) => chip("kind", k, l, cell.kind === k)).join("")}</div>
-      ${counter("shelves", "מדפים")}${counter("drawers", "מגירות")}</div>`;
+      ${counter("shelves", "מדפים")}${counter("drawers", "מגירות")}${peekButtons(peek)}
+      ${cat ? `<div class="chips"><button type="button" class="chip" data-act="pet-cat">ליטוף החתול</button></div>` : ""}</div>`;
   }
-  return `<h1>פנים</h1>
+  return `<h1>פנים</h1>${packed}${packButton(locked || packing)}
     <div class="section"><h2>תבנית חלוקה</h2><div class="tiles">
       ${Object.entries(LABELS.template).map(([k, l]) => `<button type="button" class="tile" data-act="template" data-v="${k}" ${pressed(false)}>
         <div class="mini">${elevationSVG(sample(SAMPLE[k]), { width: 110 })}</div><div class="cap"><span>${l}</span></div></button>`).join("")}</div>
