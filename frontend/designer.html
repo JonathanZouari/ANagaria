@@ -52,6 +52,7 @@
         <button class="btn sm" type="button" data-view="zoomIn" style="background:var(--bg)">התקרבות</button>
         <button class="btn sm" type="button" data-view="zoomOut" style="background:var(--bg)">התרחקות</button>
         <button class="btn sm show-btn" type="button" id="show-btn">✨ מופע קסם</button>
+        <button class="btn sm" type="button" id="hands-btn" aria-expanded="false" aria-controls="hands-panel" style="background:var(--bg)">🖐 שליטה בידיים</button>
       </div>
       <details class="describe" id="describe">
         <summary>תיאור הארון בטקסט</summary>
@@ -65,6 +66,27 @@
       <p class="build-stage" id="build-stage" aria-hidden="true" hidden></p>
       <p class="magic-caption" id="magic-caption" aria-hidden="true" hidden></p>
       <p class="build-stage" id="walk-look" aria-hidden="true" hidden></p>
+      <div class="hands-panel" id="hands-panel" role="group" aria-label="שליטה בתנועות ידיים" hidden>
+        <div data-ask>
+          <p><strong>שליטה בתנועות ידיים</strong></p>
+          <p>המצלמה תופעל, והתמונה תעובד בדפדפן בלבד: היא לא נשלחת ולא נשמרת. כדי לזהות יד נוריד עכשיו ספרייה של Google.</p>
+          <ul>
+            <li>מזיזים יד לצדדים: הארון מסתובב</li>
+            <li>צובטים ומרימים או מורידים: מתקרבים או מתרחקים</li>
+            <li>כף פתוחה בלי תזוזה: פתיחת דלתות</li>
+            <li>אגרוף בלי תזוזה: סגירת דלתות</li>
+            <li><strong>שרביט:</strong> מצביעים באצבע אחת ומחזיקים על תא, כדי להתקרב ולראות מה יש בו</li>
+          </ul>
+          <button class="btn sm primary" type="button" data-start>הפעלת המצלמה</button>
+          <button class="btn sm" type="button" data-close>ביטול</button>
+        </div>
+        <div data-live hidden>
+          <div class="hands-view"><video playsinline muted aria-label="תצוגת המצלמה"></video></div>
+          <p data-status></p>
+          <progress max="1" value="0" aria-label="זמן החזקת התנועה"></progress>
+          <button class="btn sm" type="button" data-stop>כיבוי המצלמה</button>
+        </div>
+      </div>
       <div class="issues" id="issues" role="alert"></div>
       <div class="walk-pad" id="walk-pad" role="group" aria-label="תנועה בתוך החדר" dir="ltr" hidden>
         <button type="button" data-walk="up" aria-label="מבט למעלה">⤒</button>

@@ -301,6 +301,7 @@ export class Viewer {
     this._retarget();
     this._animateDoors(false);  // place rebuilt doors at the current animation point
     this.spot.place(this);
+    this.handWand?.refresh();
   }
 
   /** Is any door open? null when the design has no doors. */
@@ -462,6 +463,7 @@ export class Viewer {
   spotlight(target) {
     this._endAssembly("skip");
     this.halt();
+    this.handWand?.clear();
     this.exitWalk();
     const shown = this.spot.show(target, this);
     this._moved();  // doors and walls stepped aside
@@ -556,6 +558,7 @@ export class Viewer {
     if (this.walk) return this._walkToStart();
     this._releaseCamera();
     this.spot.clear();
+    this.handWand?.clear();
     const pose = this._fitPose();
     this.controls.target.copy(pose.target);
     this.camera.position.copy(pose.position);
@@ -592,6 +595,7 @@ export class Viewer {
   enterWalk({ onLook = () => {}, onExit = () => {} } = {}) {
     if (this.walk || !this.canWalk()) return false;
     this._endAssembly("skip");
+    this.handWand?.clear();
     this.spot.clear();
     const { position, quaternion, fov } = this.camera;
     this.walk = { onLook, onExit, held: new Map(), owed: {}, goal: null, look: undefined, movedAt: performance.now(),
@@ -708,7 +712,7 @@ export class Viewer {
       if (k === 1) w.fly = null;
       w.movedAt = now;
     }
-    if (this.wand?.group.visible) {
+    if (this.handWand?.group.visible) {
       this.wand.place(this.camera);
       if (!still) { this.wand.twinkle(now); this.hall.float(now); }
     }
@@ -745,6 +749,7 @@ export class Viewer {
   assemble({ onStage, onEnd }) {
     this._endAssembly("skip");
     this.spot.clear();
+    this.handWand?.clear();
     this._endFlight();
     this.exitWalk();
     this.open = setAll(this.data, this.c, false);
@@ -784,7 +789,7 @@ export class Viewer {
   skipAssembly() { this._endAssembly("skip"); }
 
   /** The customer moved the camera: stop steering it, keep assembling. */
-  _releaseCamera() { if (this.run) this.run.camera = null; this.spot.release(); this.tween = null; }
+  _releaseCamera() { if (this.run) this.run.camera = null; this.spot.release(); this.tween = null; this.handWand?.release(); }
 
   _assemblyFrame(now) {
     const run = this.run, t = Math.max(0, now - run.start);
@@ -848,6 +853,7 @@ export class Viewer {
 
   _snapshot(width, height, { background = "#faf8f5", ink = "#2f5d50" } = {}) {
     this._endAssembly("skip");  // a still shows the finished wardrobe
+    this.handWand?.clear();  // without the golden frame, with every wall and door
     this.spot.clear();  // and no highlight, with every wall and door in place
     this.exitWalk();
     const r = this.renderer, prevHour = this.hour, prevSky = this.skyOn, prevSize = r.getSize(new THREE.Vector2()), prevRatio = r.getPixelRatio(), prevMode = this.mode;
@@ -1274,6 +1280,14 @@ export class Viewer {
   }
 
   // ---------- interaction / loop ----------
+
+  /** The cell under a point of the view (0..1 from the top left), or null. Used by the wand (task 27). */
+  pick(x, y) {
+    if (this.walk) return null;
+    const ray = new THREE.Raycaster();
+    ray.setFromCamera(new THREE.Vector2(x * 2 - 1, 1 - y * 2), this.camera);
+    return ray.intersectObjects((this.hits || []).filter((h) => h.parent.visible), false)[0]?.object.userData.cell ?? null;
+  }
 
   _bindPointer() {
     const el = this.renderer.domElement, ray = new THREE.Raycaster(), v = new THREE.Vector2();

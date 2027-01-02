@@ -15,6 +15,7 @@ import { createSounds, soundsOf } from "./sounds.js";
 import { Viewer } from "./viewer3d.js";
 import { MagicShow } from "./magic-show.js";
 import { parseCommand } from "./voice-commands.js";
+import { setupHandPanel } from "./hand-panel.js";
 
 const params = new URLSearchParams(location.search);
 const $ = (sel) => document.querySelector(sel);
@@ -552,6 +553,7 @@ $("#magic-btn").addEventListener("click", () => {
 
 function enterWalk() {
   show?.stop();
+  if ($("#hands-btn").getAttribute("aria-expanded") === "true") $("#hands-btn").click();  // hands steer the view from outside: the camera goes off
   viewer.skipAssembly();  // it ends with the doors open, so it has to end before they close
   const { data } = S.view, btn = $("#walk-btn"), look = $("#walk-look");
   if (!viewer.canWalk()) return toast("המעבר בין הקירות צר מדי לכניסה. הרחבת הקיר הראשי תפנה מקום.", 5000);
@@ -758,6 +760,24 @@ $("#photo-btn").addEventListener("click", async (e) => {
   finally { btn.disabled = false; }
 });
 $("#tour-btn").addEventListener("click", () => { viewer?.exitWalk(); startTour(); });  // the tour points at the regular view
+
+// Hand control (task 27): the same view changes as mouse and keys, never the design.
+setupHandPanel($("#hands-btn"), $("#hands-panel"), $(".stage"), {
+  viewer: () => viewer,
+  data: () => S.view.data,
+  fit: () => viewer?.fit(),
+  // A hand does not interrupt "how it is built".
+  rotate: (yaw) => { if (viewer && !viewer.assembling && !viewer.walking) { show?.stop(); viewer.nudge({ yaw }); } },
+  zoom: (zoom) => { if (viewer && !viewer.assembling && !viewer.walking) { show?.stop(); viewer.nudge({ zoom }); } },
+  doors: (open) => {
+    if (!viewer || !S.view || viewer.assembling || viewer.walking || S.doorsOpen === open) return;
+    show?.stop();
+    viewer.clearSpotlight();
+    S = { ...S, doorsOpen: open };
+    viewer.setDoors(open);
+    $("#doors-btn").textContent = open ? "סגירת דלתות" : "פתיחת דלתות";  // no full redraw: a half-typed field stays
+  },
+});
 
 // Keyboard alternative to dragging the 3D view (WCAG 2.5.7). Only when the stage itself has focus.
 const KEYS = { ArrowLeft: { yaw: -0.15 }, ArrowRight: { yaw: 0.15 }, ArrowUp: { pitch: -0.1 }, ArrowDown: { pitch: 0.1 },
